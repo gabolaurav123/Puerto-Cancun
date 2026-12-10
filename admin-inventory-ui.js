@@ -534,8 +534,9 @@
         const count = definition.filters.ids.length;
         button.dataset.pccMetricQuery = JSON.stringify(definition);
         if (button.querySelector("strong")) button.querySelector("strong").textContent = count;
-        if (grid.id === "statsGrid" && button.querySelector("span")) button.querySelector("span").textContent = definition.label;
-        button.setAttribute("aria-label", `${definition.label}: ${count}. ${button.querySelector("small")?.textContent || "Todos los estados"}. Abrir detalle`);
+        const label = button.querySelector("b")?.textContent || button.querySelector("span")?.textContent || definition.label;
+        const scope = button.querySelector("small")?.textContent || "";
+        button.setAttribute("aria-label", `${label}: ${count}. ${scope}. ${ctx.state.lang === "en" ? "View list" : "Ver lista"}`);
       });
       if (ctx.metricRoots.has(grid)) continue;
       ctx.metricRoots.add(grid);
@@ -560,7 +561,7 @@
     ctx.snapshot = currentSnapshot(Array.isArray(state.properties) ? state.properties : [],state.adminPortalAreas);
     if (["properties", "developments"].includes(state.adminSection)) loadAvailabilityPolicy(ctx);
     const dashboard = section(ctx, "pccInventoryDashboard", document.getElementById("statsGrid"), "afterend", "dashboard");
-    if (dashboard && state.adminSection === "dashboard") updateHTML(dashboard, disclosure("dashboard-detail", "Más detalles del inventario"));
+    if (dashboard && state.adminSection === "dashboard") updateHTML(dashboard, disclosure("dashboard-detail", state.lang === "en" ? "Inventory details" : "Más detalles del inventario"));
     const statistics = section(ctx, "pccInventoryStatistics", document.getElementById("adminOperationalStatsSection"), "beforebegin");
     if (statistics && state.adminSection === "statistics") updateHTML(statistics, renderStatistics(ctx));
     const catalog = section(ctx, "pccInventoryLocations", document.querySelector("#adminCatalogsCard .catalog-workspace") || document.querySelector("#adminCatalogsCard > div"), "afterend");

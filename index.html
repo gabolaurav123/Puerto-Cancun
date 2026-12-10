@@ -958,9 +958,51 @@
                 <i data-lucide="sparkles"></i>
                 <span>Copilot</span>
               </button>
+              <p class="admin-nav-label" data-i18n="navInventory">Inventario</p>
+              <button type="button" data-admin-section="properties">
+                <i data-lucide="home"></i>
+                <span data-i18n="adminJumpListings">Propiedades</span>
+              </button>
+              <div class="admin-sidebar-subnav">
+                <button type="button" data-admin-section-link="properties">Inventario de propiedades</button>
+                <button type="button" data-admin-section-link="new-property">Nueva propiedad</button>
+                <button type="button" data-admin-section-link="property-files">Archivos de propiedades</button>
+              </div>
+              <button type="button" data-admin-section="developments">
+                <i data-lucide="building-2"></i>
+                <span>Desarrollos</span>
+              </button>
+              <div class="admin-sidebar-subnav">
+                <button type="button" data-admin-section-link="developments">Inventario de desarrollos</button>
+                <button type="button" data-admin-section-link="new-development">Nuevo desarrollo</button>
+                <button type="button" data-admin-section-link="development-files">Archivos de desarrollos</button>
+                <a href="/propiedades/desarrollos-cancun" target="_blank" rel="noopener">Ver página pública</a>
+              </div>
+              <button type="button" data-admin-section="easybroker">
+                <i data-lucide="list-checks"></i><span>EasyBroker</span>
+              </button>
+              <button type="button" data-admin-section="external-properties">
+                <i data-lucide="handshake"></i>
+                <span data-i18n="externalPropertiesLabel">Propiedades externas</span>
+              </button>
+              <div class="admin-sidebar-subnav">
+                <button type="button" data-admin-section-link="external-properties" data-i18n="externalInventory">Inventario externo</button>
+                <button type="button" data-admin-section-link="new-external-property" data-i18n="externalAdd">Agregar propiedad externa</button>
+              </div>
+              <button type="button" data-admin-section="catalogs">
+                <i data-lucide="map-pin"></i>
+                <span data-i18n="adminJumpCatalogs">Catálogos</span>
+              </button>
+              <button type="button" data-admin-section="portal-areas"><i data-lucide="map"></i><span>Zonas y subzonas</span></button>
+              <button type="button" data-admin-section="portal-featured"><i data-lucide="star"></i><span>Destacados</span></button>
+              <button type="button" data-admin-section="portal-presales"><i data-lucide="building-2"></i><span>Preventas</span></button>
+              <button type="button" data-admin-section="files">
+                <i data-lucide="folder-open"></i>
+                <span data-i18n="adminJumpFiles">Archivos</span>
+              </button>
               <p class="admin-nav-label" data-i18n="navClients">Atención a clientes</p>
               <button type="button" data-admin-section="property-search">
-                <i data-lucide="search-check"></i><span>Búsqueda inmobiliaria</span>
+                <i data-lucide="search"></i><span data-i18n="adminPropertyResearch">Búsqueda inmobiliaria</span>
               </button>
               <button type="button" data-admin-section="leads">
                 <i data-lucide="inbox"></i>
@@ -997,48 +1039,6 @@
               <button type="button" data-admin-section="sellers">
                 <i data-lucide="handshake"></i>
                 <span data-i18n="adminJumpSellers">Vendedores</span>
-              </button>
-              <p class="admin-nav-label" data-i18n="navInventory">Inventario</p>
-              <button type="button" data-admin-section="properties">
-                <i data-lucide="home"></i>
-                <span data-i18n="adminJumpListings">Propiedades</span>
-              </button>
-              <div class="admin-sidebar-subnav">
-                <button type="button" data-admin-section-link="properties">Inventario de propiedades</button>
-                <button type="button" data-admin-section-link="new-property">Nueva propiedad</button>
-                <button type="button" data-admin-section-link="property-files">Archivos de propiedades</button>
-              </div>
-              <button type="button" data-admin-section="developments">
-                <i data-lucide="building-2"></i>
-                <span>Desarrollos</span>
-              </button>
-              <div class="admin-sidebar-subnav">
-                <button type="button" data-admin-section-link="developments">Inventario de desarrollos</button>
-                <button type="button" data-admin-section-link="new-development">Nuevo desarrollo</button>
-                <button type="button" data-admin-section-link="development-files">Archivos de desarrollos</button>
-                <a href="/propiedades/desarrollos-cancun" target="_blank" rel="noopener">Ver página pública</a>
-              </div>
-              <button type="button" data-admin-section="easybroker">
-                <i data-lucide="list-checks"></i><span>EasyBroker</span>
-              </button>
-              <button type="button" data-admin-section="external-properties">
-                <i data-lucide="handshake"></i>
-                <span data-i18n="externalPropertiesLabel">Propiedades externas</span>
-              </button>
-              <div class="admin-sidebar-subnav">
-                <button type="button" data-admin-section-link="external-properties">Inventario externo</button>
-                <button type="button" data-admin-section-link="new-external-property">Nueva publicación externa</button>
-              </div>
-              <button type="button" data-admin-section="catalogs">
-                <i data-lucide="map-pin"></i>
-                <span data-i18n="adminJumpCatalogs">Catálogos</span>
-              </button>
-              <button type="button" data-admin-section="portal-areas"><i data-lucide="map"></i><span>Zonas y subzonas</span></button>
-              <button type="button" data-admin-section="portal-featured"><i data-lucide="star"></i><span>Destacados</span></button>
-              <button type="button" data-admin-section="portal-presales"><i data-lucide="building-2"></i><span>Preventas</span></button>
-              <button type="button" data-admin-section="files">
-                <i data-lucide="folder-open"></i>
-                <span data-i18n="adminJumpFiles">Archivos</span>
               </button>
               <p class="admin-nav-label" data-i18n="navOutreach">Comunicación</p>
               <button type="button" data-admin-section="whatsapp">
@@ -1106,22 +1106,25 @@
             </nav>
           </aside>
           <div class="admin-main">
-        <section class="admin-global-tools" aria-label="Búsqueda global del administrador">
-          <button class="admin-global-search-trigger" type="button" id="openAdminGlobalSearch">
+        <section class="admin-global-tools" aria-label="Buscar en el panel" data-i18n-aria-label="panelSearch">
+          <button class="admin-global-search-trigger" type="button" id="openAdminGlobalSearch" aria-expanded="false" aria-controls="adminGlobalSearch">
             <i data-lucide="search"></i>
-            <span>Buscar en propiedades, contactos, solicitudes y tareas</span>
+            <span data-i18n="panelSearch">Buscar en el panel</span>
             <kbd>Ctrl K</kbd>
           </button>
           <div class="admin-global-search" id="adminGlobalSearch" hidden>
-            <label><span class="sr-only">Búsqueda global</span><input id="adminGlobalSearchInput" type="search" autocomplete="off" placeholder="Escribe nombre, MLS, correo, teléfono o tarea…" /></label>
-            <button class="icon-button" type="button" id="closeAdminGlobalSearch" aria-label="Cerrar búsqueda"><i data-lucide="x"></i></button>
+            <label><span class="sr-only" data-i18n="panelSearch">Buscar en el panel</span><input id="adminGlobalSearchInput" type="search" autocomplete="off" placeholder="Busca una acción, un MLS o un contacto" data-i18n-placeholder="panelSearchHint" /></label>
+            <button class="icon-button" type="button" id="closeAdminGlobalSearch" aria-label="Cerrar búsqueda" data-i18n-aria-label="closeSearch"><i data-lucide="x"></i></button>
             <div class="admin-global-results" id="adminGlobalSearchResults"></div>
           </div>
         </section>
         <section class="admin-start-guide" data-admin-section-panel="dashboard">
-          <p class="section-kicker" data-i18n="navDaily">Mi jornada</p>
           <h2 data-i18n="homeAdminTitle">Resumen del día</h2>
-          <p data-i18n="homeAdminGuide">Empieza por las solicitudes que necesitan respuesta o revisa el inventario. Selecciona un indicador para abrir las fichas que forman ese total.</p>
+          <nav class="admin-create-listings" id="adminCreateListings" aria-label="Crear una ficha" data-i18n-aria-label="panelCreateListing" hidden>
+            <button type="button" data-admin-section-link="new-property"><i data-lucide="home" aria-hidden="true"></i><span><strong data-i18n="adminJumpNew">Nueva propiedad</strong><small data-i18n="panelCreatePropertyHint">Inmueble en venta o renta</small></span></button>
+            <button type="button" data-admin-section-link="new-development"><i data-lucide="building-2" aria-hidden="true"></i><span><strong data-i18n="panelCreateDevelopment">Nuevo desarrollo</strong><small data-i18n="panelCreateDevelopmentHint">Proyecto al que puedes vincular propiedades</small></span></button>
+            <button type="button" data-admin-section-link="new-external-property"><i data-lucide="handshake" aria-hidden="true"></i><span><strong data-i18n="panelCreateExternal">Agregar propiedad externa</strong><small data-i18n="panelCreateExternalHint">Ficha privada de un colaborador</small></span></button>
+          </nav>
         </section>
         <div class="admin-insights" id="adminInsights" data-admin-section-panel="dashboard"></div>
         <h3 class="admin-home-inventory-title" data-admin-section-panel="dashboard" data-i18n="homeInventoryTitle">Tu inventario</h3>
@@ -1135,10 +1138,7 @@
           </section>
         </section>
         <div class="admin-command-bar" data-admin-section-panel="dashboard">
-          <div>
-            <h2 data-i18n="adminWorkspaceTitle">Accesos rápidos</h2>
-            <p data-i18n="adminWorkspaceCopy">Elige una tarea para ir directamente al apartado correspondiente.</p>
-          </div>
+          <details class="admin-more-actions"><summary data-i18n="adminWorkspaceTitle">Accesos rápidos</summary>
           <div class="admin-command-actions">
             <button class="ghost-button" type="button" data-admin-jump="adminRequestsCard">
               <i data-lucide="message-circle"></i>
@@ -1155,10 +1155,6 @@
             <button class="ghost-button" type="button" data-admin-jump="adminLeadsCard">
               <i data-lucide="inbox"></i>
               <span data-i18n="adminJumpLeads">Asesorias</span>
-            </button>
-            <button class="primary-button" type="button" data-admin-section-link="new-property">
-              <i data-lucide="plus"></i>
-              <span data-i18n="adminJumpNew">Nueva propiedad</span>
             </button>
             <button class="ghost-button" type="button" data-admin-jump="adminContactsCard">
               <i data-lucide="user-plus"></i>
@@ -1177,6 +1173,7 @@
               <span>Crear usuario</span>
             </button>
           </div>
+          </details>
         </div>
         <article class="panel-card admin-copilot-card" data-admin-section-panel="copilot">
           <div class="admin-module-heading">
@@ -2282,105 +2279,136 @@
         <article class="panel-card admin-external-properties-card" id="adminExternalPropertiesCard" data-admin-section-panel="external-properties new-external-property">
           <div class="admin-module-heading external-module-heading">
             <div>
-              <span class="eyebrow">COLABORACIONES PRIVADAS</span>
               <h2 id="externalPropertiesTitle">Propiedades externas</h2>
-              <p>Guarda aquí las propiedades de colaboradores. Con una sesión administrativa puedes encontrar las disponibles y reservadas desde el buscador del sitio escribiendo su referencia MLS o una palabra clave completa.</p>
+              <p data-i18n="externalStockIntro">Inventario privado de colaboradores. El equipo puede buscar fichas disponibles o reservadas por MLS o palabra clave.</p>
             </div>
             <button class="primary-button" type="button" data-admin-section-link="new-external-property" data-external-view="external-properties">
-              <i data-lucide="plus"></i><span>Nueva publicación externa</span>
+              <i data-lucide="plus"></i><span data-i18n="externalAdd">Agregar propiedad externa</span>
             </button>
+            <button class="text-button" type="button" data-admin-section-link="external-properties" data-external-view="new-external-property"><i data-lucide="arrow-left"></i><span data-i18n="externalBack">Volver al inventario externo</span></button>
           </div>
 
           <section class="external-property-editor" data-external-view="new-external-property">
             <form id="externalPropertyForm" class="stacked-form external-property-form">
               <input name="id" type="hidden" />
-              <section class="listing-mode-intro external-mode-intro">
-                <span class="external-badge">EXT</span>
-                <div><h3 id="externalPropertyFormTitle">Nueva publicación externa</h3><p>Registra la propiedad y su origen. Los datos del colaborador son privados y nunca se incluyen salvo autorización al compartir.</p></div>
-              </section>
-              <fieldset class="external-form-section">
-                <legend>Información de la propiedad</legend>
+              <fieldset class="external-form-section external-basics">
+                <legend data-i18n="externalBasics">Datos de la ficha</legend>
+                  <label><span data-i18n="externalTitleEs">Título en español</span><input name="title" maxlength="240" required /></label>
                 <div class="form-row">
-                  <label><span>Título en español</span><input name="title" maxlength="240" required /></label>
-                  <label><span>Título en inglés</span><input name="titleEn" maxlength="240" /></label>
+                  <label><span data-i18n="externalType">Tipo de inmueble</span><select name="type" required><option value="Casa" data-i18n="ownerHouseType">Casa</option><option value="Departamento" data-i18n="externalCondo">Departamento</option><option value="Terreno" data-i18n="ownerLandType">Terreno</option><option value="Comercial" data-i18n="typeCommercial">Comercial</option><option value="Preventa" data-i18n="ownerPresaleType">Preventa</option><option value="Otro" data-i18n="externalOther">Otro</option></select></label>
+                  <label><span data-i18n="externalOperation">Operación</span><select name="operation"><option value="sale" data-i18n="sale">Venta</option><option value="rent" data-i18n="rent">Renta</option></select></label>
+                  <label><span data-i18n="externalAvailability">Disponibilidad</span><select name="status"><option value="available" data-i18n="externalAvailable">Disponible</option><option value="draft" data-i18n="statusDraft">Borrador</option><option value="reserved" data-i18n="externalReserved">Reservada</option><option value="unavailable" data-i18n="externalUnavailable">No disponible</option><option value="sold" data-i18n="statusSold">Vendida</option><option value="rented" data-i18n="statusRented">Rentada</option><option value="archived" data-i18n="statusArchived">Archivada</option></select></label>
                 </div>
                 <div class="form-row">
-                  <label><span>Tipo de inmueble</span><select name="type" required><option>Casa</option><option>Departamento</option><option>Terreno</option><option>Comercial</option><option>Preventa</option><option>Otro</option></select></label>
-                  <label><span>Operación</span><select name="operation"><option value="sale">Venta</option><option value="rent">Renta</option></select></label>
-                  <label><span>Disponibilidad</span><select name="status"><option value="available">Disponible</option><option value="draft">Borrador</option><option value="reserved">Reservada</option><option value="unavailable">No disponible</option><option value="sold">Vendida</option><option value="rented">Rentada</option><option value="archived">Archivada</option></select></label>
+                  <label><span data-i18n="stateField">Estado</span><input name="state" data-location-select="state" autocomplete="address-level1" required /></label>
+                  <label><span data-i18n="cityField">Ciudad / municipio</span><input name="city" data-location-select="city" autocomplete="address-level2" required /></label>
+                  <label><span data-i18n="filterZone">Zona</span><input name="zone" data-location-select="zone" autocomplete="address-level3" required /></label>
                 </div>
                 <div class="form-row">
-                  <label><span>Moneda</span><select name="currency"><option value="USD">USD</option><option value="MXN">MXN</option></select></label>
-                  <label><span>Precio</span><input name="price" type="number" min="0" step="0.01" placeholder="Dejar vacío para consultar" /></label>
-                  <label><span>Forma de mostrar</span><select name="priceUnit"><option value="total">Precio total</option><option value="sqm">Precio por m²</option></select></label>
+                  <label><span data-i18n="currency">Moneda</span><select name="currency"><option value="USD">USD</option><option value="MXN">MXN</option></select></label>
+                  <label><span data-i18n="price">Precio</span><input name="price" type="number" min="0" step="0.01" placeholder="A consultar" data-i18n-placeholder="externalNoPrice" /></label>
+                  <label><span data-i18n="externalPriceBasis">Forma de mostrar</span><select name="priceUnit"><option value="total" data-i18n="externalTotal">Precio total</option><option value="sqm" data-i18n="editorPriceSqm">Precio por m²</option></select></label>
+                </div>
+              </fieldset>
+              <fieldset class="external-form-section external-origin">
+                <legend data-i18n="externalOrigin">Origen y búsqueda privada</legend>
+                <p data-i18n="externalOriginHelp">Indica el nombre del agente o de su empresa.</p>
+                <div class="form-row">
+                  <label><span data-i18n="externalAgent">Agente</span><input name="externalContactName" maxlength="180" /></label>
+                  <label><span data-i18n="externalCompany">Inmobiliaria</span><input name="externalCompany" maxlength="180" /></label>
                 </div>
                 <div class="form-row">
-                  <label><span>Estado</span><input name="state" data-location-select="state" autocomplete="address-level1" required /></label>
-                  <label><span>Ciudad / municipio</span><input name="city" data-location-select="city" autocomplete="address-level2" required /></label>
-                  <label><span>Zona</span><input name="zone" data-location-select="zone" autocomplete="address-level3" required /></label>
-                  <label><span>Colonia / desarrollo</span><input name="neighborhood" data-location-select="neighborhood" autocomplete="address-line2" /></label>
+                  <label><span data-i18n="externalReference">MLS o referencia</span><input name="referenceCode" maxlength="80" placeholder="Automática" data-i18n-placeholder="externalAutoRef" /></label>
+                  <label><span data-i18n="externalKeywords">Palabras clave</span><input name="keywords" placeholder="Marina, Norte" data-i18n-placeholder="externalKeywordExample" /><small data-i18n="externalKeywordHelp">Separa cada palabra o frase con una coma.</small></label>
                 </div>
-                <label><span>Dirección</span><input name="address" maxlength="300" autocomplete="street-address" /></label>
+              </fieldset>
+              <details class="external-form-group">
+                <summary data-i18n="externalMapSection">Dirección y mapa</summary>
+                <div class="external-group-body">
+                <div class="form-row">
+                  <label><span data-i18n="externalNeighborhood">Colonia / desarrollo</span><input name="neighborhood" data-location-select="neighborhood" autocomplete="address-line2" /></label>
+                  <label><span data-i18n="address">Dirección</span><input name="address" maxlength="300" autocomplete="street-address" /></label>
+                </div>
                 <div class="map-picker" data-map-picker>
                   <div class="map-picker-copy">
-                    <div><h3>Ubicación en mapa</h3><p>Busca una dirección o ajusta el punto para conservar una referencia precisa.</p></div>
-                    <div class="map-actions"><button class="ghost-button" type="button" data-geocode-address><i data-lucide="search"></i><span>Ubicar dirección</span></button><button class="ghost-button" type="button" data-use-current-location><i data-lucide="crosshair"></i><span>Usar mi ubicación</span></button><a class="ghost-button" hidden target="_blank" rel="noopener" data-open-map><i data-lucide="map"></i><span>Abrir Google Maps</span></a></div>
+                    <div><h3 data-i18n="mapPickerTitle">Ubicación en mapa</h3><p data-i18n="externalMapHelp">Busca una dirección o ajusta el punto para conservar una referencia precisa.</p></div>
+                    <div class="map-actions"><button class="ghost-button" type="button" data-geocode-address><i data-lucide="search"></i><span data-i18n="externalLocate">Ubicar dirección</span></button><button class="ghost-button" type="button" data-use-current-location><i data-lucide="crosshair"></i><span data-i18n="externalHere">Usar mi ubicación</span></button><a class="ghost-button" hidden target="_blank" rel="noopener" data-open-map><i data-lucide="map"></i><span data-i18n="openGoogleMaps">Abrir Google Maps</span></a></div>
                   </div>
                   <iframe title="Mapa de ubicación" loading="lazy" referrerpolicy="no-referrer-when-downgrade" data-map-frame></iframe>
                   <div class="interactive-map-canvas" data-map-canvas hidden aria-label="Selector interactivo de ubicación"></div>
-                  <div class="form-row coordinate-row"><label><span>Latitud</span><input name="latitude" type="number" step="any" min="-90" max="90" data-map-lat /></label><label><span>Longitud</span><input name="longitude" type="number" step="any" min="-180" max="180" data-map-lng /></label></div>
+                  <div class="form-row coordinate-row"><label><span data-i18n="latitudeField">Latitud</span><input name="latitude" type="number" step="any" min="-90" max="90" data-map-lat /></label><label><span data-i18n="longitudeField">Longitud</span><input name="longitude" type="number" step="any" min="-180" max="180" data-map-lng /></label></div>
                   <input name="mapPlace" type="hidden" data-map-place />
-                  <p class="map-help">La ubicación se usa únicamente dentro de la presentación privada.</p>
+                  <p class="map-help" data-i18n="externalMapPrivate">La ubicación se usa únicamente dentro de la presentación privada.</p>
                 </div>
-                <div class="form-row external-metrics-row">
-                  <label><span>Recámaras</span><input name="beds" type="number" min="0" /></label>
-                  <label><span>Baños</span><input name="baths" type="number" min="0" step="0.5" /></label>
-                  <label><span>Estacionamientos</span><input name="parking" type="number" min="0" /></label>
-                  <label><span>M² construcción</span><input name="area" type="number" min="0" step="0.01" /></label>
-                  <label><span>M² terreno</span><input name="lot" type="number" min="0" step="0.01" /></label>
                 </div>
-                <div class="form-row"><label><span>Características</span><input name="features" placeholder="Vista al mar, amueblada, terraza" /></label><label><span>Amenidades</span><input name="amenities" placeholder="Alberca, gimnasio, seguridad" /></label></div>
-                <label><span>Palabras clave privadas</span><input name="keywords" placeholder="Cartera Marina, Socio Norte" /><small>Separa cada palabra o frase con una coma.</small></label>
-                <label><span>Descripción en español</span><textarea name="description" rows="7" maxlength="50000"></textarea></label>
-                <label><span>Descripción en inglés</span><textarea name="descriptionEn" rows="5" maxlength="50000"></textarea></label>
-                <label><span>Información complementaria visible</span><textarea name="additionalInformation" rows="4" maxlength="8000" placeholder="Condiciones, equipamiento u otros datos confirmados de la propiedad"></textarea></label>
-              </fieldset>
-
-              <fieldset class="external-form-section">
-                <legend>Galería privada</legend>
-                <label class="file-field"><span>Fotografías de la propiedad</span><input name="imageFile" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" multiple /><small>JPG, PNG o WEBP. Máximo 20 imágenes. La primera será la portada.</small></label>
-                <div class="image-preview" id="externalPropertyImagePreview" hidden><div class="image-preview-header"><span>Orden y descripción de fotografías</span><button class="text-button danger" type="button" id="clearExternalPropertyImages">Quitar todas</button></div><div class="image-preview-grid"></div><small>Usa las flechas para ordenar. Las descripciones se utilizan como texto alternativo.</small></div>
-              </fieldset>
-
-              <fieldset class="external-form-section external-private-section">
-                <legend>Origen y contacto privado</legend>
-                <p class="private-data-notice"><i data-lucide="shield-check"></i><span>Esta información solo es visible para administradores. Se añade al enlace únicamente cuando eliges “con datos de contacto”.</span></p>
-                <div class="form-row"><label><span>Nombre del colega / agente</span><input name="externalContactName" maxlength="180" /></label><label><span>Empresa / inmobiliaria</span><input name="externalCompany" maxlength="180" /></label><label><span>MLS o referencia interna</span><input name="referenceCode" maxlength="80" placeholder="Se genera si lo dejas vacío" /></label></div>
-                <div class="form-row"><label><span>Teléfono</span><input name="externalPhone" type="tel" maxlength="60" /></label><label><span>WhatsApp</span><input name="externalWhatsapp" type="tel" maxlength="60" /></label><label><span>Correo</span><input name="externalEmail" type="email" maxlength="254" /></label></div>
-                <label><span>Notas internas</span><textarea name="internalNotes" rows="4" maxlength="12000" placeholder="Comisión, acuerdos, vigencia o seguimiento. Nunca se comparte."></textarea></label>
-                <label><span>Información adicional del contacto</span><textarea name="externalAdditionalInfo" rows="3" maxlength="8000"></textarea></label>
-              </fieldset>
-
+              </details>
+              <details class="external-form-group">
+                <summary data-i18n="externalDetails">Medidas, amenidades y descripción</summary>
+                <div class="external-group-body">
+                <div class="form-row">
+                  <label><span data-i18n="guidedBedrooms">Recámaras</span><input name="beds" type="number" min="0" /></label>
+                  <label><span data-i18n="bathrooms">Baños</span><input name="baths" type="number" min="0" step="0.5" /></label>
+                  <label><span data-i18n="externalParking">Estacionamientos</span><input name="parking" type="number" min="0" /></label>
+                </div>
+                <div class="form-row">
+                  <label><span data-i18n="externalArea">M² construcción</span><input name="area" type="number" min="0" step="0.01" /></label>
+                  <label><span data-i18n="externalLot">M² terreno</span><input name="lot" type="number" min="0" step="0.01" /></label>
+                </div>
+                <div class="form-row">
+                  <label><span data-i18n="externalFeatures">Características</span><input name="features" placeholder="Vista al mar, amueblada, terraza" data-i18n-placeholder="externalFeatExample" /></label>
+                  <label><span data-i18n="externalAmenities">Amenidades</span><input name="amenities" placeholder="Alberca, gimnasio, seguridad" data-i18n-placeholder="externalAmenityExample" /></label>
+                </div>
+                  <label><span data-i18n="descriptionEs">Descripción en español</span><textarea name="description" rows="4" maxlength="50000"></textarea></label>
+                  <label><span data-i18n="externalTitleEn">Título en inglés</span><input name="titleEn" maxlength="240" /></label>
+                  <label><span data-i18n="descriptionEn">Descripción en inglés</span><textarea name="descriptionEn" rows="5" maxlength="50000"></textarea></label>
+                  <label><span data-i18n="externalMoreDetails">Información complementaria visible</span><textarea name="additionalInformation" rows="4" maxlength="8000" placeholder="Condiciones, equipamiento u otros datos confirmados de la propiedad" data-i18n-placeholder="externalExtraExample"></textarea></label>
+                </div>
+              </details>
+              <details class="external-form-group">
+                <summary data-i18n="externalGallery">Fotografías</summary>
+                <div class="external-group-body">
+                <label class="file-field"><span data-i18n="externalChoosePhotos">Fotografías de la propiedad</span><input name="imageFile" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" multiple /><small data-i18n="externalPhotoHelp">JPG, PNG o WEBP. Máximo 20 imágenes. La primera será la portada.</small></label>
+                <div class="image-preview" id="externalPropertyImagePreview" hidden><div class="image-preview-header"><span data-i18n="externalPhotoOrder">Orden y descripción de fotografías</span><button class="text-button danger" type="button" id="clearExternalPropertyImages" data-i18n="externalRemoveAll">Quitar todas</button></div><div class="image-preview-grid"></div><small data-i18n="externalPhotoOrderHelp">Usa las flechas para ordenar. Las descripciones se utilizan como texto alternativo.</small></div>
+                </div>
+              </details>
+              <details class="external-form-group">
+                <summary data-i18n="externalPartnerNotes">Contacto del colaborador y notas</summary>
+                <div class="external-group-body">
+                <p class="private-data-notice"><i data-lucide="shield-check"></i><span data-i18n="externalPrivateNote">Esta información solo es visible para administradores. Se añade al enlace únicamente cuando eliges “con datos de contacto”.</span></p>
+                <div class="form-row">
+                  <label><span data-i18n="phone">Teléfono</span><input name="externalPhone" type="tel" maxlength="60" /></label>
+                  <label><span>WhatsApp</span><input name="externalWhatsapp" type="tel" maxlength="60" /></label>
+                  <label><span data-i18n="fieldEmail">Correo</span><input name="externalEmail" type="email" maxlength="254" /></label>
+                </div>
+                  <label><span data-i18n="externalNotes">Notas internas</span><textarea name="internalNotes" rows="4" maxlength="12000" placeholder="Comisión, acuerdos, vigencia o seguimiento. Nunca se comparte." data-i18n-placeholder="externalNoteExample"></textarea></label>
+                  <label><span data-i18n="externalContactDetails">Información adicional del contacto</span><textarea name="externalAdditionalInfo" rows="3" maxlength="8000"></textarea></label>
+                </div>
+              </details>
               <p class="form-message" id="externalPropertyFormMessage" aria-live="polite"></p>
-              <div class="form-actions external-form-actions"><button class="primary-button" type="submit" id="externalPropertySubmit"><i data-lucide="save"></i><span>Guardar publicación externa</span></button><button class="ghost-button" type="button" id="resetExternalPropertyForm">Nueva publicación</button><button class="danger-button" type="button" id="deleteExternalPropertyFromForm" hidden><i data-lucide="trash-2"></i><span>Eliminar del inventario</span></button></div>
+              <div class="form-actions external-form-actions"><button class="primary-button" type="submit" id="externalPropertySubmit"><i data-lucide="save"></i><span>Guardar ficha externa</span></button><button class="ghost-button" type="button" id="resetExternalPropertyForm" data-i18n="externalNewBlank">Empezar otra ficha</button><button class="danger-button" type="button" id="deleteExternalPropertyFromForm" hidden><i data-lucide="trash-2"></i><span data-i18n="externalDelete">Eliminar del inventario</span></button></div>
             </form>
           </section>
 
           <section class="external-property-inventory" data-external-view="external-properties">
             <div class="admin-listing-toolbar external-listing-toolbar" aria-label="Buscar y filtrar publicaciones externas">
-              <label class="admin-listing-search"><span>Buscar en inventario externo</span><div class="search-input-with-icon"><i data-lucide="search"></i><input id="externalPropertySearch" type="search" autocomplete="off" placeholder="Título, referencia, zona, agente, empresa, característica..." /></div></label>
-              <label><span>Tipo</span><select id="externalPropertyTypeFilter"><option value="">Todos</option></select></label>
-              <label><span>Zona</span><select id="externalPropertyZoneFilter"><option value="">Todas</option></select></label>
-              <label><span>Operación</span><select id="externalPropertyOperationFilter"><option value="">Todas</option><option value="sale">Venta</option><option value="rent">Renta</option></select></label>
-              <label><span>Estado</span><select id="externalPropertyStatusFilter"><option value="">Activas</option><option value="available">Disponible</option><option value="draft">Borrador</option><option value="reserved">Reservada</option><option value="unavailable">No disponible</option><option value="sold">Vendida</option><option value="rented">Rentada</option><option value="archived">Archivada</option></select></label>
-              <label><span>Precio mínimo</span><input id="externalPropertyMinPrice" type="number" min="0" step="1000" /></label>
-              <label><span>Precio máximo</span><input id="externalPropertyMaxPrice" type="number" min="0" step="1000" /></label>
-              <label><span>Ordenar</span><select id="externalPropertySort"><option value="updated_desc">Actualización reciente</option><option value="updated_asc">Actualización antigua</option><option value="title_asc">Título A-Z</option><option value="title_desc">Título Z-A</option><option value="price_asc">Precio menor a mayor</option><option value="price_desc">Precio mayor a menor</option></select></label>
-              <button class="ghost-button" id="clearExternalPropertyFilters" type="button"><i data-lucide="x"></i><span>Limpiar</span></button>
+              <label class="admin-listing-search"><span data-i18n="externalSearch">Buscar en inventario externo</span><div class="search-input-with-icon"><i data-lucide="search"></i><input id="externalPropertySearch" type="search" autocomplete="off" placeholder="Título, referencia, zona, agente, empresa, característica..." data-i18n-placeholder="externalSearchExample" /></div></label>
+              <details class="external-filter-details">
+                <summary data-i18n="externalFilters">Filtros y orden</summary>
+                <div class="external-filter-fields">
+              <label><span data-i18n="filterType">Tipo</span><select id="externalPropertyTypeFilter"><option value="" data-i18n="allTypes">Todos</option></select></label>
+              <label><span data-i18n="filterZone">Zona</span><select id="externalPropertyZoneFilter"><option value="" data-i18n="allZonesShort">Todas</option></select></label>
+              <label><span data-i18n="externalOperation">Operación</span><select id="externalPropertyOperationFilter"><option value="" data-i18n="allZonesShort">Todas</option><option value="sale" data-i18n="sale">Venta</option><option value="rent" data-i18n="rent">Renta</option></select></label>
+              <label><span data-i18n="externalAvailability">Disponibilidad</span><select id="externalPropertyStatusFilter"><option value="" data-i18n="externalActive">Activas</option><option value="available" data-i18n="externalAvailable">Disponible</option><option value="draft" data-i18n="statusDraft">Borrador</option><option value="reserved" data-i18n="externalReserved">Reservada</option><option value="unavailable" data-i18n="externalUnavailable">No disponible</option><option value="sold" data-i18n="statusSold">Vendida</option><option value="rented" data-i18n="statusRented">Rentada</option><option value="archived" data-i18n="statusArchived">Archivada</option></select></label>
+              <label><span data-i18n="externalMin">Precio mínimo</span><input id="externalPropertyMinPrice" type="number" min="0" step="1000" /></label>
+              <label><span data-i18n="externalMax">Precio máximo</span><input id="externalPropertyMaxPrice" type="number" min="0" step="1000" /></label>
+              <label><span data-i18n="externalSort">Ordenar</span><select id="externalPropertySort"><option value="updated_desc" data-i18n="externalRecent">Actualización reciente</option><option value="updated_asc" data-i18n="externalOldest">Actualización antigua</option><option value="title_asc" data-i18n="externalTitleAZ">Título A-Z</option><option value="title_desc" data-i18n="externalTitleZA">Título Z-A</option><option value="price_asc" data-i18n="externalPriceAsc">Precio menor a mayor</option><option value="price_desc" data-i18n="externalPriceDesc">Precio mayor a menor</option></select></label>
+              <button class="ghost-button" id="clearExternalPropertyFilters" type="button"><i data-lucide="x"></i><span data-i18n="externalClear">Limpiar</span></button>
+                </div>
+              </details>
             </div>
-            <div class="panel-card-subhead listings-subhead"><span id="externalPropertySummary">Cargando inventario...</span><span>Los contactos nunca aparecen en el catálogo público.</span></div>
+            <div class="panel-card-subhead listings-subhead"><span id="externalPropertySummary">Cargando inventario...</span></div>
             <div class="admin-listings external-property-list" id="externalPropertyList" aria-live="polite"></div>
-            <nav class="external-pagination" id="externalPropertyPagination" aria-label="Páginas del inventario externo" hidden><button class="ghost-button" type="button" data-external-page="previous"><i data-lucide="chevron-left"></i><span>Anterior</span></button><span id="externalPropertyPageLabel"></span><button class="ghost-button" type="button" data-external-page="next"><span>Siguiente</span><i data-lucide="chevron-right"></i></button></nav>
+            <nav class="external-pagination" id="externalPropertyPagination" aria-label="Páginas del inventario externo" hidden><button class="ghost-button" type="button" data-external-page="previous"><i data-lucide="chevron-left"></i><span data-i18n="externalPrev">Anterior</span></button><span id="externalPropertyPageLabel"></span><button class="ghost-button" type="button" data-external-page="next"><span data-i18n="externalNext">Siguiente</span><i data-lucide="chevron-right"></i></button></nav>
           </section>
         </article>
         <div class="dashboard-grid admin-layout" id="adminOperationsGrid">
@@ -2402,7 +2430,11 @@
           </article>
 
           <article class="panel-card admin-listings-card" id="adminListingsCard" data-admin-section-panel="properties new-property developments new-development">
-            <h2 id="adminListingsTitle" data-i18n="manageListings">Administrar publicaciones</h2>
+            <div class="listing-inventory-heading">
+              <h2 id="adminListingsTitle" data-i18n="manageListings">Administrar publicaciones</h2>
+              <div data-admin-listing-view="properties" hidden><button class="primary-button" type="button" data-admin-section-link="new-property"><i data-lucide="plus" aria-hidden="true"></i><span data-i18n="editorAddProperty">Agregar propiedad</span></button></div>
+              <div data-admin-listing-view="developments" hidden><button class="primary-button" type="button" data-admin-section-link="new-development"><i data-lucide="plus" aria-hidden="true"></i><span data-i18n="editorAddDevelopment">Agregar desarrollo</span></button></div>
+            </div>
             <details class="development-cover-import" data-admin-listing-view="developments">
               <summary>Importar portadas revisadas</summary>
               <p>Agrega imágenes verificadas a desarrollos sin portada. Revisa las fichas del lote antes de guardar; los datos y fotografías existentes se conservan.</p>
@@ -2413,9 +2445,10 @@
             </details>
             <div class="listing-workspace" data-admin-listing-view="new-property new-development">
             <form id="listingForm" class="stacked-form">
+              <div class="listing-editor-fields">
               <input type="hidden" name="id" />
               <input name="publicationSection" type="hidden" value="properties" />
-              <div class="form-actions"><button class="ghost-button" type="button" id="listingReturnButton"><i data-lucide="arrow-left" aria-hidden="true"></i><span>Volver al listado</span></button></div>
+              <button class="text-link listing-back-link" type="button" id="listingReturnButton"><i data-lucide="arrow-left" aria-hidden="true"></i><span data-i18n="editorBackToInventory">Volver al inventario</span></button>
               <p class="form-note" id="listingModeIntro" data-i18n="editorIntro">Completa los datos básicos. Al guardar podrás elegir si la ficha queda privada o se publica.</p>
               <section class="brochure-importer" id="developmentBrochureImporter" data-development-brochure hidden>
                 <div class="admin-module-heading">
@@ -2453,6 +2486,14 @@
                   </select>
                 </label>
               </div>
+              <label data-property-development-link>
+                <span data-i18n="listingDevelopment">Desarrollo al que pertenece</span>
+                <select name="developmentId" id="listingDevelopmentSelect">
+                  <option value="">Propiedad independiente</option>
+                </select>
+                <small data-i18n="listingDevelopmentHelp">Al vincular un desarrollo se completa la ubicación.</small>
+                <small id="listingDevelopmentLocationStatus" role="status" aria-live="polite"></small>
+              </label>
               <div class="form-row">
                 <label data-property-only>
                   <span data-i18n="operation">Operacion</span>
@@ -2485,14 +2526,6 @@
                 </label>
               </div>
               <label data-property-only class="checkbox-label"><input type="checkbox" name="priceOnRequest" /><span data-i18n="editorOnRequest">Precio a consultar</span></label>
-              <label data-property-development-link>
-                <span data-i18n="listingDevelopment">Desarrollo al que pertenece</span>
-                <select name="developmentId" id="listingDevelopmentSelect">
-                  <option value="">Propiedad independiente</option>
-                </select>
-                <small data-i18n="listingDevelopmentHelp">Al vincular un desarrollo se completa la ubicación.</small>
-                <small id="listingDevelopmentLocationStatus" role="status" aria-live="polite"></small>
-              </label>
               <details class="publication-group" ><summary><span data-i18n="editorPhotos">Fotos y descripción</span></summary>
               <div class="publication-group-body">
               <label class="file-field">
@@ -2755,37 +2788,39 @@
               </label>
               </div>
               </details>
-              <p class="form-message" id="listingFormMessage"></p>
-              <p id="listingDraftStatus" class="draft-save-status" role="status" aria-live="polite"></p>
+              </div>
+              <aside class="listing-side-panel listing-editor-tools">
+              <div class="listing-editor-commit">
+                <div class="form-actions listing-save-actions">
+                  <button class="primary-button" type="submit" id="listingSubmitButton" data-i18n="editorReviewSave">Revisar y guardar</button>
+                  <button class="ghost-button" type="button" id="saveListingProgress"><i data-lucide="save" aria-hidden="true"></i><span data-i18n="editorSaveDraft">Guardar borrador</span></button>
+                </div>
+                <p id="listingDraftStatus" class="draft-save-status" role="status" aria-live="polite"></p>
+                <p class="form-message" id="listingFormMessage" role="status"></p>
+              </div>
               <section id="listingConflict" class="form-section" aria-labelledby="listingConflictTitle" hidden>
                 <h3 id="listingConflictTitle">Cambios en otra sesión</h3>
                 <div id="listingConflictContent" role="status"></div>
                 <div class="form-actions"><button class="ghost-button" type="button" id="compareListingConflict"><i data-lucide="columns-2" aria-hidden="true"></i>Comparar con la versión actual</button><button class="ghost-button" type="button" id="listingConflictHistory"><i data-lucide="history" aria-hidden="true"></i>Ver historial</button></div>
               </section>
-              <div class="form-actions listing-save-actions">
-                <button class="ghost-button mobile-draft-save" type="button" id="saveListingProgressMobile"><i data-lucide="save"></i> Guardar progreso</button>
-                <button class="primary-button" type="submit" id="listingSubmitButton" data-i18n="saveListing">Guardar publicacion</button>
+              <div class="listing-editor-secondary">
+                <button class="text-link" type="button" id="previewListingEditor"><i data-lucide="eye" aria-hidden="true"></i><span data-i18n="editorPreviewChanges">Vista previa</span></button>
+                <button class="text-link" type="button" id="editorSharePdf" data-open-pdf-share="property" hidden><i data-lucide="file-text" aria-hidden="true"></i><span data-i18n="editorSavedPdf">PDF de la ficha guardada</span></button>
+              </div>
+              <article id="listingSavedQuality" hidden>
+                <span data-i18n="editorSavedQuality">Completitud de la ficha guardada</span>
+                <strong id="listingQualityPreview">—</strong>
+                <p id="listingQualityExplanation"></p>
+              </article>
+              <div class="listing-editor-maintenance">
                 <button class="ghost-button" type="button" id="resetListingForm" data-i18n="newListing">Nueva publicacion</button>
                 <button class="danger-button" type="button" id="deleteListingFromForm" hidden>
                   <i data-lucide="trash-2"></i>
                   <span>Eliminar del inventario</span>
                 </button>
               </div>
+              </aside>
             </form>
-            <aside class="listing-side-panel">
-              <article>
-                <span>Completitud editorial</span>
-                <strong id="listingQualityPreview">—</strong>
-                <p id="listingQualityExplanation">El avance se calcula con los datos de la ficha guardada.</p>
-              </article>
-              <article>
-                <span data-i18n="adminQuickActions">Accesos rapidos</span>
-                <button class="primary-button save-progress-button" type="button" id="saveListingProgress"><i data-lucide="save"></i> Guardar progreso</button>
-                <p class="draft-save-status" id="listingQuickDraftStatus" role="status" aria-live="polite"></p>
-                <button class="mini-button" type="button" data-admin-jump="adminListingsCard">Vista previa</button>
-                <button class="mini-button" type="button" data-admin-jump="adminPdfCard">Generar ficha PDF</button>
-              </article>
-            </aside>
             </div>
             <section id="listingDraftShelf" data-admin-listing-view="properties developments" hidden><h3>Borradores pendientes</h3><div id="listingDraftList"></div></section>
             <div class="admin-listing-toolbar admin-inventory-toolbar" data-admin-listing-view="properties developments" aria-label="Buscar y filtrar publicaciones">
@@ -3075,18 +3110,17 @@
       <section class="modal-card external-share-modal" role="dialog" aria-modal="true" aria-labelledby="externalShareTitle">
         <button class="modal-close" type="button" data-close-external-share aria-label="Cerrar"><i data-lucide="x"></i></button>
         <span class="external-badge">EXT</span>
-        <span class="eyebrow">PICK.STATE · ENLACE PRIVADO</span>
-        <h2 id="externalShareTitle">Compartir publicación externa</h2>
+        <h2 id="externalShareTitle" data-i18n="externalShareTitle">Compartir publicación externa</h2>
         <p id="externalSharePropertyTitle"></p>
         <form id="externalShareForm" class="stacked-form">
           <input name="propertyId" type="hidden" />
           <fieldset class="external-share-options">
-            <legend>¿Qué datos podrá ver el cliente?</legend>
-            <label><input type="radio" name="includeContact" value="false" checked /><span><i data-lucide="shield-check"></i><b>Sin datos de contacto</b><small>Comparte únicamente la información confirmada de la propiedad.</small></span></label>
-            <label><input type="radio" name="includeContact" value="true" /><span><i data-lucide="contact"></i><b>Con datos de contacto</b><small>Incluye nombre, empresa, teléfono, WhatsApp y correo del colaborador.</small></span></label>
+            <legend data-i18n="externalVisible">¿Qué datos podrá ver el cliente?</legend>
+            <label><input type="radio" name="includeContact" value="false" checked /><span><i data-lucide="shield-check"></i><b data-i18n="externalNoContact">Sin datos de contacto</b><small data-i18n="externalNoContactHelp">Comparte únicamente la información confirmada de la propiedad.</small></span></label>
+            <label><input type="radio" name="includeContact" value="true" /><span><i data-lucide="contact"></i><b data-i18n="externalWithContact">Con datos de contacto</b><small data-i18n="externalWithContactHelp">Incluye nombre, empresa, teléfono, WhatsApp y correo del colaborador.</small></span></label>
           </fieldset>
-          <p class="external-share-security"><i data-lucide="lock-keyhole"></i><span>El enlace vence en 7 días, no aparece en Google y siempre muestra la identificación EXT.</span></p>
-          <button class="primary-button external-whatsapp-button" type="submit"><i data-lucide="message-circle"></i><span>Preparar en WhatsApp</span></button>
+          <p class="external-share-security"><i data-lucide="lock-keyhole"></i><span data-i18n="externalSharePolicy">El enlace vence en 7 días, no aparece en Google y siempre muestra la identificación EXT.</span></p>
+          <button class="primary-button external-whatsapp-button" type="submit"><i data-lucide="message-circle"></i><span data-i18n="externalPrepareMessage">Preparar en WhatsApp</span></button>
           <p class="form-message" id="externalShareMessage" aria-live="polite"></p>
           <a class="mini-button primary pdf-share-fallback" id="externalShareFallback" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir WhatsApp de nuevo</a>
         </form>
@@ -3336,14 +3370,14 @@
         <p id="listingPublishName"></p>
         <fieldset class="publication-visibility-options">
           <legend data-i18n="editorVisible">¿Será visible en la web pública?</legend>
-          <label><input type="radio" name="visibility" id="listingPublishPublic" value="public" /><span><strong data-i18n="editorPublish">Sí, publicar en la web</strong><small data-i18n="editorPublishHelp">El estado pasará a Activa y los visitantes podrán encontrarla.</small></span></label>
+          <label><input type="radio" name="visibility" id="listingPublishPublic" value="public" /><span><strong data-i18n="editorPublish">Sí, publicar en la web</strong><small data-i18n="editorPublishHelp">Se requiere al menos una foto. La ficha quedará activa.</small></span></label>
           <label><input type="radio" name="visibility" id="listingPublishPrivate" value="private" checked /><span><strong data-i18n="editorPrivate">No, guardar en privado</strong><small data-i18n="editorPrivateHelp">Solo el equipo podrá verla en el inventario.</small></span></label>
         </fieldset>
         <label class="checkbox-row"><input type="checkbox" id="listingPublishFeatured" /><span data-i18n="editorFeature">Destacar cuando esté visible en la web</span></label>
-        <div class="form-actions"><button class="primary-button" type="submit" value="save">Guardar</button><button class="ghost-button" type="submit" value="cancel" autofocus>Volver al editor</button></div>
+        <div class="form-actions"><button class="primary-button" type="submit" value="save" data-i18n="editorConfirmSave">Guardar</button><button class="ghost-button" type="submit" value="cancel" autofocus data-i18n="editorBackToFields">Volver al editor</button></div>
       </form>
     </dialog>
-    <dialog id="draftPreviewDialog" class="listing-publish-dialog" aria-labelledby="draftPreviewTitle"><h2 id="draftPreviewTitle">Vista previa del borrador</h2><div id="draftPreviewContent"></div><form method="dialog"><button class="ghost-button">Cerrar</button></form></dialog>
+    <dialog id="draftPreviewDialog" class="listing-publish-dialog" aria-labelledby="draftPreviewTitle"><h2 id="draftPreviewTitle" data-i18n="editorPreviewTitle">Vista previa del borrador</h2><div id="draftPreviewContent"></div><form method="dialog"><button class="ghost-button" data-i18n="editorClosePreview">Cerrar</button></form></dialog>
     <script src="/public-pricing.js?v=1"></script>
     <script src="/inventory-contract.js?v=20261029.1"></script>
     <script src="/verified-development-location-data.js?v=1"></script>

@@ -19,6 +19,8 @@ const fallbackImage =
   "/assets/cancun-hotel-zone-hero-1280.webp";
 
 const fallbackIcons = {
+  star: '<path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L3 9.6l6.2-.9z"/>',
+  "message-circle-more": '<path d="M21 11.5a9 9 0 0 1-9 9 10 10 0 0 1-4.1-.9L3 21l1.4-4.7A9 9 0 1 1 21 11.5Z"/><path d="M8 11.5h.01m4 0h.01m4 0h.01"/>',
   pencil: '<path d="m4 15 11-11 5 5L9 20l-6 1zM13 6l5 5"/>',
   eye: '<path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>',
   "eye-off": '<path d="M2 3l20 18M3 10l-1 2c3 5 6 7 10 7 1 0 3 0 4-1m-5-13h1c4 0 7 2 10 7l-2 3"/>',
@@ -798,6 +800,7 @@ function scheduleMapAddressSuggestions(picker) {
 
 function scheduleMapAddressGeocode(picker) {
   window.clearTimeout(mapGeocodeTimers.get(picker));
+  mapGeocodeControllers.get(picker)?.abort();
   const form = picker?.closest("form");
   if (!form) return;
   if (formField(form, "latitude")) formField(form, "latitude").value = "";
@@ -884,8 +887,11 @@ function updateMapPickerForForm(form) {
 function setMapCoordinates(picker, latitude, longitude, messageKey = "") {
   const form = picker.closest("form");
   if (!form) return;
+  window.clearTimeout(mapGeocodeTimers.get(picker));
+  mapGeocodeControllers.get(picker)?.abort();
   formField(form, "latitude").value = Number(latitude).toFixed(6);
   formField(form, "longitude").value = Number(longitude).toFixed(6);
+  if (form.id === "externalPropertyForm") form.dataset.dirty = "true";
   updateMapPicker(picker);
   const message = form.querySelector(".form-message");
   if (message && messageKey) setFormMessage(message, t(messageKey));
@@ -1104,7 +1110,11 @@ function bindMapPickers() {
       field?.addEventListener("change", schedule);
     });
     ["latitude", "longitude"].forEach((name) => {
-      form?.elements[name]?.addEventListener("input", () => updateMapPicker(picker));
+      form?.elements[name]?.addEventListener("input", () => {
+        window.clearTimeout(mapGeocodeTimers.get(picker));
+        mapGeocodeControllers.get(picker)?.abort();
+        updateMapPicker(picker);
+      });
       form?.elements[name]?.addEventListener("change", () => updateMapPicker(picker));
     });
     picker.querySelector("[data-use-current-location]")?.addEventListener("click", () => {
@@ -3699,11 +3709,12 @@ function renderStats() {
     ? window.PccAdminInventory.currentSnapshot(state.properties, state.adminPortalAreas).records : null;
   const stats = ["properties", "developments"].flatMap((entity) => {
     const rows = records?.filter((record) => record.entity === entity);
-    const label = entity === "properties" ? "Propiedades" : "Desarrollos";
+    const en = state.lang === "en";
+    const label = entity === "properties" ? (en ? "Properties" : "Propiedades") : (en ? "Developments" : "Desarrollos");
     return [
-      [rows?.length, `${label} · Total`, entity, "Todos los estados"],
-      [rows?.filter((record) => record.quality.complete).length, `${label} · ${entity === "properties" ? "Completas" : "Completos"}`, `complete-${entity}`, "Todos los requisitos editoriales"],
-      [rows?.filter((record) => !record.quality.complete).length, `${label} · ${entity === "properties" ? "Incompletas" : "Incompletos"}`, `incomplete-${entity}`, "Uno o más requisitos pendientes"],
+      [rows?.length, `${label} · Total`, entity, en ? "All statuses" : "Todos los estados"],
+      [rows?.filter((record) => record.quality.complete).length, `${label} · ${en ? "Complete" : entity === "properties" ? "Completas" : "Completos"}`, `complete-${entity}`, en ? "All editorial requirements met" : "Todos los requisitos editoriales"],
+      [rows?.filter((record) => !record.quality.complete).length, `${label} · ${en ? "Incomplete" : entity === "properties" ? "Incompletas" : "Incompletos"}`, `incomplete-${entity}`, en ? "One or more details missing" : "Uno o más requisitos pendientes"],
     ];
   });
   const metricMarkup = ([value, label, target, scope]) => {
@@ -3954,33 +3965,43 @@ function toggleAdminGlobalSearch(open = true) {
   const panel = $("#adminGlobalSearch");
   if (!panel) return;
   panel.hidden = !open;
+  $("#openAdminGlobalSearch")?.setAttribute("aria-expanded", String(open));
   if (open) {
     renderAdminCommandPalette();
     $("#adminGlobalSearchInput")?.focus();
   } else {
     $("#adminGlobalSearchInput").value = "";
     $("#adminGlobalSearchResults").innerHTML = "";
+    $("#openAdminGlobalSearch")?.focus({preventScroll: true});
   }
+}
+
+function adminCommandMarkup(query = "") {
+  const en = state.lang === "en";
+  const commands = [
+    ...(canManageListings() ? [
+      ["new-property", "home", t("adminJumpNew"), t("panelCreatePropertyHint")],
+      ["new-development", "building-2", t("panelCreateDevelopment"), t("panelCreateDevelopmentHint")],
+      ["new-external-property", "handshake", t("panelCreateExternal"), t("panelCreateExternalHint")],
+    ] : []),
+    ["contacts", "user-plus", en ? "New contact" : "Nuevo contacto", en ? "Open the contact directory" : "Abrir el directorio de contactos"],
+    ["tasks", "list-plus", en ? "New task" : "Nueva tarea", en ? "Open tasks and follow-up" : "Abrir seguimiento y tareas"],
+    ["blog", "file-plus-2", en ? "New article" : "Nuevo artículo", en ? "Open the blog editor" : "Abrir el editor del blog"],
+    ["properties", "home", en ? "Inventory" : "Inventario", en ? "Find and edit listings" : "Buscar y editar publicaciones"],
+    ["mailing", "mail", en ? "Email" : "Correo", en ? "Prepare and send an email" : "Preparar y enviar un correo"],
+    ["copilot", "sparkles", en ? "Open Copilot" : "Abrir Copilot", en ? "Get help using the panel" : "Consultar la guía del panel"],
+  ];
+  const normalized = String(query || "").toLocaleLowerCase("es-MX").trim();
+  const visible = commands.filter(([, , title, detail]) => !normalized || `${title} ${detail}`.toLocaleLowerCase("es-MX").includes(normalized));
+  return visible.length
+    ? `<div class="command-palette-label">${en ? "Actions" : "Acciones"}</div>${visible.map(([section, icon, title, detail]) => `<button type="button" data-global-result-section="${section}" data-global-result-id=""><i data-lucide="${icon}" aria-hidden="true"></i><span><b>${escapeHtml(title)}</b><small>${escapeHtml(detail)}</small></span></button>`).join("")}`
+    : "";
 }
 
 function renderAdminCommandPalette(query = "") {
   const results = $("#adminGlobalSearchResults");
   if (!results) return;
-  const commands = [
-    ["new-property", "plus", "Nueva propiedad", "Crear una publicación individual"],
-    ["new-development", "building-2", "Nuevo desarrollo", "Crear una ficha maestra"],
-    ["contacts", "user-plus", "Nuevo contacto", "Abrir CRM y formulario de contacto"],
-    ["tasks", "list-plus", "Nueva tarea", "Abrir seguimiento y tareas"],
-    ["blog", "file-plus-2", "Nuevo artículo", "Abrir editor del blog"],
-    ["properties", "house", "Inventario", "Buscar y editar publicaciones"],
-    ["mailing", "mail", "Mailing", "Preparar y enviar un correo"],
-    ["copilot", "sparkles", "Abrir Copilot", "Consultar el manual inteligente"],
-  ];
-  const normalized = String(query || "").toLocaleLowerCase("es-MX").trim();
-  const visible = commands.filter(([, , title, detail]) => !normalized || `${title} ${detail}`.toLocaleLowerCase("es-MX").includes(normalized));
-  results.innerHTML = visible.length
-    ? `<div class="command-palette-label">Acciones rápidas</div>${visible.map(([section, icon, title, detail]) => `<button type="button" data-global-result-section="${section}" data-global-result-id=""><i data-lucide="${icon}"></i><span><b>${title}</b><small>${detail}</small></span><kbd>Enter</kbd></button>`).join("")}`
-    : `<p>No hay comandos con ese texto.</p>`;
+  results.innerHTML = adminCommandMarkup(query);
   refreshIcons();
 }
 
@@ -3993,15 +4014,20 @@ async function runAdminGlobalSearch() {
     renderAdminCommandPalette(text);
     return;
   }
-  results.innerHTML = `<p class="is-loading">Buscando en módulos autorizados…</p>`;
+  const en = state.lang === "en";
+  const commands = adminCommandMarkup(text);
+  results.innerHTML = commands + `<p class="is-loading">${en ? "Searching…" : "Buscando…"}</p>`;
+  const stillCurrent = () => !$("#adminGlobalSearch")?.hidden && input.value.trim() === text;
   try {
     const data = await api(`/api/admin/global-search?q=${encodeURIComponent(text)}`, { timeoutMs: 15000, retry: false });
-    results.innerHTML = data.results?.length
+    if (!stillCurrent()) return;
+    const records = data.results?.length
       ? data.results.map((item) => `<button type="button" data-global-result-section="${escapeHtml(item.section)}" data-global-result-id="${escapeHtml(item.id)}"><span><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.type)} · ${escapeHtml(item.detail || "")}</small></span><i data-lucide="arrow-right"></i></button>`).join("")
-      : `<p>No encontramos resultados con ese dato.</p>`;
+      : "";
+    results.innerHTML = commands + records || `<p>${en ? "No results found." : "No se encontraron resultados."}</p>`;
     refreshIcons();
   } catch (error) {
-    results.innerHTML = `<p class="error">${escapeHtml(error.message)}</p>`;
+    if (stillCurrent()) results.innerHTML = commands + `<p class="error">${escapeHtml(error.message)}</p>`;
   }
 }
 
@@ -4541,6 +4567,7 @@ function focusAdminListing(id) {
 }
 
 function externalPropertyStatusLabel(status) {
+  if (state.lang === "en") return ({ draft: "Draft", available: "Available", reserved: "Reserved", unavailable: "Unavailable", sold: "Sold", rented: "Rented", archived: "Archived" })[status] || "Draft";
   return ({
     draft: "Borrador",
     available: "Disponible",
@@ -4554,15 +4581,15 @@ function externalPropertyStatusLabel(status) {
 
 function formatExternalPropertyPrice(property) {
   const amount = Number(property?.price);
-  if (!Number.isFinite(amount) || amount <= 0) return "Precio a consultar";
+  if (!Number.isFinite(amount) || amount <= 0) return state.lang === "en" ? "Price on request" : "Precio a consultar";
   return `${property.currency || "USD"} $${new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 }).format(amount)}${property.priceUnit === "sqm" ? " / m²" : ""}`;
 }
 
 function renderExternalPropertyFilters() {
   const filters = state.externalPropertyFilters;
   const facets = state.externalPropertyFacets || {};
-  populateAdminListingFilter($("#externalPropertyTypeFilter"), facets.types || [], filters.type, "Todos");
-  populateAdminListingFilter($("#externalPropertyZoneFilter"), facets.zones || [], filters.zone, "Todas");
+  populateAdminListingFilter($("#externalPropertyTypeFilter"), facets.types || [], filters.type, state.lang === "en" ? "All" : "Todos");
+  populateAdminListingFilter($("#externalPropertyZoneFilter"), facets.zones || [], filters.zone, state.lang === "en" ? "All" : "Todas");
   const values = {
     externalPropertySearch: filters.search,
     externalPropertyOperationFilter: filters.operation,
@@ -4607,42 +4634,47 @@ async function refreshExternalPropertyInventory({ resetPage = false } = {}) {
 function renderExternalProperties() {
   const list = $("#externalPropertyList");
   if (!list) return;
+  const en = state.lang === "en";
+  const editable = canManageListings();
   const pagination = state.externalPropertyPagination || { total: 0, limit: 60, offset: 0 };
   const facets = state.externalPropertyFacets || { total: 0, archived: 0 };
   const properties = state.externalProperties || [];
   const summary = $("#externalPropertySummary");
-  if (summary) summary.textContent = `${pagination.total || 0} resultados · ${facets.total || 0} registros · ${facets.archived || 0} archivados`;
+  if (summary) summary.textContent = en ? `${pagination.total || 0} results · ${facets.total || 0} records · ${facets.archived || 0} archived` : `${pagination.total || 0} resultados · ${facets.total || 0} registros · ${facets.archived || 0} archivados`;
   list.innerHTML = properties.length
     ? properties.map((property) => {
         const contact = property.externalContact || {};
         const location = [property.neighborhood, property.zone, property.city, property.state].filter(Boolean).filter((value, index, values) => values.indexOf(value) === index).join(", ");
+        const title = (en && property.titleEn) || property.titleEs;
         const details = [
-          property.beds ? `${property.beds} rec.` : "",
-          property.baths ? `${property.baths} baños` : "",
-          property.area ? `${property.area} m² construcción` : "",
-          property.lot ? `${property.lot} m² terreno` : "",
+          property.beds ? `${property.beds} ${en ? "beds" : "rec."}` : "",
+          property.baths ? `${property.baths} ${en ? "baths" : "baños"}` : "",
+          property.area ? `${property.area} ${en ? "m² built" : "m² construcción"}` : "",
+          property.lot ? `${property.lot} ${en ? "m² land" : "m² terreno"}` : "",
         ].filter(Boolean);
         return `<article class="listing-item detailed-listing external-property-item">
-          <div class="external-property-media"><span class="external-badge">EXT</span>${property.image ? `<img src="${escapeHtml(property.image)}?w=640" alt="${escapeHtml(property.titleEs)}" loading="lazy" onerror="this.onerror=null;this.src='${escapeHtml(fallbackImage)}';" />` : `<div class="external-image-placeholder"><i data-lucide="image-off"></i><span>Sin fotografías</span></div>`}</div>
+          <div class="external-property-media"><span class="external-badge">EXT</span>${property.image ? `<img src="${escapeHtml(property.image)}?w=640" alt="${escapeHtml(title)}" loading="lazy" onerror="this.onerror=null;this.src='${escapeHtml(fallbackImage)}';" />` : `<div class="external-image-placeholder"><i data-lucide="image-off"></i><span>${en ? "No photos" : "Sin fotografías"}</span></div>`}</div>
           <div class="listing-content">
-            <div class="listing-heading"><div><span class="status status-${escapeHtml(property.status)}">${escapeHtml(externalPropertyStatusLabel(property.status))}</span><span class="external-reference">${escapeHtml(property.referenceCode)}</span><h3>${escapeHtml(property.titleEs)}</h3></div><strong>${escapeHtml(formatExternalPropertyPrice(property))}</strong></div>
-            <p>${escapeHtml([property.type, property.operation === "rent" ? "Renta" : "Venta", location].filter(Boolean).join(" · "))}</p>
+            <div class="listing-heading"><div><span class="status status-${escapeHtml(property.status)}">${escapeHtml(externalPropertyStatusLabel(property.status))}</span><span class="external-reference">${escapeHtml(property.referenceCode)}</span><h3>${escapeHtml(title)}</h3></div><strong>${escapeHtml(formatExternalPropertyPrice(property))}</strong></div>
+            <p>${escapeHtml([property.type, property.operation === "rent" ? (en ? "Rent" : "Renta") : (en ? "Sale" : "Venta"), location].filter(Boolean).join(" · "))}</p>
             ${details.length ? `<div class="listing-facts">${details.map((detail) => `<span>${escapeHtml(detail)}</span>`).join("")}</div>` : ""}
             ${property.features?.length || property.amenities?.length ? `<div class="listing-keywords">${[...(property.features || []), ...(property.amenities || [])].slice(0, 10).map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>` : ""}
-            <div class="external-contact-summary"><i data-lucide="lock-keyhole"></i><div><span>Origen privado</span><strong>${escapeHtml([contact.name, contact.company].filter(Boolean).join(" · ") || "Sin identificar")}</strong><small>${escapeHtml([contact.whatsapp || contact.phone, contact.email].filter(Boolean).join(" · ") || "Sin contacto registrado")}</small></div></div>
-            <p class="listing-excerpt">${escapeHtml(truncateText(property.descriptionEs || property.additionalInformation || "Sin descripción.", 190))}</p>
+            <div class="external-contact-summary"><i data-lucide="lock-keyhole"></i><div><span>${en ? "Private source" : "Origen privado"}</span><strong>${escapeHtml([contact.name, contact.company].filter(Boolean).join(" · ") || (en ? "Unspecified" : "Sin identificar"))}</strong><small>${escapeHtml([contact.whatsapp || contact.phone, contact.email].filter(Boolean).join(" · ") || (en ? "No contact details" : "Sin contacto registrado"))}</small></div></div>
+            <p class="listing-excerpt">${escapeHtml(truncateText((en && property.descriptionEn) || property.descriptionEs || property.additionalInformation || "", 190))}</p>
             <div class="item-actions external-property-actions">
-              <button class="mini-button primary" type="button" data-edit-external-property="${escapeHtml(property.id)}"><i data-lucide="pencil"></i><span>Editar</span></button>
-              <button class="mini-button" type="button" data-preview-external-property="${escapeHtml(property.id)}"><i data-lucide="eye"></i><span>Vista previa</span></button>
-              <button class="mini-button external-share-action" type="button" data-share-external-property="${escapeHtml(property.id)}"><i data-lucide="message-circle"></i><span>Compartir por WhatsApp</span></button>
-              <button class="mini-button" type="button" data-duplicate-external-property="${escapeHtml(property.id)}"><i data-lucide="copy"></i><span>Duplicar</span></button>
-              <label class="external-inline-status"><span>Estado</span><select data-external-property-status="${escapeHtml(property.id)}">${["available", "draft", "reserved", "unavailable", "sold", "rented", "archived"].map((status) => `<option value="${status}" ${property.status === status ? "selected" : ""}>${escapeHtml(externalPropertyStatusLabel(status))}</option>`).join("")}</select></label>
-              ${property.status === "archived" ? "" : `<button class="mini-button danger" type="button" data-delete-external-property="${escapeHtml(property.id)}"><i data-lucide="trash-2"></i><span>Eliminar</span></button>`}
+              ${editable ? `<button class="mini-button primary" type="button" data-edit-external-property="${escapeHtml(property.id)}"><i data-lucide="pencil"></i><span>${en ? "Edit" : "Editar"}</span></button>` : ""}
+              <button class="mini-button" type="button" data-preview-external-property="${escapeHtml(property.id)}"><i data-lucide="eye"></i><span>${en ? "Preview" : "Vista previa"}</span></button>
+              ${editable ? `<button class="mini-button external-share-action" type="button" data-share-external-property="${escapeHtml(property.id)}"><i data-lucide="message-circle"></i><span>${en ? "Share via WhatsApp" : "Compartir por WhatsApp"}</span></button>
+              <details class="external-manage"><summary>${en ? "More actions" : "Más acciones"}</summary><div class="item-actions">
+              <button class="mini-button" type="button" data-duplicate-external-property="${escapeHtml(property.id)}"><i data-lucide="copy"></i><span>${en ? "Duplicate" : "Duplicar"}</span></button>
+              <label class="external-inline-status"><span>${en ? "Status" : "Estado"}</span><select data-external-property-status="${escapeHtml(property.id)}">${["available", "draft", "reserved", "unavailable", "sold", "rented", "archived"].map((status) => `<option value="${status}" ${property.status === status ? "selected" : ""}>${escapeHtml(externalPropertyStatusLabel(status))}</option>`).join("")}</select></label>
+              ${property.status === "archived" ? "" : `<button class="mini-button danger" type="button" data-delete-external-property="${escapeHtml(property.id)}"><i data-lucide="trash-2"></i><span>${en ? "Remove" : "Eliminar"}</span></button>`}
+              </div></details>` : ""}
             </div>
           </div>
         </article>`;
       }).join("")
-    : '<p class="empty-state">No hay publicaciones externas que coincidan con estos filtros.</p>';
+    : `<p class="empty-state">${en ? "No external listings match this view." : "No hay fichas externas en esta vista."}</p>`;
   const paginationNode = $("#externalPropertyPagination");
   const pageLabel = $("#externalPropertyPageLabel");
   const total = Number(pagination.total || 0);
@@ -4655,7 +4687,7 @@ function renderExternalProperties() {
     if (previous) previous.disabled = offset <= 0;
     if (next) next.disabled = offset + limit >= total;
   }
-  if (pageLabel) pageLabel.textContent = total ? `${offset + 1}-${Math.min(total, offset + limit)} de ${total}` : "0 resultados";
+  if (pageLabel) pageLabel.textContent = total ? `${offset + 1}-${Math.min(total, offset + limit)} ${en ? "of" : "de"} ${total}` : (en ? "0 results" : "0 resultados");
   refreshIcons();
 }
 
@@ -4699,6 +4731,22 @@ function moveExternalPropertyImage(from, to) {
   setExternalPropertyImages(images, metadata);
 }
 
+function updateExternalEditorHeading() {
+  const title = $("#externalPropertiesTitle"), form = $("#externalPropertyForm");
+  if (!title || !form) return;
+  const en = state.lang === "en";
+  const editing = Boolean(formField(form, "id")?.value);
+  title.textContent = state.adminSection !== "new-external-property" ? t("externalPropertiesLabel")
+    : editing ? (en ? "Edit external property" : "Editar propiedad externa") : (en ? "Add external property" : "Agregar propiedad externa");
+  const label = $("#externalPropertySubmit span");
+  if (label) label.textContent = editing ? (en ? "Save changes" : "Guardar cambios") : (en ? "Save external listing" : "Guardar ficha externa");
+}
+
+function confirmDiscardExternalChanges() {
+  return confirmAction(state.lang === "en" ? "Discard the unsaved changes to this external listing?" : "¿Descartar los cambios sin guardar en esta ficha externa?",
+    state.lang === "en" ? "Discard changes" : "Descartar cambios");
+}
+
 function resetExternalPropertyForm() {
   const form = $("#externalPropertyForm");
   if (!form) return;
@@ -4713,8 +4761,9 @@ function resetExternalPropertyForm() {
   form.dataset.mediaDirty = "false";
   form.dataset.dirty = "false";
   delete form.dataset.idempotencyKey;
-  $("#externalPropertyFormTitle").textContent = "Nueva publicación externa";
-  $("#externalPropertySubmit")?.querySelector("span") && ($("#externalPropertySubmit").querySelector("span").textContent = "Guardar publicación externa");
+  form.querySelectorAll(".external-form-group").forEach(group => { group.open = false; });
+  formField(form, "externalContactName").setCustomValidity("");
+  updateExternalEditorHeading();
   const deleteButton = $("#deleteExternalPropertyFromForm");
   if (deleteButton) {
     deleteButton.hidden = true;
@@ -4756,9 +4805,7 @@ function editExternalProperty(id) {
   form.dataset.mediaDirty = "false";
   form.dataset.dirty = "false";
   formField(form, "imageFile").value = "";
-  $("#externalPropertyFormTitle").textContent = `Editar ${property.referenceCode}`;
-  const submitLabel = $("#externalPropertySubmit")?.querySelector("span");
-  if (submitLabel) submitLabel.textContent = "Guardar cambios";
+  updateExternalEditorHeading();
   const deleteButton = $("#deleteExternalPropertyFromForm");
   if (deleteButton) {
     deleteButton.hidden = property.status === "archived";
@@ -4773,6 +4820,9 @@ function editExternalProperty(id) {
 async function externalPropertySubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
+  const agent = formField(form, "externalContactName");
+  agent.setCustomValidity(agent.value.trim() || formField(form, "externalCompany").value.trim() ? "" :
+    state.lang === "en" ? "Enter the agent’s name or the company name." : "Indica el nombre del agente o de su empresa.");
   if (!formImagesReady(form, $("#externalPropertyFormMessage"))) return;
   if (form.dataset.saving === "true" || !form.reportValidity()) return;
   const field = (name) => formField(form, name);
@@ -4813,20 +4863,19 @@ async function externalPropertySubmit(event) {
       headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
       timeoutMs: 60000,
     });
-    resetExternalPropertyForm();
     await refreshExternalPropertyInventory({ resetPage: true });
+    form.dataset.saving = "false";
+    form.dataset.dirty = "false";
     setAdminSection("external-properties");
-    showToast(id ? "Publicación externa actualizada." : "Publicación externa creada en el inventario privado.");
+    showToast(id ? (state.lang === "en" ? "External listing updated." : "Ficha externa actualizada.") :
+      (state.lang === "en" ? "Listing saved to private inventory." : "Ficha guardada en el inventario privado."));
   } catch (error) {
     setFormMessage($("#externalPropertyFormMessage"), error.message, true);
     showToast(error.message, "error");
   } finally {
     form.dataset.saving = "false";
     setButtonLoading(button, false);
-    if (!formField(form, "id")?.value) {
-      const label = button?.querySelector("span");
-      if (label) label.textContent = "Guardar publicación externa";
-    }
+    updateExternalEditorHeading();
   }
 }
 
@@ -8303,6 +8352,8 @@ function updateAdminShell() {
   if (!$("#adminPanel")) return;
   const section = state.adminSection || "dashboard";
   const manageAccess = state.session?.id === "admin-prueba" || ["admin", "super_admin"].includes(state.session?.internalRole);
+  const createListings = $("#adminCreateListings");
+  if (createListings) createListings.hidden = !canManageListings();
   $$('[data-admin-section-link="roles"], [data-admin-jump="adminRolesCard"]').forEach(button => { button.hidden = !manageAccess; });
   $$("[data-admin-section-link]").filter(button => ["new-property", "new-development", "new-external-property"].includes(button.dataset.adminSectionLink)).forEach(button => { button.hidden = !canManageListings(); });
   $$("[data-admin-section]").forEach((button) => {
@@ -8333,7 +8384,8 @@ function updateAdminShell() {
       || (view.id === "listingDraftShelf" && state.adminListingFilters.status !== "draft");
   });
   $$("[data-external-view]").forEach((view) => {
-    view.hidden = !String(view.dataset.externalView || "").split(/\s+/).includes(section);
+    view.hidden = !String(view.dataset.externalView || "").split(/\s+/).includes(section)
+      || (view.dataset.adminSectionLink === "new-external-property" && !canManageListings());
   });
   const listingsTitle = $("#adminListingsTitle");
   if (listingsTitle) {
@@ -8346,8 +8398,7 @@ function updateAdminShell() {
     };
     listingsTitle.textContent = labels[section] || (state.lang === "en" ? "Listing inventory" : "Inventario de publicaciones");
   }
-  const externalTitle = $("#externalPropertiesTitle");
-  if (externalTitle) externalTitle.textContent = section === "new-external-property" ? "Nueva propiedad externa" : t("externalPropertiesLabel");
+  updateExternalEditorHeading();
   const operationsGrid = $("#adminOperationsGrid");
   if (operationsGrid) operationsGrid.hidden = !["requests", "guest-requests", "properties", "new-property", "developments", "new-development"].includes(section);
   $$(".admin-sidebar-subnav").forEach((subnav) => {
@@ -8357,14 +8408,25 @@ function updateAdminShell() {
       || childSections.includes(section)
       || (parent?.dataset.adminSection === "properties" && section === "new-property")
       || (parent?.dataset.adminSection === "developments" && section === "new-development");
-    const open = !state.sidebarCollapsed && belongsToSection && subnav.dataset.userCollapsed !== "true";
+    const menu = subnav.parentElement;
+    const mobile = window.innerWidth <= 980;
+    const choices = [...subnav.children].filter(item => !item.hidden);
+    const direct = mobile && choices.every(item => item.dataset.adminSectionLink === parent?.dataset.adminSection);
+    const expanded = mobile && menu.dataset.mobileGroup !== undefined
+      ? menu.dataset.mobileGroup === parent?.dataset.adminSection
+      : belongsToSection && subnav.dataset.userCollapsed !== "true";
+    const open = !direct && !state.sidebarCollapsed && expanded;
     subnav.classList.toggle("is-open", open);
     subnav.inert = !open;
     subnav.querySelectorAll("[data-admin-section-link]").forEach(item => {
       if (item.dataset.adminSectionLink === section) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
     });
-    if (parent?.matches("[data-admin-section]")) parent.setAttribute("aria-expanded", String(open));
+    if (parent?.matches("[data-admin-section]")) {
+      parent.classList.toggle("admin-direct-section", direct);
+      if (direct) parent.removeAttribute("aria-expanded");
+      else parent.setAttribute("aria-expanded", String(open));
+    }
   });
   const leadBadge = $("#sidebarLeadBadge");
   const requestBadge = $("#sidebarRequestBadge");
@@ -8393,8 +8455,8 @@ function listingEditorTitle(developmentMode, editing) {
     ? editing ? "Edit development" : "New development"
     : editing ? "Editar desarrollo" : "Nuevo desarrollo";
   return state.lang === "en"
-    ? editing ? "Edit property" : "New property for sale or rent"
-    : editing ? "Editar propiedad" : "Nueva propiedad en venta o renta";
+    ? editing ? "Edit property" : "New property"
+    : editing ? "Editar propiedad" : "Nueva propiedad";
 }
 
 function configureListingFormMode(section = state.adminSection) {
@@ -8475,6 +8537,11 @@ function configureListingFormMode(section = state.adminSection) {
   const submitButton = $("#listingSubmitButton");
   const resetButton = $("#resetListingForm");
   const deleteButton = $("#deleteListingFromForm");
+  const savedPdf = $("#editorSharePdf");
+  if (savedPdf) {
+    savedPdf.hidden = !editing;
+    savedPdf.dataset.shareProperty = recordId || "";
+  }
   if (submitButton) {
     const translationKey = "editorReviewSave";
     submitButton.dataset.i18n = translationKey;
@@ -8578,6 +8645,18 @@ function preventImplicitListingSubmit(event) {
   event.preventDefault();
 }
 
+function navigateAdminSection(section) {
+  setAdminSection(section);
+  if (state.adminSection !== section) return;
+  const panels = Array.from(document.querySelectorAll('[data-admin-section-panel]:not([hidden])'));
+  const heading = panels.flatMap(panel => [...panel.querySelectorAll('h2, h3')])
+    .find(node => node.getClientRects().length);
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+}
+
 function setAdminSection(section, listingFilters) {
   if (section === "prompts") section = "new-property";
   const requestedSection = /^[a-z0-9-]+$/i.test(String(section || "")) ? String(section) : "dashboard";
@@ -8603,6 +8682,14 @@ function setAdminSection(section, listingFilters) {
   if (wasListingForm && listingForm?.dataset.dirty === "true") saveListingDraft();
   if (wasExternalForm && !opensExternalForm && externalForm?.dataset.saving === "true") {
     showToast("Espera a que termine de guardarse la publicación externa.");
+    return;
+  }
+  if (wasExternalForm && !opensExternalForm && externalForm?.dataset.dirty === "true") {
+    void confirmDiscardExternalChanges().then(discard => {
+      if (!discard || state.adminSection !== previousSection) return;
+      externalForm.dataset.dirty = "false";
+      setAdminSection(section, listingFilters);
+    });
     return;
   }
   if (wasExternalForm && !opensExternalForm) resetExternalPropertyForm();
@@ -8734,7 +8821,7 @@ const panelStaticEnglish = {
 function translatePanelStaticCopy() {
   if (!$("#panelView")) return;
   $$("#panelView h2, #panelView h3, #panelView label > span, #panelView legend, #panelView option, #panelView button > span, #panelView .admin-sidebar-subnav button, #panelView .admin-sidebar-subnav a, #campaignForm button").forEach((element) => {
-    if (element.id === "panelTitle") return;
+    if (element.id === "panelTitle" || element.id === "externalPropertiesTitle" || element.closest("#externalPropertySubmit")) return;
     if (element.closest("#panelLanguageToggle, #visitorLeadsCard")) return;
     if (element.dataset.i18n || element.childElementCount) return;
     const original = element.dataset.panelOriginal || element.textContent.trim();
@@ -10190,7 +10277,6 @@ function listingDraftStorageKey(slot) {
 function listingDraftStatus(text, slot) {
   if (!slot || listingDraftSlot() === slot) {
     $("#listingDraftStatus").textContent = text;
-    if ($("#listingQuickDraftStatus")) $("#listingQuickDraftStatus").textContent = text;
   }
 }
 
@@ -10208,8 +10294,9 @@ async function saveListingProgress(button = $("#saveListingProgress")) {
   const userId = state.session?.id;
   const generation = form.dataset.draftGeneration;
   const storageKey = listingDraftStorageKey(slot);
-  setButtonLoading(button, true, "Guardando borrador…");
-  const operation = beginOperation("Guardando borrador", formField(form, "title").value);
+  const en = state.lang === "en";
+  setButtonLoading(button, true, en ? "Saving draft…" : "Guardando borrador…");
+  const operation = beginOperation(en ? "Saving draft" : "Guardando borrador", formField(form, "title").value);
   saveListingDraft({ sync: false });
   window.clearTimeout(listingCloudTimers.get(slot));
   listingCloudTimers.delete(slot);
@@ -10230,15 +10317,35 @@ async function saveListingProgress(button = $("#saveListingProgress")) {
       return false;
     }
     form.dataset.cloudGalleryRevision = snapshot.galleryRevision;
-    const message = "Borrador y fotos guardados en el servidor. Puedes continuarlo desde el inventario en otro dispositivo. El video se sube al guardar la ficha.";
+    let message = en ? "Draft saved. Continue from your inventory." : "Borrador guardado. Puedes continuarlo desde el inventario.";
+    if (formField(form, "videoFile")?.files?.length) message += en ? " The video uploads when saving the listing." : " El video se sube al guardar la ficha.";
     listingDraftStatus(message, slot);
-    showToast("Borrador y fotos guardados sin publicar.");
+    showToast(en ? "Private draft saved." : "Borrador privado guardado.");
     return true;
   } catch (error) {
     listingDraftStatus(`No se pudo sincronizar: ${error.message}`, slot);
     showToast("No se pudo sincronizar el borrador. Mantén abierto el formulario y vuelve a intentarlo.", "error");
     return false;
   } finally { form.dataset.savingDraft = "false"; operation.remove(); setButtonLoading(button, false); }
+}
+
+function previewListingDraft(draft, images) {
+  const en = state.lang === "en";
+  const fields = draft.fields;
+  const location = [fields.zone, fields.city].filter(Boolean).join(" · ");
+  const mediaNote = images.length
+    ? (en ? `Photos in draft: ${images.length}.` : `Fotos del borrador: ${images.length}.`)
+    : draft.imageCount
+      ? (en ? "The saved photos could not be loaded. Try the device used to add them." : "No se pudo recuperar la galería. Abre el borrador desde el dispositivo donde se cargaron las fotos.")
+      : (en ? "Photos have not been added yet." : "Aún no se agregaron fotos.");
+  const title = (en && fields.titleEn) || fields.title || (en ? "Untitled listing" : "Ficha sin título");
+  const description = (en && fields.descriptionEn) || fields.description || (en ? "Description pending." : "Descripción pendiente.");
+  const type = fields.publicationSection === "developments" ? (en ? "Development" : "Desarrollo") : fields.type && displayType(fields.type);
+  $("#draftPreviewContent").innerHTML = `<h3>${escapeHtml(title)}</h3>
+    <p>${escapeHtml([type, location].filter(Boolean).join(" · "))}</p>
+    ${images[0] ? `<img class="draft-preview-image" src="${escapeHtml(images[0])}" alt="${en ? "Draft cover" : "Portada del borrador"}" />` : ""}
+    <p>${escapeHtml(mediaNote)}</p><p class="draft-preview-description">${escapeHtml(description)}</p>`;
+  $("#draftPreviewDialog").showModal();
 }
 
 function confirmListingPublication(form) {
@@ -10520,22 +10627,30 @@ function setListingQualityPreview(property) {
   const copy = $("#listingQualityExplanation");
   if (!score) return;
   const quality = property && window.PccInventory?.quality(property);
+  const qualityPanel = $("#listingSavedQuality");
+  if (qualityPanel) qualityPanel.hidden = !quality;
   score.textContent = quality ? `${quality.score}%` : "—";
   if (quality && !quality.complete && window.PccAdminInventory) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "pcc-quality-link";
     const development = window.PccInventory.entityOf(property) === "developments";
-    const label = development ? "Ver todos los desarrollos incompletos" : "Ver todas las propiedades incompletas";
+    const label = state.lang === "en" ? (development ? "View all incomplete developments" : "View all incomplete properties")
+      : development ? "Ver todos los desarrollos incompletos" : "Ver todas las propiedades incompletas";
     button.setAttribute("aria-label", `${quality.score}%. ${label}`);
     button.title = label;
     button.textContent = score.textContent;
     button.addEventListener("click", () => void returnToAdminListings(true));
     score.replaceChildren(button);
   }
-  if (copy) copy.textContent = quality
-    ? `${quality.fulfilled} de ${quality.required} requisitos cumplidos en la ficha guardada.${quality.complete ? "" : ` Falta: ${quality.missing.join(", ")}.`}`
-    : "El avance se calcula con los datos de la ficha guardada.";
+  if (copy && !quality) copy.textContent = "";
+  else if (copy && state.lang === "en") {
+    const fields = {title:"Title", zone:"Zone", images:"Cover photo", description:"Description", commercialization:"Commercial details", type:"Property type", operation:"Transaction", price:"Price and currency", rentPeriod:"Rental period", lot:"Lot area", area:"Floor area"};
+    const missing = quality.missingFields.map(item => fields[item.field] || item.label);
+    copy.textContent = `${quality.fulfilled} of ${quality.required} requirements complete.${missing.length ? " Missing: " + missing.join(", ") + "." : ""}`;
+  } else if (copy) {
+    copy.textContent = `${quality.fulfilled} de ${quality.required} requisitos cumplidos.${quality.complete ? "" : ` Falta: ${quality.missing.join(", ")}.`}`;
+  }
 }
 
 function renderImagePreview(preview, images, interactive = false, metadata = []) {
@@ -10894,6 +11009,7 @@ async function listingSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
   if (event.submitter !== $("#listingSubmitButton")) return;
+  if (form.dataset.savingDraft === "true") return;
   if (!formImagesReady(form, $("#listingFormMessage"))) return;
   const field = (name) => formField(form, name);
   if (form.dataset.saving === "true" || $("#listingPublishDialog").open) return;
@@ -12244,8 +12360,7 @@ function bindEvents() {
         && (!Number.isInteger(draft.imageCount) || candidate.images.length === draft.imageCount));
       const original = state.properties.find(property => property.id === draft.fields.id);
       const images = matchingMedia?.images || (!draft.mediaDirty && original ? storedImages(original) : []);
-      $("#draftPreviewContent").innerHTML = '<p class="eyebrow">BORRADOR PRIVADO</p><h3>' + escapeHtml(draft.fields.title) + '</h3><p>' + escapeHtml([draft.fields.zone, draft.fields.city].filter(Boolean).join(" · ")) + '</p>' + (images[0] ? '<img class="draft-preview-image" src="' + escapeHtml(images[0]) + '" alt="Portada del borrador" /><p>' + images.length + ' imágenes recuperadas del borrador.</p>' : '<p>' + (draft.imageCount ? 'No se pudo recuperar la galería de este borrador. Comprueba la conexión o continúa desde el dispositivo donde se cargaron las fotos; las imágenes publicadas se conservan.' : 'Este borrador todavía no tiene imágenes.') + '</p>') + '<p class="draft-preview-description">' + escapeHtml(draft.fields.description || "Descripción pendiente") + '</p>';
-      $("#draftPreviewDialog").showModal();
+      previewListingDraft(draft, images);
     }
     const open = event.target.closest("[data-open-listing-draft]");
     const discard = event.target.closest("[data-discard-listing-draft]");
@@ -12384,7 +12499,7 @@ function bindEvents() {
     toggleAdminGlobalSearch(false);
     if (result.dataset.globalResultId && ["properties", "developments"].includes(result.dataset.globalResultSection)) {
       focusAdminListing(result.dataset.globalResultId);
-    } else setAdminSection(result.dataset.globalResultSection);
+    } else navigateAdminSection(result.dataset.globalResultSection);
   });
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -12528,7 +12643,10 @@ function bindEvents() {
   $("#applyAllPhotoCaptions")?.addEventListener("click", applyAllListingPhotoCaptions);
   $("#cancelPhotoCaptions")?.addEventListener("click", () => { if (listingCaptionJob) listingCaptionJob.cancelled = true; });
   $("#saveListingProgress")?.addEventListener("click", () => void saveListingProgress());
-  $("#saveListingProgressMobile")?.addEventListener("click", (event) => void saveListingProgress(event.currentTarget));
+  $("#previewListingEditor")?.addEventListener("click", () => {
+    const draft = listingDraftSnapshot($("#listingForm"));
+    previewListingDraft(draft, draft.images);
+  });
   $("#translateListingDescription")?.addEventListener("click", () => void translateListingToEnglish(true));
   $("#useRecommendedCover")?.addEventListener("click", useRecommendedCover);
   $("#applySuggestedImageOrder")?.addEventListener("click", applySuggestedImageOrder);
@@ -12583,13 +12701,24 @@ function bindEvents() {
     renderAdminListings();
   });
   $("#externalPropertyForm")?.addEventListener("submit", externalPropertySubmit);
+  $("#externalPropertyForm")?.addEventListener("invalid", event => {
+    const group = event.target.closest(".external-form-group");
+    if (group) group.open = true;
+  }, true);
   $("#externalPropertyForm")?.addEventListener("input", (event) => {
+    if (["externalContactName", "externalCompany"].includes(event.target.name)) formField(event.currentTarget, "externalContactName").setCustomValidity("");
     if (event.target?.name !== "imageFile") event.currentTarget.dataset.dirty = "true";
   });
   $("#externalPropertyForm")?.addEventListener("change", (event) => {
     if (event.target?.name !== "imageFile") event.currentTarget.dataset.dirty = "true";
   });
-  $("#resetExternalPropertyForm")?.addEventListener("click", resetExternalPropertyForm);
+  $("#resetExternalPropertyForm")?.addEventListener("click", async () => {
+    const form = $("#externalPropertyForm");
+    if (form.dataset.saving === "true") return;
+    if (form.dataset.dirty === "true" && !await confirmDiscardExternalChanges()) return;
+    resetExternalPropertyForm();
+    formField(form, "title").focus();
+  });
   $("#deleteExternalPropertyFromForm")?.addEventListener("click", (event) => {
     const id = event.currentTarget.dataset.externalPropertyId;
     if (id) void deleteExternalProperty(id);
@@ -13116,6 +13245,11 @@ function bindEvents() {
   $$("[data-admin-section]").forEach((button) => {
     button.addEventListener("click", () => {
       const subnav = button.nextElementSibling?.matches(".admin-sidebar-subnav") ? button.nextElementSibling : null;
+      if (subnav && window.innerWidth <= 980 && !button.classList.contains("admin-direct-section")) {
+        subnav.parentElement.dataset.mobileGroup = subnav.classList.contains("is-open") ? "" : button.dataset.adminSection;
+        updateAdminShell();
+        return;
+      }
       const revealSubmenu = subnav && state.sidebarCollapsed && window.innerWidth > 980;
       if (subnav) {
         const isOpen = subnav.classList.contains("is-open");
@@ -13125,8 +13259,9 @@ function bindEvents() {
         state.sidebarCollapsed = false;
         updateAdminShell();
       }
-      if (!subnav && window.innerWidth <= 980) state.sidebarCollapsed = true;
-      setAdminSection(button.dataset.adminSection);
+      if (window.innerWidth <= 980) state.sidebarCollapsed = true;
+      if (window.innerWidth <= 980) navigateAdminSection(button.dataset.adminSection);
+      else setAdminSection(button.dataset.adminSection);
     });
   });
   $("#listingImagePreview")?.addEventListener("input", (event) => {
@@ -13149,6 +13284,7 @@ function bindEvents() {
 
   $("#adminSidebarToggle")?.addEventListener("click", () => {
     state.sidebarCollapsed = !state.sidebarCollapsed;
+    delete $("#adminMenu").dataset.mobileGroup;
     updateAdminShell();
   });
   $("#adminSidebar")?.addEventListener("keydown", (event) => {
@@ -13409,7 +13545,7 @@ function bindEvents() {
       const subnav = adminSectionLink.closest(".admin-sidebar-subnav");
       if (subnav) subnav.dataset.userCollapsed = "false";
       if (window.innerWidth <= 980) state.sidebarCollapsed = true;
-      setAdminSection(adminSectionLink.dataset.adminSectionLink);
+      navigateAdminSection(adminSectionLink.dataset.adminSectionLink);
     }
 
     const composeEmailButton = event.target.closest("[data-compose-email]");

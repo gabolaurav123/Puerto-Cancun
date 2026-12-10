@@ -1,3 +1,69 @@
+/* Shared admin frame and entry points for the three listing editors. */
+#panelView:has(#adminPanel:not([hidden])) .panel-hero {
+  min-height: 0;
+  padding-block: 14px 38px;
+  align-items: center;
+}
+#panelView:has(#adminPanel:not([hidden])) #panelSubtitle { display: none; }
+#panelView:has(#adminPanel:not([hidden])) #panelTitle {
+  margin: 3px 0 0;
+  font-size: clamp(1.45rem, 2.3vw, 2rem);
+  line-height: 1.14;
+}
+#adminPanel .admin-create-listings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+}
+#adminPanel .admin-create-listings[hidden] { display: none; }
+.admin-create-listings button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 54px;
+  min-width: 0;
+  text-align: start;
+  color: var(--blue-900);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.admin-create-listings button:hover { background: #edf5f3; border-color: var(--blue-900); }
+.admin-create-listings button:focus-visible, .admin-more-actions summary:focus-visible { outline: 3px solid var(--blue-900); outline-offset: 2px; }
+.admin-create-listings button > :is(i, svg) { width: 20px; height: 20px; flex: none; }
+.admin-create-listings button span { display: grid; gap: 2px; min-width: 0; }
+.admin-create-listings strong { font-size: .91rem; line-height: 1.3; }
+.admin-create-listings small { font-size: .78rem; line-height: 1.4; font-weight: 450; color: var(--muted); }
+#adminPanel #statsGrid .stat-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: start; }
+#adminPanel .admin-command-bar { display: block; padding: 0; }
+.admin-more-actions > summary { cursor: pointer; padding: 12px 16px; color: var(--blue-900); font-weight: 650; }
+.admin-more-actions .admin-command-actions { padding: 0 16px 14px; }
+#adminMenu .admin-sidebar-subnav[inert] { display: none; }
+#adminMenu .admin-direct-section::after { display: none; }
+
+@media (max-width: 650px) {
+  #panelView:has(#adminPanel:not([hidden])) .panel-hero {
+    align-items: stretch;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) 16px 30px;
+  }
+  #adminPanel .admin-create-listings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+  #adminPanel .admin-create-listings[hidden] { border: 0; }
+  .admin-create-listings button { min-height: 48px; padding: 7px 12px; border: 0; border-radius: 0; }
+  .admin-create-listings button + button { border-top: 1px solid var(--line); }
+  .admin-create-listings button:focus-visible { outline-offset: -3px; }
+  #adminPanel .admin-start-guide + .admin-insights { margin-block: 12px; }
+}
+
 .pcc-inventory {
   --pcc-border: #d4dfdd;
   --pcc-text: #173d42;
@@ -210,6 +276,45 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #listingForm label.checkbox-label { display: flex; align-items: center; gap: .6rem; }
 #listingForm label.checkbox-label input { margin: 0; }
 #listingForm [data-sale-modality][hidden], #invitationForm [hidden] { display: none; }
+
+.listing-inventory-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1rem; margin-bottom: 1rem; }
+.listing-inventory-heading h2 { margin: 0; }
+#adminListingsCard .listing-workspace { display: block; }
+#adminListingsCard .listing-workspace[hidden] { display: none; }
+#listingForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 18rem); gap: 1.5rem; align-items: start; }
+.listing-editor-fields { min-width: 0; display: grid; gap: 1rem; }
+.listing-editor-fields .listing-back-link { justify-self: start; background: transparent; border: 0; padding: .25rem 0; display: inline-flex; align-items: center; gap: .4rem; }
+.listing-editor-fields .form-note { margin: 0; }
+.listing-editor-fields > .form-row { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+#listingForm [data-property-development-link] small:empty { display: none; }
+#listingForm .checkbox-label input[type="checkbox"] { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; }
+#listingForm .listing-editor-tools { display: grid; gap: .85rem; position: sticky; top: 1rem; min-width: 0; }
+.listing-editor-commit { padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: #f6faf9; }
+#listingForm .listing-save-actions { position: static; display: grid; margin: 0; padding: 0; gap: .55rem; border: 0; background: transparent; }
+#listingForm .listing-editor-tools button { min-height: 44px; white-space: normal; }
+#listingForm .listing-editor-tools button span { color: inherit; text-transform: none; font: inherit; }
+#listingForm .listing-editor-tools :is(.draft-save-status,.form-message):empty { display: none; }
+#listingForm .listing-editor-tools :is(.draft-save-status,.form-message):not(:empty) { margin: .65rem 0 0; }
+.listing-editor-secondary, .listing-editor-maintenance { display: flex; flex-wrap: wrap; gap: .25rem .7rem; }
+.listing-editor-secondary button { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .15rem; background: transparent; border: 0; text-align: start; }
+.listing-editor-secondary svg, .listing-back-link svg { flex-shrink: 0; width: 1rem; height: 1rem; }
+#listingForm .listing-editor-tools [hidden] { display: none; }
+.listing-editor-maintenance:not(:has(button:not([hidden]))) { display: none; }
+@media (max-width: 1050px) {
+  #listingForm { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  #listingForm .listing-editor-tools { display: contents; }
+  .listing-editor-commit { order: 2; position: sticky; bottom: 0; z-index: 4; padding: .55rem .65rem max(.55rem, env(safe-area-inset-bottom)); background: white; }
+  #listingForm .listing-save-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  #listingForm .listing-save-actions button { min-width: 0; padding: .55rem .35rem; }
+  #listingForm :is(input, select, textarea) { scroll-margin-block: 1rem 6.5rem; }
+  #listingForm:has(:is(input, textarea):focus) .listing-editor-commit { position: static; }
+}
+@media (max-width: 700px) {
+  #listingForm .listing-editor-fields > .form-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 570px) {
+  #listingForm .listing-editor-tools, .listing-editor-commit { position: static; }
+}
 :is(#visitorInvitations, #publicSharesPanel) .portal-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 #publicSharesPanel .invitation-rows { grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: start; }
@@ -250,4 +355,40 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
   #easyBrokerPanel .eb-actions button { white-space: normal; }
   #easyBrokerPanel .eb-toolbar label { flex: 1 1 100%; }
   #easyBrokerPanel :is(input,select) { font-size: 1rem; }
+}
+/* External listings share the site's inventory layout. Keep optional fields folded on entry. */
+#adminExternalPropertiesCard .external-module-heading { gap: 12px; align-items: start; margin-bottom: 1rem; }
+#adminExternalPropertiesCard .external-module-heading h2 { margin: 0 0 .3rem; }
+#adminExternalPropertiesCard .external-module-heading p, #adminExternalPropertiesCard .external-origin p { margin: 0; line-height: 1.5; }
+#adminExternalPropertiesCard .external-module-heading > button { white-space: normal; align-self: start; }
+#adminExternalPropertiesCard .external-listing-toolbar { grid-template-columns: minmax(0,1fr); gap: .3rem; align-items: end; }
+#adminExternalPropertiesCard .admin-listing-search { grid-column: 1; }
+#adminExternalPropertiesCard .external-filter-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); align-items: end; gap: 12px; padding-block: .75rem; }
+#adminExternalPropertiesCard .external-filter-details summary, #adminExternalPropertiesCard .external-form-group summary { min-height: 44px; align-content: center; color: var(--blue-950); font-weight: 700; cursor: pointer; }
+#adminExternalPropertiesCard .external-property-form { gap: 0; }
+#adminExternalPropertiesCard .external-form-section { padding: 8px 0 18px; }
+#adminExternalPropertiesCard .external-form-section > :not(legend) { margin-top: 8px; }
+#adminExternalPropertiesCard .external-form-section legend { margin: 0; }
+#adminExternalPropertiesCard .external-origin { margin-top: 16px; }
+#adminExternalPropertiesCard .external-origin .form-row > label {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: .35rem;
+  align-items: start;
+}
+#adminExternalPropertiesCard .external-form-group { min-width: 0; border-bottom: 1px solid var(--line); }
+#adminExternalPropertiesCard .external-group-body { display: grid; gap: .8rem; padding-bottom: 1rem; }
+#adminExternalPropertiesCard .external-group-body > *, #adminExternalPropertiesCard .form-row > label { min-width: 0; }
+#adminExternalPropertiesCard .external-form-actions { position: static; align-items: center; padding: 0; border: 0; box-shadow: none; background: transparent; backdrop-filter: none; }
+#adminExternalPropertiesCard .external-form-actions button { min-height: 44px; white-space: normal; }
+#adminExternalPropertiesCard .external-manage { flex-basis: 100%; }
+#adminExternalPropertiesCard .external-manage summary { min-height: 44px; align-content: center; color: var(--blue-950); cursor: pointer; font-weight: 700; }
+#adminExternalPropertiesCard .external-manage .item-actions { margin-top: .4rem; }
+@media (max-width:700px) {
+  #adminExternalPropertiesCard .external-module-heading { gap: .4rem; }
+  #adminExternalPropertiesCard .external-listing-toolbar { grid-template-columns: 1fr; gap: .25rem; }
+  #adminExternalPropertiesCard .external-filter-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #adminExternalPropertiesCard .external-form-section > .form-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+  #adminExternalPropertiesCard .external-form-section > .form-row > label:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
