@@ -156,6 +156,7 @@ const publicStaticFiles = new Set([
   "/admin-inventory-ui.js",
   "/portal-directory.js",
   "/admin-portal-directory.js",
+  "/admin-easybroker.js",
   "/admin-inventory.css",
   "/favicon.png",
   "/apple-touch-icon.png",
@@ -3383,6 +3384,7 @@ async function initDatabase() {
       up: db => db.query(fs.readFileSync(path.join(__dirname, "db", "listing-mls.sql"), "utf8")),
     });
     await runMigration(client, require("./db/catalog-details"));
+    await runMigration(client, require("./easybroker-store").migration);
     await runMigration(client, {
       id: "20261126-guest-approval-status",
       description: "Admitir la aprobación de un anuncio sin registro",
@@ -4573,6 +4575,38 @@ app.get("/api/admin/properties", requireRole("admin"), async (_req, res, next) =
   } catch (error) {
     next(error);
   }
+});
+
+app.get("/api/admin/external-properties/lookup", requireRole("admin"), async (req, res, next) => {
+  try {
+    const term = typeof req.query.q === "string" ? req.query.q.trim().replace(/\s+/g, " ") : "";
+    if (!term || term.length > 120) return res.json({ matches: [] });
+    const result = await query(
+      `SELECT ep.id, ep.title_es, ep.title_en, ep.zone, ep.reference_code
+       FROM external_properties ep
+       WHERE ep.status IN ('available', 'reserved') AND (
+         lower(ep.reference_code) = lower($1) OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements_text(ep.keywords) AS kw(term)
+           WHERE lower(kw.term) = lower($1)
+         )
+       ) ORDER BY ep.title_es, ep.id`, [term]
+    );
+    res.json({ matches: result.rows.map(row => ({
+      id: row.id, titleEs: row.title_es, titleEn: row.title_en, zone: row.zone, reference: row.reference_code
+    })) });
+  } catch (error) { next(error); }
+});
+
+app.get("/api/admin/external-properties/:id/preview", requireRole("admin"), async (req, res, next) => {
+  try {
+    const row = await getExternalPropertySummary(req.params.id);
+    if (!row) return res.status(404).end();
+    const property = toExternalProperty(row, { includePrivate: false });
+    res.set("X-Robots-Tag", "noindex, nofollow, noarchive, noimageindex");
+    res.type("html").send(renderExternalPropertyShareHtml(property, {
+      shareUrl: "", exchangeRate: exchangeRateService.getSnapshot()
+    }));
+  } catch (error) { next(error); }
 });
 
 app.get("/api/admin/external-properties", requireRole("admin"), async (req, res, next) => {
@@ -8629,6 +8663,75 @@ app.post("/api/admin/requests/:id/reject", requireRole("admin"), async (req, res
   }
 });
 
+async function insertPropertyRecord(client, property, idempotencyKey) {
+  return client.query(
+    `INSERT INTO properties
+      (id, title_es, title_en, type, state, city, zone, neighborhood, address, latitude, longitude, map_place, location_precision, google_maps_url, operation,
+       price_usd, price_mxn, beds, baths, area, lot, mls, image, images, featured, status, is_public, badges, description_es, description_en, keywords,
+       idempotency_key, slug, parking, amenities, publication_section, price_currency, price_amount, price_unit, development_data,
+       parent_development_id, image_metadata, published_at, catalog_data)
+     VALUES
+      ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24::jsonb,
+       $25, $26, $27, $28::jsonb, $29, $30, $31::jsonb, $32, $33, $34, $35::jsonb, $36, $37, $38, $39, $40::jsonb, $41,
+       $42::jsonb, CASE WHEN $26 = 'active' AND $27 = TRUE THEN NOW() ELSE NULL END, $43::jsonb)
+     RETURNING id`,
+    [
+      property.id,
+      property.titleEs,
+      property.titleEn,
+      property.type,
+      property.state,
+      property.city,
+      property.zone,
+      property.neighborhood,
+      property.address,
+      property.latitude,
+      property.longitude,
+      property.mapPlace,
+      property.locationPrecision,
+      property.googleMapsUrl,
+      property.operation,
+      property.priceUsd,
+      property.priceMxn,
+      property.beds,
+      property.baths,
+      property.area,
+      property.lot,
+      property.mls,
+      property.image,
+      JSON.stringify(property.images),
+      property.featured,
+      property.status,
+      property.isPublic,
+      JSON.stringify(property.badges),
+      property.descriptionEs,
+      property.descriptionEn,
+      JSON.stringify(property.keywords),
+      idempotencyKey || null,
+      propertySlug(property),
+      property.parking,
+      JSON.stringify(property.amenities),
+      property.publicationSection,
+      property.currency,
+      property.price,
+      property.priceUnit,
+      JSON.stringify(property.developmentData),
+      property.developmentId,
+      JSON.stringify(property.imageMetadata),
+      JSON.stringify(property.catalogData),
+    ]
+  );
+}
+
+require("./easybroker-store").registerRoutes(app, {
+  pool, requireRole, invalidate: invalidatePublicPropertyCache,
+  async createListing(client, input, sourceId) {
+    const property = normalizePropertyInput(input, uuid("prop"));
+    const result = await insertPropertyRecord(client, property, "easybroker:" + sourceId);
+    return result.rows[0].id;
+  },
+});
+
 app.post("/api/admin/properties", requireRole("admin"), async (req, res, next) => {
   let client;
   let inTransaction = false;
@@ -8662,63 +8765,7 @@ app.post("/api/admin/properties", requireRole("admin"), async (req, res, next) =
       if (duplicate.rows[0]) throw Object.assign(new Error("Ya existe un desarrollo con ese nombre en esta zona. Abre la ficha existente o selecciónalo en el campo Desarrollo de la propiedad. Tu borrador se conserva."), { status: 409 });
     }
     await validateParentDevelopment(property, client);
-    const result = await client.query(
-      `INSERT INTO properties
-        (id, title_es, title_en, type, state, city, zone, neighborhood, address, latitude, longitude, map_place, location_precision, google_maps_url, operation,
-         price_usd, price_mxn, beds, baths, area, lot, mls, image, images, featured, status, is_public, badges, description_es, description_en, keywords,
-         idempotency_key, slug, parking, amenities, publication_section, price_currency, price_amount, price_unit, development_data,
-         parent_development_id, image_metadata, published_at, catalog_data)
-       VALUES
-        ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24::jsonb,
-         $25, $26, $27, $28::jsonb, $29, $30, $31::jsonb, $32, $33, $34, $35::jsonb, $36, $37, $38, $39, $40::jsonb, $41,
-         $42::jsonb, CASE WHEN $26 = 'active' AND $27 = TRUE THEN NOW() ELSE NULL END, $43::jsonb)
-       RETURNING id`,
-      [
-        property.id,
-        property.titleEs,
-        property.titleEn,
-        property.type,
-        property.state,
-        property.city,
-        property.zone,
-        property.neighborhood,
-        property.address,
-        property.latitude,
-        property.longitude,
-        property.mapPlace,
-        property.locationPrecision,
-        property.googleMapsUrl,
-        property.operation,
-        property.priceUsd,
-        property.priceMxn,
-        property.beds,
-        property.baths,
-        property.area,
-        property.lot,
-        property.mls,
-        property.image,
-        JSON.stringify(property.images),
-        property.featured,
-        property.status,
-        property.isPublic,
-        JSON.stringify(property.badges),
-        property.descriptionEs,
-        property.descriptionEn,
-        JSON.stringify(property.keywords),
-        idempotencyKey || null,
-        propertySlug(property),
-        property.parking,
-        JSON.stringify(property.amenities),
-        property.publicationSection,
-        property.currency,
-        property.price,
-        property.priceUnit,
-        JSON.stringify(property.developmentData),
-        property.developmentId,
-        JSON.stringify(property.imageMetadata),
-        JSON.stringify(property.catalogData),
-      ]
-    );
+    const result = await insertPropertyRecord(client, property, idempotencyKey);
     await syncDevelopmentEntity(property, client);
     await syncDevelopmentLinks(property, client);
     const createdRow = await getPropertySummary(result.rows[0].id, client);
@@ -12362,7 +12409,7 @@ function replaceMetaTag(html, pattern, replacement) {
   return html.replace(pattern, replacement);
 }
 
-function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noindex = false, includePrivatePanel = false, showBlog = true, offices, homeProperties = [] }) {
+function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noindex = false, includePrivatePanel = false, offices, homeProperties = [] }) {
   let html = fs.readFileSync(indexPath, "utf8");
   if (["/contacto", "/en/contact"].includes(page?.path)) html = html.replace(/\s*<h3 class="footer-location"[^>]*>[\s\S]*?<\/h3>\s*<p>[\s\S]*?<\/p>/, "");
   if (!publicAdvisorEnabled) html = html.replace(/\s*<(?:script|link)\b[^>]*(?:src|href)="\/advisor-widget\.(?:js|css)[^"]*"[^>]*>(?:<\/script>)?/g, "");
@@ -12386,13 +12433,9 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
   }
   if (!includePrivatePanel) {
     html = html.replace(/<!-- PRIVATE_PANEL_START -->[\s\S]*?<!-- PRIVATE_PANEL_END -->/, "");
-    html = html.replace(/\s*<script src="\/admin-portal-directory\.js[^"]*"><\/script>/g, "");
+    html = html.replace(/\s*<script src="\/admin-(?:portal-directory|easybroker)\.js[^"]*"><\/script>/g, "");
   }
-  if (!showBlog) {
-    html = html
-      .replace(/<a\s+href="\/blog"[^>]*>[\s\S]*?<\/a>/g, "")
-      .replace(/<a\s+href="\/en\/blog"[^>]*>[\s\S]*?<\/a>/g, "");
-  } else if (seo.lang === "en") {
+  if (seo.lang === "en") {
     html = html.replace(/href="\/blog"/g, 'href="/en/blog"');
   }
   if (seo.lang === "en") {
@@ -12404,7 +12447,7 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
     html = html.replace(/(id="languageToggle"[^>]*>)[\s\S]*?<\/button>/, "$1Español</button>");
   }
   const assetVersion = encodeURIComponent(staticAssetVersion);
-  html = html.replace(/(admin-portal-directory\.js|portal-directory\.js)\?v=[^"']+/g, `$1?v=${assetVersion}`);
+  html = html.replace(/(admin-easybroker\.js|admin-portal-directory\.js|portal-directory\.js)\?v=[^"']+/g, `$1?v=${assetVersion}`);
   html = html.replace(/(contextual-contact\.(?:js|css))\?v=[^"']+/g, `$1?v=${assetVersion}`);
   html = html.replace(/(advisor-widget\.(?:js|css))\?v=[^"']+/g, `$1?v=${assetVersion}`);
   html = html.replace(/(public-pricing\.js|presale-policy\.js)\?v=[^"']+/g, `$1?v=${assetVersion}`);
@@ -12418,6 +12461,11 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
   const alternateUrl = absoluteUrl(seo.alternate || "/", siteUrl);
   const spanishUrl = seo.lang === "en" ? alternateUrl : seo.canonical;
   const englishUrl = seo.lang === "en" ? seo.canonical : alternateUrl;
+  const alternateLinks = [
+    ["es-MX", spanishUrl],
+    ...(seo.spanishOnly ? [] : [["en", englishUrl]]),
+    ["x-default", seo.spanishOnly ? spanishUrl : englishUrl],
+  ].map(([lang, url]) => `<link rel="alternate" hreflang="${lang}" href="${escapeHtml(url)}" />`).join("\n    ");
   html = replaceMetaTag(html, /<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(seo.title)}</title>`);
   html = replaceMetaTag(
     html,
@@ -12427,7 +12475,7 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
   html = replaceMetaTag(html, /<link\s+rel="canonical"[\s\S]*?\/>/, `<link rel="canonical" href="${escapeHtml(seo.canonical)}" />`);
   html = html.replace(
     /<link rel="canonical"[^>]+>/,
-    (canonical) => `${canonical}\n    <link rel="alternate" hreflang="es-MX" href="${escapeHtml(spanishUrl)}" />\n    <link rel="alternate" hreflang="en" href="${escapeHtml(englishUrl)}" />\n    <link rel="alternate" hreflang="x-default" href="${escapeHtml(englishUrl)}" />`
+    (canonical) => `${canonical}\n    ${alternateLinks}`
   );
   html = replaceMetaTag(
     html,
@@ -12501,6 +12549,11 @@ async function renderPublicHtml(requestPath, noindex = false, params = {}) {
     const listingQuery = blogListQuery({ lang: page.lang, topic: params.topic, page: params.page, limit: 24 });
     const result = await query(listingQuery.text, listingQuery.values);
     const listing = paginateBlogRows(result.rows, listingQuery.pagination);
+    if (!listing.rows.length) noindex = true;
+    if (listing.pagination.page > 1 || listing.pagination.topic) {
+      seo.canonical = absoluteUrl(blogArchiveHref(page.lang, listing.pagination), siteUrl);
+      seo.alternate = blogArchiveHref(page.lang === "en" ? "es" : "en", listing.pagination);
+    }
     pageContent = pageContent.replace(/<section class="public-blog-grid" id="publicBlogList">[\s\S]*?<\/section>/, renderBlogList(listing.rows.map(row => toBlogPost(row, false)), page.lang, listing.pagination));
   }
   return decoratePublicHtml({
@@ -12511,7 +12564,7 @@ async function renderPublicHtml(requestPath, noindex = false, params = {}) {
     homeProperties: isHome ? properties : [],
     offices,
     noindex: noindex || (Boolean(page.category) && Object.keys(params).length > 0),
-    showBlog: await hasPublishedBlogPosts(page.lang),
+
   });
 }
 
@@ -12573,7 +12626,7 @@ async function renderNotFoundHtml(requestPath) {
     pageContent,
     bodyPage: "not-found",
     noindex: true,
-    showBlog: await hasPublishedBlogPosts(page.lang),
+
   });
 }
 
@@ -12621,11 +12674,6 @@ Object.entries(legacyRedirects).forEach(([from, to]) => app.get(from, (req, res)
 
 app.get(["/blog", "/en/blog"], async (req, res, next) => {
   try {
-    const lang = req.path.startsWith("/en") ? "en" : "es";
-    if (!(await hasPublishedBlogPosts(lang))) {
-      res.status(404).send(await renderNotFoundHtml(req.path));
-      return;
-    }
     const html = await renderPublicHtml(req.path, false, req.query);
     res.set("Cache-Control", "public, max-age=0, must-revalidate");
     res.send(html);
@@ -12646,7 +12694,8 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
       return;
     }
     const lang = req.path.startsWith("/en/") ? "en" : "es";
-    if (lang === "en" && (!String(post.titleEn || "").trim() || !String(post.contentEn || "").trim())) {
+    const hasEnglish = Boolean(String(post.titleEn || "").trim() && String(post.contentEn || "").trim());
+    if (lang === "en" && !hasEnglish) {
       res.status(404).send(await renderNotFoundHtml(req.path));
       return;
     }
@@ -12655,7 +12704,7 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
     const excerpt = lang === "en" ? post.excerptEn : post.excerptEs;
     const content = lang === "en" ? post.contentEn : post.contentEs;
     const pagePath = `${lang === "en" ? "/en/blog" : "/blog"}/${post.slug}`;
-    const alternate = `${lang === "en" ? "/blog" : "/en/blog"}/${post.slug}`;
+    const alternate = hasEnglish ? `${lang === "en" ? "/blog" : "/en/blog"}/${post.slug}` : "/en/blog";
     const page = {
       ...indexPage,
       path: pagePath,
@@ -12663,6 +12712,13 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
       title: `${title} | Puerto Cancun Center`,
       description: excerpt || String(content).replace(/\s+/g, " ").slice(0, 190),
       h1: title,
+      article: {
+        "@type": post.automationDate ? "NewsArticle" : "BlogPosting",
+        author: { "@type": /^Puerto Canc[uú]n Center$/i.test(post.authorName) ? "Organization" : "Person", name: post.authorName },
+        datePublished: post.publishedAt || post.createdAt,
+        dateModified: post.updatedAt || post.publishedAt,
+        image: post.coverImage ? absoluteUrl(post.coverImage, siteUrl) : undefined,
+      },
       intro: excerpt || "",
       cta: lang === "en" ? "Back to the blog" : "Volver al blog",
       ctaHref: blogArchiveHref(lang, req.query),
@@ -12685,10 +12741,11 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
     const pageContent = baseHtml.replace(/<section class="public-blog-grid" id="publicBlogList">[\s\S]*?<\/section>/, article);
     const seo = {
       ...renderSeoHead(page, siteUrl),
+      spanishOnly: !hasEnglish,
       image: post.coverImage ? absoluteUrl(post.coverImage, siteUrl) : absoluteUrl("/assets/og-puerto-cancun-center.webp", siteUrl),
     };
     res.set("Cache-Control", "public, max-age=0, must-revalidate");
-    res.send(decoratePublicHtml({ page, seo, pageContent, bodyPage: "blog-post", showBlog: true }));
+    res.send(decoratePublicHtml({ page, seo, pageContent, bodyPage: "blog-post" }));
   } catch (error) {
     next(error);
   }
@@ -12744,7 +12801,7 @@ app.get(["/propiedades/:slug", "/en/properties/:slug"], async (req, res, next) =
       seo,
       pageContent: rendered.html,
       bodyPage: "property",
-      showBlog: await hasPublishedBlogPosts(lang),
+
     }));
   } catch (error) {
     next(error);
@@ -12781,7 +12838,7 @@ app.get("/panel", async (req, res, next) => {
       bodyPage: "panel",
       noindex: true,
       includePrivatePanel: true,
-      showBlog: await hasPublishedBlogPosts(),
+
     });
     res.send(renderAuthenticatedPanelEntry(panelHtml, req.session.user.role));
   } catch (error) {
@@ -12810,6 +12867,7 @@ app.get("*", async (req, res, next) => {
 });
 
 app.use((error, req, res, _next) => {
+  if (error.code === "PCE01") return res.status(409).json({error: "Activa la ficha desde EasyBroker después de revisar su disponibilidad y posibles duplicados."});
   if (error.constraint === "listing_mls_owner") return res.status(409).json({ error: "Ese MLS ya pertenece a otra ficha." });
   const status = error.type === "entity.too.large" ? 413 : error.code === "57014" ? 504 : error.status || 500;
   if (status >= 500) {

@@ -49,10 +49,16 @@ test("direct WhatsApp inquiries preserve selected details, email preference and 
       dialog=page.locator('dialog.contextual-inquiry[open]');await field('contactChannel').waitFor();
     };
     await open({developmentId:'fixture-presale',intent:'rent'});
-    assert.equal(await field('intent').inputValue(),'buy');await field('topic').selectOption('photos');
+    assert.equal(await field('intent').inputValue(),'buy');
+    await dialog.locator('[name="topics"][value="photos"]').check();
+    await dialog.locator('[name="topics"][value="visit"]').check();
+    await dialog.locator('[data-inquiry-close]').click();
+    await open({developmentId:'fixture-presale',intent:'rent'});
+    assert.equal(await dialog.locator('[name="topics"]:checked').count(),2);
     await field('contactChannel').selectOption('whatsapp');await dialog.locator('[type="submit"]').click();
     const presaleText=new URL(await page.evaluate(()=>window.openedWhatsApp.at(-1))).searchParams.get('text');
     assert.match(presaleText,lang==='en'?/More photos/:/Más fotografías/);assert.doesNotMatch(presaleText,/buyer\+/);
+    assert.match(presaleText,lang==='en'?/Arrange a visit/:/Agendar una visita/);
     await dialog.locator('[data-inquiry-done]').click();
 
     await open({service:'property-search',intent:'buy',searchFilters:{type:'Departamento',locations:['zona-hotelera'],beds:2,baths:2,max:19000000,currency:'MXN'}});

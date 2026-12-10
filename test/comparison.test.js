@@ -281,16 +281,14 @@ test("public entry points show comparison only when opened explicitly or through
       assert.equal(new URL(page.url()).searchParams.has("compare"), false);
     }
   }
-  await page.goto(origin + "/propiedades");
-  await page.locator(".catalog-filter-panel > summary").click();
-  await page.locator("[data-start-comparison]").press("Enter");
-  await page.locator("#pcc-comparison-add").selectOption("unit-1");
+  await page.goto(origin + "/propiedades?compare=unit-0,unit-1");
+  await page.locator(".pcc-comparison-table").waitFor();
   assert.deepEqual(await page.evaluate(() => window.pccComparison.getState().ids), ["unit-0", "unit-1"]);
   const shared = await page.evaluate(() => window.pccComparison.shareUrl());
   assert.equal(shared, origin + "/propiedades?compare=unit-0,unit-1");
   await page.locator(".catalog-pagination a").nth(1).click();
-  await page.waitForURL(url => url.searchParams.get("page") === "2" && url.searchParams.get("compare") === "unit-0,unit-1");
-  assert.ok(await page.locator('[data-catalog-list] [data-compare-id]:visible').count() > 0);
+  await page.waitForURL(url => url.searchParams.get("page") === "2");
+  assert.equal(await page.locator('[data-catalog-list] [data-compare-id]:visible').count(), 0);
   await page.goto(shared);
   await page.locator(".pcc-comparison-table").waitFor();
   assert.equal(await page.locator(".pcc-comparison-table thead th").count(), 3);

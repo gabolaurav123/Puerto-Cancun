@@ -15001,6 +15001,19 @@ body[data-page="home"] .contact-numbers a {
 }
 
 /* Private external inventory */
+.external-search-matches {
+  margin-block: 1rem;
+  padding: 1rem;
+  border-inline-start: 3px solid var(--gold);
+  background: #fff;
+  color: #073b46;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.external-search-matches h3 { margin: 0 0 .5rem; color: inherit; }
+.external-search-matches ul { display: grid; gap: .35rem; list-style: none; padding: 0; margin: 0; }
+.external-search-matches a { color: inherit; font-weight: 700; text-decoration: underline; }
+
 .admin-external-properties-card {
   overflow: hidden;
 }

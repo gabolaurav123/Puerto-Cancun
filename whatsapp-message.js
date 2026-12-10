@@ -62,7 +62,12 @@
       [data.summary, "Resumen de la consulta", "Inquiry summary"],
     ];
     for (const [value, es, english] of entries) if (clean(value)) text.push(t(es, english) + ": " + clean(value));
-    if (topics[data.topic]) text.push(t("Quisiera consultar: ", "I would like to ask about: ") + t(...topics[data.topic]));
+    const choices = Array.isArray(data.topics) ? data.topics : [data.topic];
+    const selected = Object.keys(topics).filter(key => choices.includes(key));
+    if (selected.length) {
+      const labels = selected.map(key => t(...topics[key]));
+      text.push(t("Quisiera consultar: ", "I would like to ask about: ") + labels.join(", "));
+    }
     if (Number(data.budget) > 0 && Number.isFinite(Number(data.budget))) text.push(t("Presupuesto aproximado: ", "Approximate budget: ") + new Intl.NumberFormat(en ? "en-US" : "es-MX").format(Number(data.budget)) + " " + (data.currency === "MXN" ? "MXN" : "USD"));
     if (data.askingPrice) text.push(t("Precio solicitado: ", "Asking price: ") + clean(data.askingPrice) + " " + clean(data.currency));
     if (data.rentPeriod) text.push(t("Periodo de renta: ", "Rental period: ") + ({ day: t("día", "daily"), month: t("mes", "monthly"), year: t("año", "yearly") }[data.rentPeriod] || clean(data.rentPeriod)));

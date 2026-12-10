@@ -153,7 +153,7 @@
           <div class="hero-content">
             <h1 data-i18n="heroTitle">Compra o vende tu propiedad</h1>
             <p class="hero-subtitle" data-i18n="heroSubtitle">
-              Te ayudamos a validar precios, preparar tu propiedad y encontrar compradores en Cancún.
+              Te ayudamos a validar precios, preparar tu propiedad y encontrar compradores.
             </p>
             <form class="search-panel" id="searchForm">
               <span class="intelligent-search-label"><i data-lucide="search" aria-hidden="true"></i> <span data-i18n="homeSearchLabel">Busca una propiedad</span></span>
@@ -455,6 +455,7 @@
                 </aside>
               </div>
             </div>
+            <a href="/blog" class="text-link home-blog-link" data-i18n="homeBlogLink">Leer el blog de noticias y mercado inmobiliario</a>
             <div class="trust-signal-grid" aria-label="Señales de confianza" data-i18n-aria-label="trustSignalsLabel">
               <article>
                 <i data-lucide="badge-check" aria-hidden="true"></i>
@@ -1017,9 +1018,12 @@
                 <button type="button" data-admin-section-link="development-files">Archivos de desarrollos</button>
                 <a href="/propiedades/desarrollos-cancun" target="_blank" rel="noopener">Ver página pública</a>
               </div>
+              <button type="button" data-admin-section="easybroker">
+                <i data-lucide="list-checks"></i><span>EasyBroker</span>
+              </button>
               <button type="button" data-admin-section="external-properties">
                 <i data-lucide="handshake"></i>
-                <span>Publicaciones externas</span>
+                <span data-i18n="externalPropertiesLabel">Propiedades externas</span>
               </button>
               <div class="admin-sidebar-subnav">
                 <button type="button" data-admin-section-link="external-properties">Inventario externo</button>
@@ -1597,6 +1601,7 @@
           <p role="status" aria-live="polite" data-property-search-status></p>
           <div data-property-search-results hidden></div>
         </article>
+        <article class="panel-card" data-admin-section-panel="easybroker" id="easyBrokerPanel" hidden></article>
         <article class="panel-card portal-admin" data-admin-section-panel="portal-areas" data-portal-module="portal-areas" hidden></article>
         <article class="panel-card portal-admin" data-admin-section-panel="portal-featured" data-portal-module="portal-featured" hidden></article>
         <article class="panel-card portal-admin" data-admin-section-panel="portal-presales" data-portal-module="portal-presales" hidden></article>
@@ -2278,8 +2283,8 @@
           <div class="admin-module-heading external-module-heading">
             <div>
               <span class="eyebrow">COLABORACIONES PRIVADAS</span>
-              <h2 id="externalPropertiesTitle">Publicaciones externas</h2>
-              <p>Opciones de colegas y otras inmobiliarias. Permanecen fuera del catálogo público y solo se muestran mediante enlaces privados de Pick.State.</p>
+              <h2 id="externalPropertiesTitle">Propiedades externas</h2>
+              <p>Guarda aquí las propiedades de colaboradores. Con una sesión administrativa puedes encontrar las disponibles y reservadas desde el buscador del sitio escribiendo su referencia MLS o una palabra clave completa.</p>
             </div>
             <button class="primary-button" type="button" data-admin-section-link="new-external-property" data-external-view="external-properties">
               <i data-lucide="plus"></i><span>Nueva publicación externa</span>
@@ -2335,7 +2340,7 @@
                   <label><span>M² terreno</span><input name="lot" type="number" min="0" step="0.01" /></label>
                 </div>
                 <div class="form-row"><label><span>Características</span><input name="features" placeholder="Vista al mar, amueblada, terraza" /></label><label><span>Amenidades</span><input name="amenities" placeholder="Alberca, gimnasio, seguridad" /></label></div>
-                <label><span>Keywords para búsqueda interna</span><input name="keywords" placeholder="playa, inversión, entrega inmediata" /></label>
+                <label><span>Palabras clave privadas</span><input name="keywords" placeholder="Cartera Marina, Socio Norte" /><small>Separa cada palabra o frase con una coma.</small></label>
                 <label><span>Descripción en español</span><textarea name="description" rows="7" maxlength="50000"></textarea></label>
                 <label><span>Descripción en inglés</span><textarea name="descriptionEn" rows="5" maxlength="50000"></textarea></label>
                 <label><span>Información complementaria visible</span><textarea name="additionalInformation" rows="4" maxlength="8000" placeholder="Condiciones, equipamiento u otros datos confirmados de la propiedad"></textarea></label>
@@ -2350,7 +2355,7 @@
               <fieldset class="external-form-section external-private-section">
                 <legend>Origen y contacto privado</legend>
                 <p class="private-data-notice"><i data-lucide="shield-check"></i><span>Esta información solo es visible para administradores. Se añade al enlace únicamente cuando eliges “con datos de contacto”.</span></p>
-                <div class="form-row"><label><span>Nombre del colega / agente</span><input name="externalContactName" maxlength="180" /></label><label><span>Empresa / inmobiliaria</span><input name="externalCompany" maxlength="180" /></label><label><span>Referencia interna</span><input name="referenceCode" maxlength="80" placeholder="Se genera automáticamente" /></label></div>
+                <div class="form-row"><label><span>Nombre del colega / agente</span><input name="externalContactName" maxlength="180" /></label><label><span>Empresa / inmobiliaria</span><input name="externalCompany" maxlength="180" /></label><label><span>MLS o referencia interna</span><input name="referenceCode" maxlength="80" placeholder="Se genera si lo dejas vacío" /></label></div>
                 <div class="form-row"><label><span>Teléfono</span><input name="externalPhone" type="tel" maxlength="60" /></label><label><span>WhatsApp</span><input name="externalWhatsapp" type="tel" maxlength="60" /></label><label><span>Correo</span><input name="externalEmail" type="email" maxlength="254" /></label></div>
                 <label><span>Notas internas</span><textarea name="internalNotes" rows="4" maxlength="12000" placeholder="Comisión, acuerdos, vigencia o seguimiento. Nunca se comparte."></textarea></label>
                 <label><span>Información adicional del contacto</span><textarea name="externalAdditionalInfo" rows="3" maxlength="8000"></textarea></label>
@@ -3096,7 +3101,7 @@
         <p>La ficha y su enlace vencerán a las 72 horas de generar el PDF. El archivo se prepara cuando eliges un canal.</p>
         <form id="pdfShareForm" class="stacked-form">
           <input name="documentId" type="hidden" />
-          <label class="property-picker-field" data-pdf-share-property-field><span>Buscar propiedad por MLS o título</span><input id="pdfSharePropertySearch" type="search" autocomplete="off" placeholder="Escribe MLS o título" aria-controls="pdfSharePropertyMatches" aria-autocomplete="list" /><div class="property-search-matches" id="pdfSharePropertyMatches" hidden></div><select name="propertyId" id="pdfSharePropertySelect" hidden></select></label>
+          <label class="property-picker-field" data-pdf-share-property-field><span>Buscar propiedad o desarrollo</span><input id="pdfSharePropertySearch" type="search" autocomplete="off" placeholder="MLS, título o zona" aria-controls="pdfSharePropertyMatches" aria-autocomplete="list" /><div class="property-search-matches" id="pdfSharePropertyMatches" hidden></div><select name="propertyId" id="pdfSharePropertySelect" hidden></select></label>
           <label class="share-mode-toggle"><span><b>Sin datos de contacto</b><small>Actívalo para compartir la ficha neutra.</small></span><input name="neutral" type="checkbox" /></label>
           <div class="share-channel-grid">
             <button type="button" data-pdf-share-channel="whatsapp"><i data-lucide="message-circle"></i><span>WhatsApp</span></button>
@@ -3352,6 +3357,7 @@
     <script src="/presale-policy.js?v=1"></script>
     <script src="/portal-directory.js?v=1"></script>
     <script src="/admin-portal-directory.js?v=1"></script>
+    <script src="/admin-easybroker.js?v=1"></script>
     <script src="/comparison-ui.js?v=20261029.1"></script>
     <script src="/catalog-map.js?v=20261029.1"></script>
     <script src="/catalog-assistant.js?v=20261029.1"></script>
