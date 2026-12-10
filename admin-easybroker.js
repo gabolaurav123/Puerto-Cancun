@@ -77,7 +77,6 @@
     function row(item) {
       const isRemoved = item.status === "removed";
       const actions = [];
-      if (item.status === "active") actions.push(button("disable",tr("Desactivar","Disable")));
       const multipleOffers = !item.propertyId && item.operationOptions?.length > 1;
       const needsOfferReview = !item.propertyId && Array.isArray(item.operationOptions) && !item.operationOptions.some(offer => offer.compatible);
       if (!needsOfferReview && !isDuplicate(item) && ["disabled","pending"].includes(item.status) && item.sourceAvailable !== false) {
@@ -93,6 +92,7 @@
         }
         actions.push(button("activate",tr("Publicar en la web","Publish to site"),true));
       }
+      if (item.status === "active" || item.status === "pending") actions.push(button("disable",tr("Desactivar","Disable")));
       if (item.status === "duplicate") actions.push(button("disable",tr("Deshabilitar copia","Disable copy")));
       if (!isRemoved && !isDuplicate(item)) {
         actions.push(button(item.propertyId ? "editor" : "edit",tr("Editar","Edit")));
@@ -240,7 +240,7 @@
         tr("Retirar propiedad","Remove listing"))) return;
       if (!["activate","disable","restore","remove"].includes(action)) return;
       await act(async () => {
-        const endpoint = action === "remove" ? path : path+"/"+(action === "restore" ? "disable" : action);
+        const endpoint = action === "remove" ? path : path+"/"+action;
         const body = action === "activate" && offer ? {operationKey:offer.value} : undefined;
         await ctx.api(endpoint,{method:action === "remove" ? "DELETE" : "POST",body,timeoutMs:90000});
         ctx.invalidateInventory();

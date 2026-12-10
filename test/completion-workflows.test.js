@@ -126,8 +126,9 @@ test("el dashboard consolida estadísticas para no agotar el pool remoto", async
   const server = source("server.js");
   const statsRoute = server.match(/app\.get\("\/api\/admin\/stats"[\s\S]+?\n\}\);/)?.[0] || "";
   const summaryColumns = server.match(/const PROPERTY_SUMMARY_COLUMNS = `[\s\S]+?`;/)?.[0];
+  const photoCount = server.match(/function propertyPhotoCountSql\([\s\S]+?\n\}/)?.[0];
   const mediaPlaceholders = server.match(/function withPropertyMediaPlaceholders\([\s\S]+?\n\}/)?.[0];
-  assert.ok(statsRoute && summaryColumns && mediaPlaceholders);
+  assert.ok(statsRoute && summaryColumns && photoCount && mediaPlaceholders);
   assert.match(statsRoute, /AS average_response_hours/);
   assert.match(summaryColumns, /AS image_count/);
   assert.match(statsRoute, /SELECT \$\{PROPERTY_SUMMARY_COLUMNS\} FROM properties p/);
@@ -141,7 +142,7 @@ test("el dashboard consolida estadísticas para no agotar el pool remoto", async
     const rows = Array.from({ length: multiplier }, (_, batch) => fixtures.map((fields, index) => ({ ...base, ...fields, id: `${batch}-${index}` }))).flat();
     let handler, result, inFlight = 0, maximum = 0, conversions = 0;
     const queries = [];
-    vm.runInNewContext(`${summaryColumns}\n${mediaPlaceholders}\n${statsRoute}`, {
+    vm.runInNewContext(`${photoCount}\n${summaryColumns}\n${mediaPlaceholders}\n${statsRoute}`, {
       app: { get(route, _auth, callback) { assert.equal(route, "/api/admin/stats"); handler = callback; } },
       requireRole: (role) => { assert.equal(role, "admin"); return "authenticated-admin"; },
       inventoryContract, toProperty: (row) => { conversions++; return row; },

@@ -54,10 +54,14 @@ function assemble(rows, locals) {
   }
   inventory.forEach(index);
   const linked = new Map(locals.map((p) => [p.id, p]));
-  // Prefer an already-linked record before an unreviewed one. Within either
-  // group the stable source ID makes the canonical record deterministic.
+  function publicationPriority(row) {
+    const local = linked.get(row.property_id);
+    if (row.decision === "active" && row.source_available && local?.is_public && ["active", "featured"].includes(local.status)) return 2;
+    return local ? 1 : 0;
+  }
+  // Preserve the visible listing if a later sync makes two entries coincide.
   const sorted = [...rows].sort(
-    (a, b) => Number(!!b.property_id) - Number(!!a.property_id) || a.source_id.localeCompare(b.source_id)
+    (a, b) => publicationPriority(b) - publicationPriority(a) || a.source_id.localeCompare(b.source_id)
   );
   const items = [];
   for (const row of sorted) {
@@ -144,7 +148,7 @@ async function transaction(pool, callback) {
 async function hideOwned(db, item, archive) {
   if (!item.propertyId) return;
   await db.query(
-    `UPDATE properties SET is_public=false,status=$3,updated_at=now(),archived_at=CASE WHEN $3='archived' THEN now() ELSE archived_at END
+    `UPDATE properties SET is_public=false,status=$3,updated_at=now(),archived_at=CASE WHEN $3='archived' THEN now() ELSE NULL END
     WHERE id=$1 AND idempotency_key=$2 AND (is_public OR status<>$3)`,
     [item.propertyId, "easybroker:" + item.id, archive ? "archived" : "disabled"]
   );
@@ -388,6 +392,17 @@ function registerRoutes(
     return { ok: true };
   }
   route("post", "/items/:id/disable", (req) => deactivate(req, false));
+  route("post", "/items/:id/restore", async (req) => {
+    await transaction(pool, async (db) => {
+      const row = await lockItem(db, req.params.id);
+      if (row.decision === "pending") return;
+      if (row.decision !== "removed") throw fail(409, "Solo se pueden restaurar fichas retiradas.");
+      await hideOwned(db, { id: row.source_id, propertyId: row.property_id }, false);
+      await db.query("UPDATE easybroker_items SET decision='pending' WHERE source_id=$1", [row.source_id]);
+    });
+    invalidate();
+    return { ok: true };
+  });
   route("delete", "/items/:id", (req) => deactivate(req, true));
 }
 module.exports = { migration, registerRoutes, assemble };

@@ -15,8 +15,7 @@ const keys = {
   compare: "pcc.compare",
 };
 
-const fallbackImage =
-  "/assets/cancun-hotel-zone-hero-1280.webp";
+const fallbackImage = "/assets/photo-unavailable.svg";
 
 const fallbackIcons = {
   star: '<path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L3 9.6l6.2-.9z"/>',
@@ -77,7 +76,8 @@ const translations = window.PccSiteLanguage;
 
 const storedLanguage = localStorage.getItem(keys.lang);
 const urlLanguage = window.location.pathname === "/en" || window.location.pathname.startsWith("/en/") ? "en" : "";
-const initialLanguage = urlLanguage || (window.location.pathname === "/panel" ? storedLanguage : "") || document.body.dataset.lang || "es";
+const languageCookie = document.cookie.match(/(?:^|;\s*)pcc_lang=(es|en)(?:;|$)/)?.[1];
+const initialLanguage = urlLanguage || (window.location.pathname === "/panel" ? storedLanguage || languageCookie : "") || document.body.dataset.lang || "es";
 
 const state = {
   lang: initialLanguage,
@@ -154,6 +154,7 @@ const state = {
   adminLeadStatusFilter: "all",
   adminLeadPriorityFilter: "all",
   adminRequestFilter: "all",
+  adminGuestRequestFilter: "all",
   taskFilter: "all",
   adminListingFilters: { search: "", type: "", zone: "", operation: "", status: "", quality: "", missingCover: false },
   catalogFilters: { search: "", type: "" },
@@ -2385,7 +2386,7 @@ function renderSellerRequests() {
         <article class="seller-request-entry">
           ${renderRequestItem(request)}
           <div class="seller-request-next">
-            <strong>Próximo paso:</strong> ${escapeHtml(request.nextAction || (request.status === "missing_data" ? "Completar los datos solicitados" : "Esperar revisión del asesor"))}
+            <strong>${state.lang === "en" ? "Next step" : "Próximo paso"}</strong> ${escapeHtml(request.nextAction || (request.status === "missing_data" ? (state.lang === "en" ? "Complete the requested details" : "Completar los datos solicitados") : (state.lang === "en" ? "Awaiting review" : "Esperar revisión del asesor")))}
           </div>
           ${
             messages.length
@@ -2402,13 +2403,13 @@ function renderSellerRequests() {
               : ""
           }
           <div class="item-actions">
-            <button class="mini-button" type="button" data-seller-reply="${escapeHtml(request.id)}" data-request-table="seller_request">Responder al asesor</button>
+            <button class="mini-button" type="button" data-seller-reply="${escapeHtml(request.id)}" data-request-table="seller_request">${state.lang === "en" ? "Reply to the team" : "Responder al asesor"}</button>
             ${files
               .map((file, index) => {
                 const value = String(file);
                 return value.startsWith("document:")
-                  ? `<a class="mini-button" href="/api/seller/documents/${encodeURIComponent(value.slice(9))}/download">Descargar PDF ${index + 1}</a>`
-                  : `<span class="status">Adjunto ${index + 1}: ${escapeHtml(value)}</span>`;
+                  ? `<a class="mini-button" href="/api/seller/documents/${encodeURIComponent(value.slice(9))}/download">${state.lang === "en" ? "Download PDF" : "Descargar PDF"} ${index + 1}</a>`
+                  : `<span class="status">${state.lang === "en" ? "Attachment" : "Adjunto"} ${index + 1}: ${escapeHtml(value)}</span>`;
               })
               .join("")}
           </div>
@@ -2498,7 +2499,7 @@ function renderSellerNotifications() {
           `
         )
         .join("")
-    : `<p class="empty-state">No tienes notificaciones nuevas.</p>`;
+    : `<p class="empty-state">${state.lang === "en" ? "You have no new notifications." : "No tienes notificaciones nuevas."}</p>`;
 }
 
 function renderSellerFavorites() {
@@ -2515,51 +2516,53 @@ function renderSellerFavorites() {
             <p>${escapeHtml(displayLocation(property))}</p>
             <div class="item-actions">
               <a class="mini-button primary" href="${escapeHtml(state.lang === "en" ? property.urlEn : property.urlEs)}">${state.lang === "en" ? "View property" : "Ver propiedad"}</a>
-              <button class="mini-button" type="button" data-favorite="${escapeHtml(property.id)}"><i data-lucide="heart-off"></i><span>Quitar</span></button>
+              <button class="mini-button" type="button" data-favorite="${escapeHtml(property.id)}"><i data-lucide="heart-off"></i><span>${state.lang === "en" ? "Remove" : "Quitar"}</span></button>
             </div>
           </div>
         </article>`).join("")
-    : `<div class="empty-state action-empty"><i data-lucide="heart"></i><p>No tienes propiedades favoritas en esta cuenta.</p><a class="mini-button primary" href="/#properties">Explorar propiedades</a></div>`;
+    : `<div class="empty-state action-empty"><i data-lucide="heart"></i><p>${state.lang === "en" ? "You have no saved properties yet." : "Aún no tienes propiedades favoritas."}</p><a class="mini-button primary" href="${localizedRoute("/propiedades")}">${state.lang === "en" ? "Browse properties" : "Explorar propiedades"}</a></div>`;
 }
 
 function savedSearchSummary(search) {
   const filters = search.filters || {};
+  const en = state.lang === "en";
   return [
-    filters.propertyType || filters.type,
+    (filters.propertyType || filters.type) && displayType(filters.propertyType || filters.type),
     filters.location || filters.zone,
-    filters.maxPrice ? `Hasta ${new Intl.NumberFormat("es-MX").format(filters.maxPrice)} ${filters.currency || ""}` : "",
-    filters.bedrooms ? `${filters.bedrooms}+ recámaras` : "",
-  ].filter(Boolean).join(" · ") || search.query || "Sin filtros adicionales";
+    filters.maxPrice ? `${en ? "Up to" : "Hasta"} ${new Intl.NumberFormat(en ? "en-US" : "es-MX").format(filters.maxPrice)} ${filters.currency || ""}` : "",
+    filters.bedrooms ? `${filters.bedrooms}+ ${en ? "bedrooms" : "recámaras"}` : "",
+  ].filter(Boolean).join(" · ") || search.query || (en ? "Any property" : "Cualquier inmueble");
 }
 
 function renderSellerSavedSearches() {
   const list = $("#sellerSavedSearches");
   if (!list) return;
+  const en = state.lang === "en";
   const searches = Array.isArray(state.savedSearches) ? state.savedSearches : [];
   list.innerHTML = searches.length
     ? searches.map((search) => `
         <article class="saved-search-row">
           <div>
-            <span class="status ${search.alertsEnabled ? "active" : "draft"}">${search.alertsEnabled ? "Alertas activas" : "Sin alertas"}</span>
+            <span class="status ${search.alertsEnabled ? "active" : "draft"}">${search.alertsEnabled ? (en ? "Alerts on" : "Alertas activas") : (en ? "Alerts off" : "Sin alertas")}</span>
             <h3>${escapeHtml(search.name)}</h3>
             <p>${escapeHtml(savedSearchSummary(search))}</p>
             <div class="saved-search-channels">
-              <span class="status active">Panel</span>
-              <span class="status ${search.emailEnabled ? "active" : "draft"}">Correo ${search.emailEnabled ? "activo" : "inactivo"}</span>
-              <span class="status ${search.whatsappEnabled ? "active" : "draft"}">WhatsApp ${search.whatsappEnabled ? "activo" : "inactivo"}</span>
+              <span class="status active">${en ? "In account" : "Panel"}</span>
+              <span class="status ${search.emailEnabled ? "active" : "draft"}">${en ? "Email" : "Correo"} · ${search.emailEnabled ? (en ? "On" : "Activo") : (en ? "Off" : "Inactivo")}</span>
+              <span class="status ${search.whatsappEnabled ? "active" : "draft"}">WhatsApp · ${search.whatsappEnabled ? (en ? "On" : "Activo") : (en ? "Off" : "Inactivo")}</span>
             </div>
-            <small>${search.lastRunAt ? `Última ejecución: ${escapeHtml(formatDate(search.lastRunAt))}` : "Todavía no se ha ejecutado"}</small>
+            <small>${search.lastRunAt ? `${en ? "Last searched" : "Última búsqueda"} · ${escapeHtml(formatDate(search.lastRunAt))}` : (en ? "You haven't run this search yet." : "Aún no has realizado esta búsqueda.")}</small>
           </div>
           <div class="item-actions">
-            <button class="mini-button primary" type="button" data-run-saved-search="${escapeHtml(search.id)}"><i data-lucide="search"></i><span>Buscar ahora</span></button>
-            <button class="mini-button" type="button" data-toggle-saved-alert="${escapeHtml(search.id)}" data-alert-value="${search.alertsEnabled ? "false" : "true"}"><i data-lucide="${search.alertsEnabled ? "bell-off" : "bell-ring"}"></i><span>${search.alertsEnabled ? "Pausar alertas" : "Activar alertas"}</span></button>
-            <button class="mini-button" type="button" data-rename-saved-search="${escapeHtml(search.id)}"><i data-lucide="pencil"></i><span>Renombrar</span></button>
-            <button class="mini-button" type="button" data-toggle-saved-channel="email" data-saved-search-id="${escapeHtml(search.id)}" data-channel-value="${search.emailEnabled ? "false" : "true"}"><i data-lucide="mail"></i><span>${search.emailEnabled ? "Quitar correo" : "Usar correo"}</span></button>
-            <button class="mini-button" type="button" data-toggle-saved-channel="whatsapp" data-saved-search-id="${escapeHtml(search.id)}" data-channel-value="${search.whatsappEnabled ? "false" : "true"}"><i data-lucide="message-circle"></i><span>${search.whatsappEnabled ? "Quitar WhatsApp" : "Usar WhatsApp"}</span></button>
-            <button class="mini-button danger" type="button" data-delete-saved-search="${escapeHtml(search.id)}"><i data-lucide="trash-2"></i><span>Eliminar</span></button>
+            <button class="mini-button primary" type="button" data-run-saved-search="${escapeHtml(search.id)}"><i data-lucide="search"></i><span>${en ? "Search now" : "Buscar ahora"}</span></button>
+            <button class="mini-button" type="button" data-toggle-saved-alert="${escapeHtml(search.id)}" data-alert-value="${search.alertsEnabled ? "false" : "true"}"><i data-lucide="${search.alertsEnabled ? "bell-off" : "bell-ring"}"></i><span>${search.alertsEnabled ? (en ? "Pause alerts" : "Pausar alertas") : (en ? "Enable alerts" : "Activar alertas")}</span></button>
+            <button class="mini-button" type="button" data-rename-saved-search="${escapeHtml(search.id)}"><i data-lucide="pencil"></i><span>${en ? "Rename" : "Renombrar"}</span></button>
+            <button class="mini-button" type="button" data-toggle-saved-channel="email" data-saved-search-id="${escapeHtml(search.id)}" data-channel-value="${search.emailEnabled ? "false" : "true"}"><i data-lucide="mail"></i><span>${search.emailEnabled ? (en ? "Turn off email" : "Quitar correo") : (en ? "Use email" : "Usar correo")}</span></button>
+            <button class="mini-button" type="button" data-toggle-saved-channel="whatsapp" data-saved-search-id="${escapeHtml(search.id)}" data-channel-value="${search.whatsappEnabled ? "false" : "true"}"><i data-lucide="message-circle"></i><span>${search.whatsappEnabled ? (en ? "Turn off WhatsApp" : "Quitar WhatsApp") : (en ? "Use WhatsApp" : "Usar WhatsApp")}</span></button>
+            <button class="mini-button danger" type="button" data-delete-saved-search="${escapeHtml(search.id)}"><i data-lucide="trash-2"></i><span>${en ? "Delete" : "Eliminar"}</span></button>
           </div>
         </article>`).join("")
-    : `<div class="empty-state action-empty"><i data-lucide="search"></i><p>Guarda una búsqueda para repetirla y recibir nuevas coincidencias.</p></div>`;
+    : `<div class="empty-state action-empty"><i data-lucide="search"></i><p>${en ? "Save a search to run it again and see new matches." : "Guarda una búsqueda para repetirla y recibir nuevas coincidencias."}</p></div>`;
 }
 
 function renderSellerAlertCapabilities() {
@@ -2567,10 +2570,15 @@ function renderSellerAlertCapabilities() {
   if (!target) return;
   const email = state.alertCapabilities.email || {};
   const whatsapp = state.alertCapabilities.whatsapp || {};
-  target.innerHTML = `<strong>Entrega disponible:</strong> Panel interno · Correo: ${email.available ? "disponible" : escapeHtml(email.reason || "pendiente")} · WhatsApp: ${whatsapp.available ? "disponible" : escapeHtml(whatsapp.reason || "pendiente")}`;
+  const en = state.lang === "en";
+  const available = [en ? "your account" : "tu panel"];
+  if (email.available) available.push(en ? "email" : "correo");
+  if (whatsapp.available) available.push("WhatsApp");
+  target.textContent = (en ? "Available alert channels: " : "Canales disponibles para avisos: ") + available.join(", ") + ".";
 }
 
 function tourStatusLabel(status) {
+  if (state.lang === "en") return ({ requested: "Requested", contacted: "Contacted", confirmed: "Confirmed", completed: "Completed", cancelled: "Cancelled" })[status] || "Requested";
   return ({ requested: "Solicitada", contacted: "Contactada", confirmed: "Confirmada", completed: "Realizada", cancelled: "Cancelada" })[status] || "Solicitada";
 }
 
@@ -2583,12 +2591,12 @@ function renderSellerTours() {
         <article class="seller-tour-row">
           <div>
             <span class="status ${escapeHtml(tour.status || "requested")}">${escapeHtml(tourStatusLabel(tour.status))}</span>
-            <h3>${escapeHtml(tour.property_title || "Propiedad")}</h3>
-            <p>${tour.preferred_date ? `Fecha solicitada: ${escapeHtml(formatDate(tour.preferred_date))}` : "Fecha por coordinar"}${tour.preferred_time ? ` · ${escapeHtml(tour.preferred_time)}` : ""}</p>
+            <h3>${escapeHtml(tour.property_title || (state.lang === "en" ? "Property" : "Propiedad"))}</h3>
+            <p>${tour.preferred_date ? `${state.lang === "en" ? "Requested date" : "Fecha solicitada"} · ${escapeHtml(formatDate(tour.preferred_date))}` : (state.lang === "en" ? "Date to be arranged" : "Fecha por coordinar")}${tour.preferred_time ? ` · ${escapeHtml(tour.preferred_time)}` : ""}</p>
             ${tour.comments ? `<small>${escapeHtml(tour.comments)}</small>` : ""}
           </div>
         </article>`).join("")
-    : `<div class="empty-state action-empty"><i data-lucide="calendar-days"></i><p>No has solicitado visitas todavía.</p><a class="mini-button primary" href="/#properties">Buscar una propiedad</a></div>`;
+    : `<div class="empty-state action-empty"><i data-lucide="calendar-days"></i><p>${state.lang === "en" ? "You haven't requested any viewings yet." : "Aún no has solicitado visitas."}</p><a class="mini-button primary" href="${localizedRoute("/propiedades")}">${state.lang === "en" ? "Find a property" : "Buscar una propiedad"}</a></div>`;
 }
 
 function renderAdminTours() {
@@ -2623,6 +2631,14 @@ document.addEventListener("pcc:commercial-updated", async () => {
     renderAdminLeads(); renderAdminTours();
   } catch { showToast("El seguimiento se guardó. Actualiza la sección para ver la agenda reciente.", "error"); }
 });
+
+function updateSavedSearchBudget(form) {
+  const hasBudget = form.elements.maxPrice.valueAsNumber > 0;
+  form.elements.currency.required = hasBudget;
+  form.elements.operation.required = hasBudget;
+  form.elements.rentPeriod.required = hasBudget && form.elements.operation.value === "rent";
+  $("#savedSearchBudgetHelp").hidden = !hasBudget;
+}
 
 async function savedSearchSubmit(event) {
   event.preventDefault();
@@ -2820,8 +2836,10 @@ function applySellerContext(form) {
   if (context && !hasDraftContext && details.length) saveSellerDraft();
 }
 
+let sellerOptionsReturnFocus = null;
 function openSellerOptions(event) {
   event?.preventDefault?.();
+  sellerOptionsReturnFocus = $("#mainNav")?.classList.contains("open") ? $("#menuToggle") : event?.currentTarget || document.activeElement;
   rememberSellerContext(true);
   closeMobileNav();
   if (state.session?.role === "seller") { void showPanel().then(() => setSellerSection("sale")); return; }
@@ -2835,7 +2853,10 @@ function openSellerOptions(event) {
 
 function closeSellerOptions() {
   const modal = $("#sellerOptionsModal");
-  if (modal) modal.hidden = true;
+  if (modal && !modal.hidden) {
+    modal.hidden = true;
+    if (sellerOptionsReturnFocus?.getClientRects().length) sellerOptionsReturnFocus.focus({ preventScroll: true });
+  }
   if ($$(".modal-backdrop:not([hidden])").length === 0) document.body.classList.remove("modal-open");
 }
 
@@ -2867,7 +2888,7 @@ function resetGuestSaleForm() {
 
 let guestSaleReturnFocus = null;
 function openGuestSale(trigger = document.activeElement) {
-  guestSaleReturnFocus = trigger;
+  guestSaleReturnFocus = trigger?.closest("#sellerOptionsModal") ? sellerOptionsReturnFocus : trigger;
   closeSellerOptions();
   resetGuestSaleForm();
   $("#guestSaleModal").hidden = false;
@@ -2901,6 +2922,7 @@ function guestSaleSubmit(event) {
   const form = event.currentTarget;
   if (form.dataset.submitting === "true" || form.dataset.submitted === "true" || !form.reportValidity()) return;
   if (!formImagesReady(form, $("#guestSaleMessage"))) return;
+  if (form.dataset.idempotencyKey) { void submitGuestProperty(); return; }
   const prompt = $("#guestRegisterPromptModal");
   prompt.hidden = false;
   $("#guestSaleModal").hidden = true;
@@ -3164,13 +3186,14 @@ function renderAdminRequests() {
   const requests = state.adminRequestFilter === "pending"
     ? state.requests.filter((request) => request.status === "pending")
     : state.requests;
+  const en = state.lang === "en";
+  const activeFilter = state.adminRequestFilter !== "all"
+    ? `<div class="active-admin-filter"><span>${en ? "Pending requests" : "Solicitudes pendientes"}</span><button type="button" data-clear-admin-drilldown="requests">${en ? "View all" : "Ver todas"}</button></div>`
+    : "";
   if (!requests.length) {
-    list.innerHTML = `<p class="empty-state">${escapeHtml(t("noRequests"))}</p>`;
+    list.innerHTML = activeFilter + `<p class="empty-state">${escapeHtml(t(activeFilter ? "adminNoPending" : "noRequests"))}</p>`;
     return;
   }
-  const activeFilter = state.adminRequestFilter !== "all"
-    ? `<div class="active-admin-filter"><span>Mostrando solicitudes pendientes</span><button type="button" data-clear-admin-drilldown="requests">Ver todas</button></div>`
-    : "";
   list.innerHTML = activeFilter + requests
     .map((request) => {
       const actions =
@@ -3337,6 +3360,13 @@ function leadWhatsAppUrl(lead) {
 }
 
 let inquiryFilterTimer, inquiryFilterRevision = 0, inquiryFilterResults = null;
+function clearInquiryContactFilters() {
+  clearTimeout(inquiryFilterTimer);
+  inquiryFilterRevision++;
+  inquiryFilterResults = null;
+  $$("#inquiryInterestFilter, #inquiryIntentFilter").forEach(input => { input.value = ""; });
+}
+
 async function refreshInquiryFilters() {
   const revision = ++inquiryFilterRevision;
   const params = new URLSearchParams();
@@ -3381,18 +3411,19 @@ function renderAdminLeads() {
   if (summary) {
     summary.textContent = `${leads.length} ${t("adminLeadSummary")} · ${newCount ? `${newCount} ${t("leadStatusNew")}` : t("adminNoPending")}`;
   }
-  if (!leads.length) {
-    list.innerHTML = `<p class="empty-state">${escapeHtml(t("adminNoLeads"))}</p>`;
-    return;
-  }
+  const en = state.lang === "en";
   const drilldownCopy = state.adminLeadPriorityFilter !== "all"
-    ? `Mostrando leads ${state.adminLeadPriorityFilter}`
+    ? `${en ? "Priority" : "Prioridad"} · ${scoreLabel(state.adminLeadPriorityFilter)}`
     : state.adminLeadStatusFilter !== "all"
-      ? `Mostrando leads con estado ${state.adminLeadStatusFilter}`
+      ? `${en ? "Status" : "Estado"} · ${leadStatusLabel(state.adminLeadStatusFilter)}`
       : "";
   const activeFilter = drilldownCopy
-    ? `<div class="active-admin-filter"><span>${escapeHtml(drilldownCopy)}</span><button type="button" data-clear-admin-drilldown="leads">Ver todos</button></div>`
+    ? `<div class="active-admin-filter"><span>${escapeHtml(drilldownCopy)}</span><button type="button" data-clear-admin-drilldown="leads">${en ? "View all" : "Ver todas"}</button></div>`
     : "";
+  if (!leads.length) {
+    list.innerHTML = activeFilter + `<p class="empty-state">${escapeHtml(t("adminNoLeads"))}</p>`;
+    return;
+  }
   list.innerHTML = activeFilter + leads
     .map((lead) => {
       const phoneUrl = leadPhoneForWhatsApp(lead.phone) ? leadWhatsAppUrl(lead) : "";
@@ -3430,7 +3461,7 @@ function renderAdminLeads() {
           </div>
           ${renderLeadPayload(lead)}
           ${lead.payload?.intent ? `<p>${state.lang === "en" ? "Inquiry saved" : "Consulta guardada"} · ${lead.payload.whatsappClickedAt ? (state.lang === "en" ? "WhatsApp link clicked" : "Clic en WhatsApp") : (state.lang === "en" ? "No WhatsApp click recorded" : "Sin clic registrado en WhatsApp")}${lead.payload.whatsappReceivedAt ? " · " + (state.lang === "en" ? "Message received" : "Mensaje recibido") : ""}</p>` : ""}
-          <details class="inquiry-admin-note"><summary>${state.lang === "en" ? "Internal notes" : "Notas internas"}</summary><textarea data-inquiry-note maxlength="4000" aria-label="${state.lang === "en" ? "Internal notes" : "Notas internas"}">${escapeHtml(lead.internalNotes || "")}</textarea><button class="mini-button" type="button" data-save-inquiry-note="${escapeHtml(lead.id)}">${state.lang === "en" ? "Save note" : "Guardar nota"}</button></details>
+          <details class="inquiry-admin-note"><summary>${state.lang === "en" ? "Internal notes" : "Notas internas"}</summary><textarea data-inquiry-note ${panelAllows("leads", "write") ? "" : "readonly"} maxlength="4000" aria-label="${state.lang === "en" ? "Internal notes" : "Notas internas"}">${escapeHtml(lead.internalNotes || "")}</textarea><button class="mini-button" type="button" data-save-inquiry-note="${escapeHtml(lead.id)}">${state.lang === "en" ? "Save note" : "Guardar nota"}</button></details>
           <div class="item-actions lead-actions">
             ${lead.contactId ? `<button class="mini-button" type="button" data-contact-intelligence="${escapeHtml(lead.contactId)}">${state.lang === "en" ? "Contact history" : "Historial del contacto"}</button>` : ""}
             ${
@@ -3533,10 +3564,17 @@ function guestSaleContactActions(request) {
 function renderAdminGuestRequests() {
   const list = $("#adminGuestRequests");
   if (!list) return;
-  const requests = state.guestSaleRequests || [];
-  const pending = requests.filter((request) => request.status === "pending").length;
-  if ($("#adminGuestRequestSummary")) $("#adminGuestRequestSummary").textContent = `${requests.length} solicitudes · ${pending} pendientes`;
-  list.innerHTML = requests.length
+  const all = state.guestSaleRequests || [];
+  const pending = all.filter(request => request.status === "pending");
+  const filtered = state.adminGuestRequestFilter === "pending";
+  const requests = filtered ? pending : all;
+  const en = state.lang === "en";
+  const activeFilter = filtered
+    ? `<div class="active-admin-filter"><span>${en ? "Pending requests" : "Solicitudes pendientes"}</span><button type="button" data-clear-admin-drilldown="guest-requests">${en ? "View all" : "Ver todas"}</button></div>`
+    : "";
+  if ($("#adminGuestRequestSummary")) $("#adminGuestRequestSummary").textContent = en
+    ? `${all.length} requests · ${pending.length} pending` : `${all.length} solicitudes · ${pending.length} pendientes`;
+  list.innerHTML = activeFilter + (requests.length
     ? requests.map((request) => `
       <article class="request-admin-entry guest-sale-request">
         <div class="request-item detailed-request">
@@ -3548,7 +3586,7 @@ function renderAdminGuestRequests() {
         </div>
         <div class="item-actions">${guestSaleContactActions(request)}<button class="mini-button" type="button" data-respond-guest="${escapeHtml(request.id)}"><i data-lucide="messages-square"></i> Registrar seguimiento</button>${request.status !== "approved" ? `<button class="mini-button primary" type="button" data-approve-guest-request="${escapeHtml(request.id)}"><i data-lucide="file-plus-2"></i> Aprobar como borrador</button>` : ""}<button class="mini-button" type="button" data-guest-request-status="${escapeHtml(request.id)}" data-status-value="contacted">Marcar contactada</button><button class="mini-button" type="button" data-guest-request-status="${escapeHtml(request.id)}" data-status-value="archived">Archivar</button></div>
       </article>`).join("")
-    : `<p class="empty-state">Todavía no hay solicitudes de venta sin registro.</p>`;
+    : `<p class="empty-state">${escapeHtml(filtered ? t("adminNoPending") : en ? "No guest sale requests yet." : "Todavía no hay solicitudes de venta sin registro.")}</p>`);
   refreshIcons();
 }
 
@@ -3728,7 +3766,7 @@ function renderStats() {
     [state.stats.pendingRequests, "Solicitudes pendientes", "pending-requests", "Estado pendiente; sin filtro temporal"],
     [state.stats.newLeads, "Leads nuevos", "new-leads", "Estado nuevo; sin filtro temporal"],
     [state.stats.valuationLeads, "Valoraciones abiertas", "valuations", "Nuevas, contactadas o en revisión"],
-    [state.stats.pendingTasks, "Tareas abiertas", "tasks", "Pendientes o en progreso"],
+    [state.stats.pendingTasks, "Tareas abiertas", "tasks", "Pendientes, en progreso o vencidas"],
     [state.stats.contacts, "Contactos", "contacts", "Total de registros; no ventas confirmadas"],
     [state.stats.searches, "Búsquedas", "analytics", "Contador acumulado; no usuarios únicos"],
     [state.stats.whatsappClicks, "Eventos WhatsApp", "analytics", "Eventos registrados; no mensajes recibidos"],
@@ -3756,7 +3794,14 @@ function openAdminMetric(metric) {
     renderAdminRequests();
     return;
   }
+  if (metric === "pending-guest-requests") {
+    state.adminGuestRequestFilter = "pending";
+    setAdminSection("guest-requests");
+    renderAdminGuestRequests();
+    return;
+  }
   if (["new-leads", "premium-leads"].includes(metric)) {
+    clearInquiryContactFilters();
     state.leadFilter = "all";
     state.adminLeadStatusFilter = metric === "new-leads" ? "new" : "all";
     state.adminLeadPriorityFilter = metric === "premium-leads" ? "premium" : "all";
@@ -3780,12 +3825,14 @@ function renderAdminInsights() {
   const records = typeof window !== "undefined" && window.PccAdminInventory
     ? window.PccAdminInventory.currentSnapshot(state.properties, state.adminPortalAreas).records : [];
   const pending = state.requests.filter((request) => request.status === "pending").length;
+  const guestPending = (state.guestSaleRequests || []).filter(request => request.status === "pending").length;
   const newLeads = state.leads.filter((lead) => lead.status === "new").length;
-  const openTasks = state.tasks.filter((task) => ["pending", "in_progress"].includes(task.status)).length;
-  const overdueTasks = state.tasks.filter((task) => task.dueDate && new Date(task.dueDate) < new Date() && task.status !== "completed").length;
+  const openTasks = state.tasks.filter(task => taskMatchesDueFilter(task, "open")).length;
+  const overdueTasks = state.tasks.filter(task => taskMatchesDueFilter(task, "overdue")).length;
   const en = state.lang === "en";
   const priorityActions = [
-    [pending, en ? "Pending sale requests" : "Solicitudes de venta pendientes", "pending-requests", "message-circle"],
+    [pending, en ? "Pending seller requests" : "Solicitudes de vendedores pendientes", "pending-requests", "message-circle"],
+    ...(guestPending ? [[guestPending, en ? "Pending guest sale requests" : "Solicitudes sin registro pendientes", "pending-guest-requests", "message-circle"]] : []),
     [newLeads, en ? "New client inquiries" : "Asesorías sin atender", "new-leads", "inbox"],
     [records.filter((record) => record.entity === "properties" && !record.quality.complete).length, en ? "Incomplete properties" : "Propiedades incompletas", "incomplete-properties", "file-warning"],
     [records.filter((record) => record.entity === "developments" && !record.quality.complete).length, en ? "Incomplete developments" : "Desarrollos incompletos", "incomplete-developments", "building-2"],
@@ -3795,7 +3842,7 @@ function renderAdminInsights() {
     <section class="dashboard-operations" aria-labelledby="dashboardOperationsTitle">
       <div class="dashboard-operations-heading">
         <div><h3 id="dashboardOperationsTitle">${en ? "Needs your attention" : "Pendientes de atención"}</h3></div>
-        ${overdueTasks ? `<button type="button" data-admin-metric="overdue-tasks" class="dashboard-health warning">${overdueTasks} ${en ? "overdue" : "vencidas"} →</button>` : `<span class="dashboard-health healthy">${en ? "No overdue tasks" : "Sin tareas vencidas"}</span>`}
+        ${overdueTasks ? `<button type="button" data-admin-metric="overdue-tasks" class="dashboard-health warning">${overdueTasks} ${en ? "overdue" : "vencidas"} →</button>` : (!state.session?.panelAccess || panelAllows("tasks")) ? `<span class="dashboard-health healthy">${en ? "No overdue tasks" : "Sin tareas vencidas"}</span>` : ""}
       </div>
       <div class="dashboard-priority-list">
         ${priorityActions.map(([value, label, metric, icon], index) => `<button type="button" data-admin-metric="${metric}" class="dashboard-priority-item ${index === 0 && value ? "urgent" : ""}"><i data-lucide="${icon}" aria-hidden="true"></i><span><b>${escapeHtml(label)}</b><small>${value ? (en ? "View list" : "Ver lista") : (en ? "Up to date" : "Al día")}</small></span><strong>${value}</strong></button>`).join("")}
@@ -3821,7 +3868,9 @@ async function testAdminIntegration(id, button) {
   setButtonLoading(button, true, "Probando…");
   try {
     const data = await api(`/api/admin/integrations/${encodeURIComponent(id)}/test`, { method: "POST", body, timeoutMs: 30000, retry: false });
-    showToast(data.diagnostic?.message || "Prueba completada.");
+    const diagnostic = data.diagnostic;
+    const success = diagnostic?.status === "success";
+    showToast(diagnostic?.message || (success ? "Prueba completada." : "No se pudo verificar la conexión."), success ? "success" : "error");
   } catch (error) {
     showToast(error.message, "error");
   } finally {
@@ -3892,7 +3941,7 @@ async function submitCopilotFeedback(responseId, feedback, button) {
 
 function copilotActionPayload(form) {
   const values = Object.fromEntries(new FormData(form).entries());
-  const base = { title: values.title, description: values.note, note: values.note, entityType: values.entityType, entityId: values.entityId, assignedTo: values.assignedTo, dueDate: values.dueDate || null, status: values.status };
+  const base = { title: values.title, description: values.note, note: values.note, entityType: values.entityType, entityId: values.entityId, assignedTo: values.assignedTo, dueDate: values.dueDate ? new Date(values.dueDate).toISOString() : null, status: values.status };
   if (values.actionType === "create_crm_note") base.contactId = values.entityId;
   if (values.actionType === "complete_task") base.taskId = values.entityId;
   if (values.actionType === "update_request_status") {
@@ -3984,15 +4033,16 @@ function adminCommandMarkup(query = "") {
       ["new-development", "building-2", t("panelCreateDevelopment"), t("panelCreateDevelopmentHint")],
       ["new-external-property", "handshake", t("panelCreateExternal"), t("panelCreateExternalHint")],
     ] : []),
-    ["contacts", "user-plus", en ? "New contact" : "Nuevo contacto", en ? "Open the contact directory" : "Abrir el directorio de contactos"],
-    ["tasks", "list-plus", en ? "New task" : "Nueva tarea", en ? "Open tasks and follow-up" : "Abrir seguimiento y tareas"],
-    ["blog", "file-plus-2", en ? "New article" : "Nuevo artículo", en ? "Open the blog editor" : "Abrir el editor del blog"],
-    ["properties", "home", en ? "Inventory" : "Inventario", en ? "Find and edit listings" : "Buscar y editar publicaciones"],
+    ["contacts", "users", panelAllows("contacts", "write") ? (en ? "New contact" : "Nuevo contacto") : (en ? "Contacts" : "Contactos"), en ? "Open the contact directory" : "Abrir el directorio de contactos"],
+    ["tasks", "list-checks", panelAllows("tasks", "write") ? (en ? "New task" : "Nueva tarea") : (en ? "Tasks" : "Tareas"), en ? "Open tasks and follow-up" : "Abrir seguimiento y tareas"],
+    ["blog", "newspaper", panelAllows("blog", "write") ? (en ? "New article" : "Nuevo artículo") : (en ? "Blog articles" : "Artículos del blog"), en ? "View articles" : "Ver artículos"],
+    ["properties", "home", en ? "Inventory" : "Inventario", en ? "Find listings" : "Buscar publicaciones"],
     ["mailing", "mail", en ? "Email" : "Correo", en ? "Prepare and send an email" : "Preparar y enviar un correo"],
     ["copilot", "sparkles", en ? "Open Copilot" : "Abrir Copilot", en ? "Get help using the panel" : "Consultar la guía del panel"],
   ];
   const normalized = String(query || "").toLocaleLowerCase("es-MX").trim();
-  const visible = commands.filter(([, , title, detail]) => !normalized || `${title} ${detail}`.toLocaleLowerCase("es-MX").includes(normalized));
+  const visible = commands.filter(([section, , title, detail]) => panelSectionAllowed(section)
+    && (!normalized || `${title} ${detail}`.toLocaleLowerCase("es-MX").includes(normalized)));
   return visible.length
     ? `<div class="command-palette-label">${en ? "Actions" : "Acciones"}</div>${visible.map(([section, icon, title, detail]) => `<button type="button" data-global-result-section="${section}" data-global-result-id=""><i data-lucide="${icon}" aria-hidden="true"></i><span><b>${escapeHtml(title)}</b><small>${escapeHtml(detail)}</small></span></button>`).join("")}`
     : "";
@@ -4016,6 +4066,11 @@ async function runAdminGlobalSearch() {
   }
   const en = state.lang === "en";
   const commands = adminCommandMarkup(text);
+  if (!panelAllows("global-search")) {
+    results.innerHTML = commands || `<p>${en ? "No matching panel actions." : "No hay acciones del panel que coincidan."}</p>`;
+    refreshIcons();
+    return;
+  }
   results.innerHTML = commands + `<p class="is-loading">${en ? "Searching…" : "Buscando…"}</p>`;
   const stillCurrent = () => !$("#adminGlobalSearch")?.hidden && input.value.trim() === text;
   try {
@@ -5126,21 +5181,35 @@ async function valuationSubmit(event) {
   }
 }
 
+function taskDueTime(value) {
+  if (!value) return null;
+  // Date-only form submissions historically returned as midnight UTC from PostgreSQL.
+  const day = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z)?$/);
+  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), 23, 59, 59, 999) : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function taskMatchesDueFilter(task, filter, now = new Date()) {
+  const due = taskDueTime(task.dueDate);
+  const done = task.status === "completed";
+  if (filter === "open") return !done;
+  if (filter === "completed") return done;
+  if (filter === "overdue") return !done && (task.status === "overdue" || Boolean(due && due < now));
+  if (filter === "today") return Boolean(due && due.toDateString() === now.toDateString());
+  if (filter === "week") {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+    return !done && Boolean(due && due >= start && due < end);
+  }
+  return true;
+}
+
 function renderAdminTasks() {
   const list = $("#adminTasks");
   if (!list) return;
   const now = new Date();
-  const week = new Date(now);
-  week.setDate(now.getDate() + 7);
-  const tasks = state.tasks.filter((task) => {
-    const due = task.dueDate ? new Date(task.dueDate) : null;
-    if (state.taskFilter === "open") return ["pending", "in_progress"].includes(task.status);
-    if (state.taskFilter === "completed") return task.status === "completed";
-    if (state.taskFilter === "overdue") return due && due < now && task.status !== "completed";
-    if (state.taskFilter === "today") return due && due.toDateString() === now.toDateString();
-    if (state.taskFilter === "week") return due && due >= now && due <= week && task.status !== "completed";
-    return true;
-  });
+  const tasks = state.tasks.filter(task => taskMatchesDueFilter(task, state.taskFilter, now));
   $$("[data-task-filter]").forEach((button) => button.classList.toggle("active", button.dataset.taskFilter === state.taskFilter));
   if (!tasks.length) {
     list.innerHTML = `<p class="empty-state">${escapeHtml(t("noTasks"))}</p>`;
@@ -5152,10 +5221,10 @@ function renderAdminTasks() {
         <article class="wide-row task-row">
           <div class="wide-row-main">
             <span class="status priority-${escapeHtml(task.priority || "medium")}">${escapeHtml(task.priority || "medium")}</span>
-            <span class="status ${escapeHtml(task.status || "pending")}">${escapeHtml(task.status === "completed" ? t("taskCompleted") : task.status === "in_progress" ? t("taskInProgress") : t("pending"))}</span>
+            <span class="status ${escapeHtml(task.status || "pending")}">${escapeHtml(task.status === "completed" ? t("taskCompleted") : task.status === "in_progress" ? t("taskInProgress") : task.status === "overdue" ? (state.lang === "en" ? "Overdue" : "Vencida") : t("pending"))}</span>
             <h3>${escapeHtml(task.title)}</h3>
-            <p>${escapeHtml(task.assignedTo || "Puerto Cancun Center")} · ${escapeHtml(task.dueDate ? formatDate(task.dueDate) : "-")}</p>
-            ${task.reminderAt ? `<p class="task-reminder"><i data-lucide="bell-ring"></i> ${escapeHtml(formatDate(task.reminderAt))} · ${escapeHtml(task.reminderChannel || "panel")}</p>` : ""}
+            <p>${escapeHtml(task.assignedTo || "Puerto Cancun Center")} · ${escapeHtml(formatDate(taskDueTime(task.dueDate) || NaN) || "-")}</p>
+            ${task.reminderAt ? `<p class="task-reminder"><i data-lucide="bell-ring"></i> ${escapeHtml(formatDateTime(task.reminderAt))} · ${escapeHtml(task.reminderChannel || "panel")}</p>` : ""}
           </div>
           <p>${escapeHtml(task.description || "")}</p>
           <div class="item-actions">
@@ -5180,7 +5249,7 @@ async function taskSubmit(event) {
         title: form.title.value.trim(),
         description: form.description.value.trim(),
         dueDate: form.dueDate.value,
-        reminderAt: form.reminderAt.value,
+        reminderAt: form.reminderAt.value ? new Date(form.reminderAt.value).toISOString() : null,
         reminderChannel: form.reminderChannel.value,
         priority: form.priority.value,
         assignedTo: form.assignedTo.value,
@@ -6240,7 +6309,7 @@ async function applyDevelopmentCovers() {
 
 async function loadDailyBlogStatus() {
   const status = $("#dailyBlogStatus");
-  if (!status || status.dataset.loading) return;
+  if (!status || status.dataset.loading || !panelAllows("blog-automation")) return;
   status.dataset.loading = "true";
   try {
     const data = await api("/api/admin/blog-automation");
@@ -8138,6 +8207,25 @@ const adminSectionResources = {
 const adminResourceReads = new Map();
 let adminNavigation = 0;
 
+function panelAllows(resource, mode = "read") {
+  const access = state.session?.panelAccess;
+  if (!access || resource === "/api/health") return true;
+  const route = String(resource).split("?")[0];
+  return access[mode].some(prefix => route === prefix || route.startsWith(prefix + "/"));
+}
+
+function panelSectionAllowed(section) {
+  if (!state.session?.panelAccess || section === "dashboard") return true;
+  if (["new-property", "new-development", "new-external-property"].includes(section)) return canManageListings();
+  if (section === "copilot") return panelAllows("copilot/query", "write");
+  const routes = {
+    easybroker: "easybroker", "property-search": "property-search", catalogs: "location-options",
+    "property-files": "files", "development-files": "files", pdf: "documents", marketing: "instagram"
+  };
+  const route = routes[section] || adminResources[adminSectionResources[section]?.[0]]?.[0];
+  return Boolean(route && panelAllows(route));
+}
+
 function readAdminResource(key, routeOverride, force = false) {
   const [defaultRoute, field, target = key, scope] = adminResources[key];
   let route = routeOverride || defaultRoute;
@@ -8145,6 +8233,7 @@ function readAdminResource(key, routeOverride, force = false) {
   if (!routeOverride && key === "visitors") route = `visitor-leads?${visitorLeadFilterParams({ offset: state.visitorLeads?.pagination?.offset || 0 })}`;
   if (!routeOverride && key === "analytics") route = adminAnalyticsRoute();
   const user = state.session;
+  if (!panelAllows(route)) return Promise.resolve(false);
   const existing = adminResourceReads.get(key);
   if (!force && existing?.userId === user.id && existing.route === route && Date.now() < existing.expiresAt) return existing.promise;
   const entry = { userId: user.id, route, expiresAt: Infinity };
@@ -8350,6 +8439,7 @@ function canManageListings() {
 
 function updateAdminShell() {
   if (!$("#adminPanel")) return;
+  $$("[data-role-hidden]").forEach(control => { control.hidden = false; delete control.dataset.roleHidden; });
   const section = state.adminSection || "dashboard";
   const manageAccess = state.session?.id === "admin-prueba" || ["admin", "super_admin"].includes(state.session?.internalRole);
   const createListings = $("#adminCreateListings");
@@ -8381,6 +8471,7 @@ function updateAdminShell() {
   });
   $$("[data-admin-listing-view]").forEach((view) => {
     view.hidden = !String(view.dataset.adminListingView || "").split(/\s+/).includes(section)
+      || (view.dataset.adminSectionLink && !canManageListings())
       || (view.id === "listingDraftShelf" && state.adminListingFilters.status !== "draft");
   });
   $$("[data-external-view]").forEach((view) => {
@@ -8399,6 +8490,34 @@ function updateAdminShell() {
     listingsTitle.textContent = labels[section] || (state.lang === "en" ? "Listing inventory" : "Inventario de publicaciones");
   }
   updateExternalEditorHeading();
+  const panel = $("#adminPanel");
+  if (state.session?.panelAccess) panel.dataset.writeScopes = state.session.panelAccess.write.join(" ");
+  else delete panel.dataset.writeScopes;
+  if (state.session?.panelAccess) {
+    function hideUnavailable(button) {
+      if (!button.hidden) { button.dataset.roleHidden = "true"; button.hidden = true; }
+    }
+    $$("[data-admin-section], [data-admin-section-link]").forEach(button => {
+      if (!panelSectionAllowed(button.dataset.adminSection || button.dataset.adminSectionLink)) hideUnavailable(button);
+    });
+    $$("#adminMenu .admin-nav-label").forEach(label => {
+      for (let item = label.nextElementSibling; item && !item.classList.contains("admin-nav-label"); item = item.nextElementSibling) {
+        if (item.dataset.adminSection && !item.hidden) return;
+      }
+      hideUnavailable(label);
+    });
+    $$("[data-admin-jump]").forEach(button => {
+      const target = document.getElementById(button.dataset.adminJump);
+      const targetSection = target?.closest("[data-admin-section-panel]")?.dataset.adminSectionPanel.split(" ")[0];
+      if (targetSection && !panelSectionAllowed(targetSection)) hideUnavailable(button);
+    });
+    const metricSections = { "pending-requests": "requests", "pending-guest-requests": "guest-requests", "new-leads": "leads", "premium-leads": "leads", "overdue-tasks": "tasks" };
+    $$("[data-admin-metric]").forEach(button => {
+      const metric = button.dataset.adminMetric;
+      const targetSection = metricSections[metric] || (adminSectionResources[metric] && metric);
+      if (targetSection && !panelSectionAllowed(targetSection)) hideUnavailable(button);
+    });
+  }
   const operationsGrid = $("#adminOperationsGrid");
   if (operationsGrid) operationsGrid.hidden = !["requests", "guest-requests", "properties", "new-property", "developments", "new-development"].includes(section);
   $$(".admin-sidebar-subnav").forEach((subnav) => {
@@ -8662,6 +8781,10 @@ function setAdminSection(section, listingFilters) {
   const requestedSection = /^[a-z0-9-]+$/i.test(String(section || "")) ? String(section) : "dashboard";
   const available = requestedSection === "dashboard" || $$(`[data-admin-section-panel~="${requestedSection}"]`).length > 0;
   section = available ? requestedSection : "dashboard";
+  if (state.session?.panelAccess && !panelSectionAllowed(section)) {
+    showToast(state.lang === "en" ? "This section is unavailable for your role." : "Tu rol no tiene acceso a este apartado.", "error");
+    return;
+  }
   if (["new-property", "new-development", "new-external-property", "easybroker"].includes(section) && !canManageListings()) {
     showToast("Tu rol no permite editar publicaciones.", "error"); return;
   }
@@ -8868,6 +8991,7 @@ function renderActiveAdminSection(section) {
       });
       break;
     case "dashboard": renderStats(); renderAdminInsights(); renderAdminNotifications(); break;
+    case "property-search": void window.PccAdminPropertySearch?.refreshAccess(); break;
     case "statistics": renderStats(); break;
     case "properties": case "developments":
       renderAdminListingFilters(); renderAdminListings(); break;
@@ -8927,7 +9051,7 @@ async function renderPanel() {
   $("#panelSubtitle").textContent = isAdmin ? t("adminPanelSubtitle") : t("sellerPanelSubtitle");
   $("#adminPanel").hidden = !isAdmin;
   $("#sellerPanel").hidden = isAdmin;
-  $("#adminNotificationButton").hidden = !isAdmin;
+  $("#adminNotificationButton").hidden = !isAdmin || !panelAllows("notifications");
   $("#sellerNotificationButton").hidden = isAdmin;
   document.body.classList.toggle("admin-session", isAdmin);
   if (isAdmin) {
@@ -9395,6 +9519,14 @@ function installImageFallbacks() {
     if (!/^https?:\/\//i.test(image.currentSrc || image.src)) return;
     image.dataset.fallbackApplied = "true";
     image.removeAttribute("srcset");
+    if (image.closest(".seo-property-image")) {
+      const notice = document.createElement("span");
+      notice.className = "catalog-no-photo";
+      notice.textContent = document.documentElement.lang.startsWith("en") ? "Photo unavailable" : "Fotografía no disponible";
+      image.replaceWith(notice);
+      return;
+    }
+    if (image.alt) image.alt = document.documentElement.lang.startsWith("en") ? "Photo unavailable" : "Fotografía no disponible";
     image.src = fallbackImage;
   };
   document.addEventListener("error", (event) => applyFallback(event.target), true);
@@ -10441,6 +10573,7 @@ function clearListingDraft(slot = listingDraftSlot()) {
 }
 
 async function loadListingDraftShelf() {
+  if (!panelAllows("listing-drafts")) return;
   if (state.session?.role !== "admin") return;
   const userId = state.session.id;
   let drafts = [];
@@ -11796,7 +11929,7 @@ function renderPropertyDetail(property) {
   const amenitiesSection = window.PccPublicListingDetails?.renderListingAmenities(property, locationOptions, 3) || "";
   const publicLocation = window.PccPublicListingDetails?.resolvePublicLocation(property, locationOptions);
   const locationSection = window.PccPublicListingDetails?.renderPublicLocationSection(property, locationOptions) || "";
-  const galleryImages = images.length ? images : [fallbackImage];
+  const galleryImages = images;
   const imageMetadata = normalizedImageMetadata(property.imageMetadata, galleryImages.length);
   const gallery = galleryImages
     .map((src, index) => {
@@ -11819,10 +11952,10 @@ function renderPropertyDetail(property) {
   content.innerHTML = `
     <div class="property-detail-layout">
       ${property.videoUrl ? `<section class="property-detail-video"><span class="eyebrow">${state.lang === "en" ? "Video tour" : "Recorrido en video"}</span><video controls playsinline preload="metadata" aria-label="${state.lang === "en" ? "Property video" : "Video de la propiedad"}" src="${escapeHtml(property.videoUrl)}"></video><a class="text-link" href="${escapeHtml(property.videoUrl)}" target="_blank" rel="noopener">${state.lang === "en" ? "Open video" : "Abrir video"}</a></section>` : ""}
-      <details class="property-detail-image property-detail-gallery">
+      ${galleryImages.length ? `<details class="property-detail-image property-detail-gallery">
         <summary><img src="${escapeHtml(galleryImages[0])}" alt="${escapeHtml((state.lang === "en" ? imageMetadata[0].descriptionEn : "") || imageMetadata[0].descriptionEs || localizedTitle(property))}" /><span>${state.lang === "en" ? "Photo gallery" : "Galería de fotos"} (${galleryImages.length})</span></summary>
         <div class="property-detail-track">${gallery}</div>
-      </details>
+      </details>` : ""}
       <div class="property-detail-copy">
         <p class="property-detail-price">${escapeHtml(formatPriceSummary(property))}</p>
         <h2 id="propertyDetailTitle">${escapeHtml(localizedTitle(property))}</h2>
@@ -11999,6 +12132,7 @@ function initializePropertyGallery() {
     if (modalCounter) modalCounter.textContent = current;
     const image = slides[activeIndex]?.querySelector("img");
     if (image && modalImage && !modal.hidden) {
+      delete modalImage.dataset.fallbackApplied;
       modalImage.src = image.src;
       modalImage.alt = image.alt;
     }
@@ -12581,6 +12715,12 @@ function bindEvents() {
   });
   $("#sellerServiceForm")?.addEventListener("submit", sellerServiceSubmit);
   $("#savedSearchForm")?.addEventListener("submit", savedSearchSubmit);
+  const savedSearchForm = $("#savedSearchForm");
+  if (savedSearchForm) {
+    savedSearchForm.addEventListener("input", () => updateSavedSearchBudget(savedSearchForm));
+    savedSearchForm.addEventListener("reset", () => queueMicrotask(() => updateSavedSearchBudget(savedSearchForm)));
+    updateSavedSearchBudget(savedSearchForm);
+  }
   $("#sellerReplyForm")?.addEventListener("submit", sellerReplySubmit);
   $("#cancelSellerReply")?.addEventListener("click", closeSellerReply);
   $("#sellerReplyModal")?.addEventListener("click", (event) => {
@@ -13336,6 +13476,10 @@ function bindEvents() {
     if (adminMetric) openAdminMetric(adminMetric.dataset.adminMetric);
 
     const clearDrilldown = event.target.closest("[data-clear-admin-drilldown]");
+    if (clearDrilldown?.dataset.clearAdminDrilldown === "guest-requests") {
+      state.adminGuestRequestFilter = "all";
+      renderAdminGuestRequests();
+    }
     if (clearDrilldown?.dataset.clearAdminDrilldown === "requests") {
       state.adminRequestFilter = "all";
       renderAdminRequests();
@@ -13713,9 +13857,29 @@ async function loadPublicBuyerRequirements() {
   if (!list) return;
   try {
     const data = await api("/api/public/buyer-requirements");
+    const en = state.lang === "en";
+    const urgencyLabels = en
+      ? { high: "High priority", medium: "Medium priority", low: "Low priority" }
+      : { high: "Prioridad alta", medium: "Prioridad media", low: "Prioridad baja" };
     list.innerHTML = data.requirements?.length
-      ? data.requirements.map((requirement) => `<article class="buyer-requirement-card"><span class="status">${escapeHtml(requirement.urgency || "active")}</span><h2>${escapeHtml((requirement.propertyTypes || []).join(", ") || (state.lang === "en" ? "Property" : "Propiedad"))}</h2><p>${escapeHtml((requirement.preferredZones || []).join(", ") || "Cancún")}</p><dl><dt>${state.lang === "en" ? "Budget" : "Presupuesto"}</dt><dd>${escapeHtml([requirement.budgetMin, requirement.budgetMax].filter(Boolean).map((value) => `USD $${Number(value).toLocaleString()}`).join(" - ") || (state.lang === "en" ? "To be defined" : "Por definir"))}</dd><dt>${state.lang === "en" ? "Operation" : "Operación"}</dt><dd>${escapeHtml(requirement.operation || "sale")}</dd></dl><a class="primary-button" href="${state.lang === "en" ? "/en/sell-property-cancun" : "/vender-casa-cancun"}">${state.lang === "en" ? "I have a compatible property" : "Tengo una propiedad compatible"}</a></article>`).join("")
-      : `<p class="empty-state">${state.lang === "en" ? "No public requirements are available right now." : "No hay búsquedas públicas activas en este momento."}</p>`;
+      ? data.requirements.map(requirement => {
+        const from = formatCurrencyLine("USD", requirement.budgetMin);
+        const to = formatCurrencyLine("USD", requirement.budgetMax);
+        const budget = from && to ? `${from} – ${to}`
+          : to ? `${en ? "Up to" : "Hasta"} ${to}`
+          : from ? `${en ? "From" : "Desde"} ${from}` : (en ? "To be defined" : "Por definir");
+        const operation = requirement.operation === "rent" ? t("guidedRent") : t("guidedBuy");
+        const types = (requirement.propertyTypes || []).map(displayType).join(", ");
+        return `<article class="buyer-requirement-card">
+          <span class="status">${escapeHtml(urgencyLabels[requirement.urgency] || (en ? "Active search" : "Búsqueda activa"))}</span>
+          <h2>${escapeHtml(types || (en ? "Property" : "Propiedad"))}</h2>
+          <p>${escapeHtml((requirement.preferredZones || []).join(", ") || "Cancún")}</p>
+          <dl><dt>${en ? "Budget" : "Presupuesto"}</dt><dd>${escapeHtml(budget)}</dd>
+          <dt>${en ? "Operation" : "Operación"}</dt><dd>${escapeHtml(operation)}</dd></dl>
+          <a class="primary-button" href="${en ? "/en/sell-property-cancun" : "/vender-casa-cancun"}">${en ? "I have a compatible property" : "Tengo una propiedad compatible"}</a>
+        </article>`;
+      }).join("")
+      : `<p class="empty-state">${en ? "No public requirements are available right now." : "No hay búsquedas públicas activas en este momento."}</p>`;
   } catch (error) {
     list.innerHTML = `<p class="empty-state">${escapeHtml(error.message)}</p>`;
   }

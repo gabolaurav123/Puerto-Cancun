@@ -8,6 +8,51 @@ const { sameOriginMutationGuard } = require("../platform-utils");
 const { validateCriteria, sourceUrl, parseSearchResponse, searchProperties, registerPropertySearchRoutes } = require("../property-web-search");
 
 const criteria = "Departamento en Puerto Cancún, venta, 2 recámaras, hasta 600,000 USD";
+
+test("el formulario consulta acceso, conserva los criterios y vuelve a habilitar la búsqueda tras conectar el servicio", async () => {
+  const fs = require("node:fs"), vm = require("node:vm");
+  function control() {
+    return { events: {}, textContent: "", addEventListener(type, callback) { this.events[type] = callback; } };
+  }
+  const field = { value: criteria }, submit = control(), clear = control(), refresh = control(), availability = control();
+  const form = Object.assign(control(), { elements: { criteria: field }, querySelector: () => submit, reportValidity: () => true });
+  const controls = { form, "[data-property-search-clear]": clear, "[data-property-search-refresh]": refresh,
+    "[data-property-search-availability]": availability, "[data-property-search-status]": control(), "[data-property-search-results]": control() };
+  const window = {}, document = { documentElement: { lang: "es" }, querySelector: () => ({querySelector: selector => controls[selector]}) };
+  const calls = [];
+  let response = { configured:false, canSearch:true };
+  const fetch = async (url, options) => { calls.push([url, options.method || "GET"]); return Response.json(response); };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../admin-property-search.js"), "utf8"), {window, document, fetch, AbortSignal});
+  await window.PccAdminPropertySearch.refreshAccess();
+  assert.equal(submit.disabled, true);
+  assert.equal(refresh.hidden, false);
+  assert.match(availability.textContent, /conectar OpenAI/);
+  await form.events.submit({preventDefault() {}});
+  response = { configured:true, canSearch:false };
+  await refresh.events.click();
+  assert.match(availability.textContent, /Solo asesores/);
+  assert.equal(submit.disabled, true);
+  response = { configured:true, canSearch:true };
+  await refresh.events.click();
+  assert.equal(submit.disabled, false);
+  assert.equal(refresh.hidden, true);
+  assert.equal(field.value, criteria);
+  assert.deepEqual(calls, Array(3).fill(["/api/admin/property-search","GET"]));
+});
+
+test("un diagnóstico bloqueado devuelto en HTTP 200 conserva el aviso de error", async () => {
+  const fs = require("node:fs"), vm = require("node:vm");
+  const action = fs.readFileSync(require.resolve("../app.js"), "utf8").match(/async function testAdminIntegration\([^]*?\n}/)[0];
+  for (const status of ["success", "blocked", "error", undefined]) {
+    const notices = [];
+    const testIntegration = vm.runInNewContext("(" + action + ")", {
+      api: async () => ({ diagnostic: {status, message:"Diagnóstico de prueba"} }),
+      showToast: (...args) => notices.push(args), setButtonLoading() {}, refreshAdminIntegrations: async () => {},
+    });
+    await testIntegration("whatsapp", {});
+    assert.deepEqual(notices, [["Diagnóstico de prueba", status === "success" ? "success" : "error"]]);
+  }
+});
 const listing = (url, title = "Departamento junto a la marina") => ({ title, url, price: "USD 550,000", location: "Puerto Cancún", features: ["2 recámaras", "2 baños"], matches: ["Zona y presupuesto"], toConfirm: ["Cuota de mantenimiento"] });
 function output(listings, sourceUrls = listings.map(item => item.url)) {
   return { status: "completed", output: [

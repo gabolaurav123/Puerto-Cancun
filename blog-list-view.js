@@ -3,6 +3,8 @@
 function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]); }
 
 const topics = { buy: ["Guías para comprar", "Buying guides"], sell: ["Guías para vender", "Selling guides"], areas: ["Conocer las zonas", "Zone guides"], news: ["Novedades locales", "Local news"] };
+// Older records copied the Spanish body into an empty English field on save.
+const blogHasEnglishSql = "(NULLIF(BTRIM(title_en), '') IS NOT NULL AND NULLIF(BTRIM(content_en), '') IS NOT NULL AND BTRIM(content_en) IS DISTINCT FROM BTRIM(content_es))";
 function blogTopic(post) {
   if (post.automationDate) return "news";
   if (/zona|barrio|comunidad|area-guide/i.test(post.slug)) return "areas";
@@ -43,7 +45,7 @@ function blogListQuery({ lang = "es", ...options } = {}) {
     text: `SELECT id, slug, title_es, title_en, excerpt_es, excerpt_en, cover_image, status,
       author_name, seo_title, seo_description, source_links, automation_date, published_at, created_at, updated_at
       FROM blog_posts WHERE status = 'published'
-      AND ($2::text = 'es' OR (NULLIF(BTRIM(title_en), '') IS NOT NULL AND NULLIF(BTRIM(content_en), '') IS NOT NULL))
+      AND ($2::text = 'es' OR ${blogHasEnglishSql})
       ${topicFilter}
       ORDER BY published_at DESC NULLS LAST, updated_at DESC, id DESC LIMIT $1 OFFSET $3`,
     values: [pagination.limit + 1, lang === "en" ? "en" : "es", pagination.offset, ...(topic ? [topic] : [])],
@@ -82,4 +84,4 @@ function renderBlogList(posts, lang = "es", pagination = {}) {
   return `${tabs}<section class="public-blog-grid" id="publicBlogList" data-server-rendered="true">${cards || empty}</section>${navigation}`;
 }
 
-module.exports = { editorialCover, blogArchiveHref, blogListQuery, normalizeBlogPagination, paginateBlogRows, renderBlogList };
+module.exports = { editorialCover, blogArchiveHref, blogHasEnglishSql, blogListQuery, normalizeBlogPagination, paginateBlogRows, renderBlogList };

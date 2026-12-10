@@ -48,6 +48,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
               item.propertyId = "local-unit"; item.status = "active";
             }
             if (route.endsWith("/disable")) item.status = "disabled";
+            if (route.endsWith("/restore")) item.status = "pending";
             if (opts.method === "DELETE") item.status = "removed";
             window.actions.push([opts.method,route]);
             return {ok:true};
@@ -67,7 +68,15 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       await page.locator("[data-action=remove]").click();
       assert.equal(await page.locator("[data-item]").count(),0);
       await page.locator("[data-action=list]").click();
+      await page.locator("[data-filter]").selectOption("removed");
+      const removed = page.locator('[data-item="EB-M3"]');
+      await removed.locator("[data-action=restore]").click();
+      await removed.waitFor({state:"detached"});
+      await page.locator("[data-filter]").selectOption("pending");
       const row = page.locator('[data-item="EB-M1"]');
+      await row.locator("[data-action=disable]").click();
+      await row.waitFor({state:"detached"});
+      await page.locator("[data-filter]").selectOption("");
       await row.locator("[data-action=edit]").click();
       await row.locator("[name=title]").fill("Casa Azul modificada");
       await row.locator('[type="submit"]').click();
@@ -79,7 +88,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       await row.locator("[data-action=editor]").click();
       await row.locator("[data-action=disable]").click();
       const calls = await page.evaluate(()=>window.actions);
-      assert.deepEqual(calls,[["PUT","/config"],["POST","/sync"],["DELETE","/items/EB-M2"],["PATCH","/items/EB-M1"],["POST","/items/EB-M1/activate"],["edit","local-unit"],["POST","/items/EB-M1/disable"]]);
+      assert.deepEqual(calls,[["PUT","/config"],["POST","/sync"],["DELETE","/items/EB-M2"],["POST","/items/EB-M3/restore"],["POST","/items/EB-M1/disable"],["PATCH","/items/EB-M1"],["POST","/items/EB-M1/activate"],["edit","local-unit"],["POST","/items/EB-M1/disable"]]);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > document.documentElement.clientWidth),false);
       await page.close();
     }

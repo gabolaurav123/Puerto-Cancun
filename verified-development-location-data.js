@@ -150,6 +150,23 @@
     "verifiedOn": "2026-11-16"
   },
   {
+    "id": "prop-xlsx-2e42e57dec365e924717b330",
+    "title": "Bardenna",
+    "latitude": 21.0840004,
+    "longitude": -86.8854649,
+    "kind": "complex",
+    "address": "Lote L284, Zienna Residencial, avenida Huayacán, Cancún, Quintana Roo, México",
+    "sourceUrl": "https://onixliving.mx/proyecto-zienna/",
+    "corroborationUrl": "https://onix-living.s3.us-east-2.amazonaws.com/ZIENNA/mapa-disponibilidad/zienna.json",
+    "additionalSources": [
+      "https://onix-living.s3.us-east-2.amazonaws.com/ZIENNA/mapa-disponibilidad/assets/stop_01.svg",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-86.893,21.076,-86.874,21.092&bboxSR=4326&imageSR=4326&size=1600,1400&format=jpg&f=json"
+    ],
+    "evidence": "Onix identifica Bardenna dentro del rectángulo L284. Ocho cruces y extremos de calles del plano coinciden con los de la imagen georreferenciada de Zienna. El marcador está en el interior de esa parcela. Los cuatro controles próximos tienen errores de validación entre 4,2 y 7,4 m, inferiores a los aproximadamente 19 m del punto al borde más cercano. La dirección corresponde al conjunto. Contraste reproducible en docs/ubicacion-bardenna.json.",
+    "coordinateMethod": "georeferenced-named-parcel-interior",
+    "verifiedOn": "2026-12-10"
+  },
+  {
     "id": "prop-xlsx-2f8c6195ce40d1740b888d55",
     "title": "Ka’anali",
     "latitude": 21.1677492,

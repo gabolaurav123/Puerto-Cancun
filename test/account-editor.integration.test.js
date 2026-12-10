@@ -127,19 +127,28 @@ test("cuentas, permisos, sesiones y borradores en PostgreSQL aislado", { skip: !
     const before = (await root("/api/admin/properties")).properties;
     const draft = { fields: { title: "QA titulo solamente", publicationSection: "properties" }, savedAt: new Date().toISOString(),
       mediaDirty: true, imageCount: 1, galleryRevision: 'qa-revision', imageMetadata: [{ descriptionEs: 'Foto pendiente', descriptionEn: 'Pending photo' }],
-      images: ['not-persisted-by-autosave'],
     };
-    await editor("/api/admin/listing-drafts/new-properties", "PUT", draft);
+    const draftPath = "/api/admin/listing-drafts/new-properties";
+    const image = await require('sharp')({ create: { width: 64, height: 64, channels: 3, background: '#dde8e4' } }).jpeg().toBuffer();
+    const gallery = await editor(draftPath, "PUT", { ...draft, images: ["data:image/jpeg;base64," + image.toString("base64")] });
+    assert.equal(gallery.imagesSaved, true);
+    const saved = (await editor(draftPath)).draft;
+    assert.equal(saved.images.length, 1);
+    assert.match(saved.images[0], /^data:image\/webp;base64,/);
+    assert.equal((await editor(draftPath, "PUT", draft)).imagesSaved, false);
+    assert.deepEqual((await editor(draftPath)).draft.images, saved.images, "A text-only save retains this gallery revision");
+    await editor(draftPath, "PUT", { ...draft, images: ["missing-image-reference"] }, 400);
+    assert.deepEqual((await editor(draftPath)).draft.images, saved.images, "A rejected gallery leaves the last valid copy available");
     const own = (await editor("/api/admin/listing-drafts")).drafts;
     assert.equal(own[0].payload.fields.title, draft.fields.title);
     assert.equal(own[0].payload.mediaDirty, true);
     assert.equal(own[0].payload.imageCount, 1);
     assert.equal(own[0].payload.galleryRevision, 'qa-revision');
     assert.deepEqual(own[0].payload.imageMetadata, draft.imageMetadata);
-    assert.equal(own[0].payload.images, undefined, 'Autosave never stores media bytes');
+    assert.equal(own[0].payload.images, undefined, 'The draft list omits media bytes');
     assert.ok(!(await root("/api/admin/listing-drafts")).drafts.some(d => d.payload.fields.title === draft.fields.title));
     assert.deepEqual((await root("/api/admin/properties")).properties, before);
-    await editor("/api/admin/listing-drafts/new-properties", "DELETE");
+    await editor(draftPath, "DELETE");
     assert.equal((await editor("/api/admin/listing-drafts")).drafts.length, 0);
     await editor("/api/admin/ai/improve-description", "POST", { title: "QA", description: "Texto original", language: "es" }, 503);
   });
@@ -163,10 +172,10 @@ test("cuentas, permisos, sesiones y borradores en PostgreSQL aislado", { skip: !
         const response = await fetch(base + propertyPath(development, lang));
         assert.equal(response.status, 200);
         const html = await response.text();
-        const cards = html.indexOf('<section class="similar-properties">');
-        const contact = html.indexOf('<section class="property-lead">');
+        const cards = html.search(/<section\b[^>]*\bclass="[^"]*\bsimilar-properties\b[^"]*"/i);
+        const contact = html.search(/<section\b[^>]*\bclass="[^"]*\bproperty-lead\b[^"]*"/i);
         assert.ok(cards >= 0 && cards < contact);
-        assert.ok(html.slice(cards, contact).includes(propertyPath(unit, lang)));
+        assert.ok(html.slice(cards, contact).includes(`href="${propertyPath(unit, lang)}"`), `Linked unit is reachable in ${lang}`);
       }
       await root(`/api/admin/properties/${development.id}/status`, 'PATCH', { status: 'active', isPublic: false });
       assert.ok(!(await root('/api/properties')).properties.some(item => item.id === development.id));

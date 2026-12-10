@@ -1,5 +1,5 @@
 {
-  "reviewedOn": "2026-11-16",
+  "reviewedOn": "2026-12-10",
   "snapshot": "outputs/qa-20261116-development-map/public-inventory.json",
   "coverageStatus": "awaiting-location-confirmation",
   "baseline": {
@@ -7,11 +7,11 @@
     "mapped": 67
   },
   "publicDevelopments": 174,
-  "mapped": 167,
+  "mapped": 168,
   "registryAudit": {
-    "records": 151,
-    "presentInSnapshot": 151,
-    "titleGuardMatches": 151,
+    "records": 153,
+    "presentInSnapshot": 153,
+    "titleGuardMatches": 153,
     "missingIds": [],
     "titleMismatches": []
   },
@@ -20,8 +20,10 @@
       "id": "prop-xlsx-ba51aaf2f2680ac051744f15",
       "title": "W Residences Costa Mujeres",
       "zone": "Costa Mujeres / Punta Sam",
-      "reason": "Segunda búsqueda: AB Living y el anuncio primario de Marriott identifican W Costa Mujeres y su conexión con JW mediante The Village, pero no aportan calle, lote, coordenadas o un plano georreferenciado. Se revisaron también las imágenes y enlaces públicos del desarrollador y el directorio LPR; no contienen un pin del proyecto. Los puntos de St. Regis, SHA y el centro de Costa Mujeres no identifican W y no se sustituyen por su ubicación.",
+      "lastReviewedOn": "2026-12-10",
+      "reason": "AB Living y Marriott confirman un complejo W en Costa Mujeres conectado con el JW por The Village. Las páginas de la promotora y el directorio residencial no publican un marcador propio de W, dirección de acceso ni parcela. El comunicado identifica por separado a St. Regis y a los otros complejos. Para ubicar W se necesita un plano que identifique su edificio o terreno.",
       "sourcesTried": [
+        "https://marriottresidences.com/locations/",
         "https://abliving.com/es/locations/w-marriot-costa-mujeres/",
         "https://news.marriott.com/news/2022/11/30/marriott-international-expands-luxury-portfolio-in-mexico-with-multi-brand-all-inclusive-signing-agreements-with-international-developer-ab-living-group",
         "https://guide.lprluxury.com/projects/w-costa-mujeres",
@@ -32,8 +34,10 @@
       "id": "prop-xlsx-541171db73aaf17faec21235",
       "title": "JW Marriott Residences Costa Mujeres",
       "zone": "Costa Mujeres / Punta Sam",
-      "reason": "Segunda búsqueda: el desarrollador y Marriott confirman JW Marriott Costa Mujeres con 283 habitaciones y 53 residencias, unido al W por The Village. Las páginas, imágenes y anuncios primarios consultados no publican un punto inequívoco ni una parcela georreferenciada. El JW Marriott de Boulevard Kukulcán es otro hotel y no sirve de referencia para este desarrollo.",
+      "lastReviewedOn": "2026-12-10",
+      "reason": "AB Living y Marriott identifican 53 residencias en el complejo JW conectado con el W por The Village. El mapa comercial de Deveras declara expresamente que muestra la ubicación aproximada de la colonia. Para ubicar JW se necesita el acceso o la parcela del conjunto en Costa Mujeres. El hotel JW de Boulevard Kukulcán corresponde a otro proyecto.",
       "sourcesTried": [
+        "https://www.deveras.app/es/desarrollos/isla-mujeres/jw-marriott-residences-costa-mujeres",
         "https://abliving.com/es/locations/jw-marriot/",
         "https://news.marriott.com/news/2022/11/30/marriott-international-expands-luxury-portfolio-in-mexico-with-multi-brand-all-inclusive-signing-agreements-with-international-developer-ab-living-group",
         "https://www.hospitalitynet.org/news/4121055/ab-living-group-announces-ambitious-american-expansion-plans-with-30-years-experience-in-the-industry"
@@ -43,55 +47,53 @@
       "id": "prop-xlsx-0c49d1af748ca6ba283e29ff",
       "title": "Álamos II",
       "zone": "Corredor Colosio",
-      "reason": "La segunda revisión confirma la referencia de Álamos II en Calle Nogal, SM313, y su acceso desde Huayacán. El documento oficial de A1 Padel y las referencias electorales corroboran el barrio. El POI nominal encontrado corresponde a una vivienda privada y se descartó. No se incorporó un pin nominal del acceso; los puntos calculados manualmente permanecen fuera del registro verificado.",
+      "reason": "La Secretaría de Educación y las referencias locales ubican el fraccionamiento en la SM 313. El catálogo oficial del INEGI para Benito Juárez (240 entradas, noviembre de 2025) delimita la supermanzana 313 sin identificar por separado este barrio. El plano municipal del Distrito 10 y los domicilios publicados de viviendas y escuelas tampoco señalan un acceso único del conjunto.",
       "sourcesTried": [
         "https://www.a1padelglobal.com/documentos/Tournament%20Data%20Canc%C3%BAn%20Open.pdf",
-        "https://www.ieqroo.org.mx/descargas/2025/encarte/2A_PUB_ESTATAL.pdf"
+        "https://www.ieqroo.org.mx/descargas/2025/encarte/2A_PUB_ESTATAL.pdf",
+        "https://gaia.inegi.org.mx/wscatgeo/v2/asentamientos/23/005",
+        "https://implancancun.gob.mx/uploads/pdu/2022/12.%20ZS.D10%20-%20ZONIFICACION%20SECUNDARIA%20DISTRITO%2010.pdf",
+        "https://seq.qroo.gob.mx/wp-content/uploads/2025/09/PADRON-DE-ESCUELAS-PARTICULARES-2024-2025_ACTUALIZADO-AL-19-DE-SEPTIEMBRE-DE-2025.pdf"
       ]
     },
     {
       "id": "prop-xlsx-f8d4bf2f191ee97c640f2fd2",
       "title": "Álamos I",
       "zone": "Corredor Colosio",
-      "reason": "La segunda revisión identifica Residencial Álamos I en SM311 y el entorno de Avenida Álamos desde Colosio. Las fuentes oficiales corroboran el barrio; no se incorporó un pin nominal del acceso. Los puntos calculados manualmente permanecen fuera del registro verificado. No se utiliza una vivienda ni un centro genérico como sustituto.",
+      "reason": "La Secretaría de Educación y las referencias locales ubican el fraccionamiento en la SM 311. El catálogo oficial del INEGI para Benito Juárez (240 entradas, noviembre de 2025) delimita la supermanzana 311 sin identificar por separado este barrio. El plano municipal del Distrito 10 y los domicilios publicados de viviendas y escuelas tampoco señalan un acceso único del conjunto.",
       "sourcesTried": [
         "https://www.gob.mx/cms/uploads/attachment/file/805579/directorio_uvies_21_de_febrero_de__2023.pdf",
         "https://seq.qroo.gob.mx/wp-content/uploads/2026/02/PADRON-DE-ESCUELAS-PARTICULARES-2025-2026_ACTUALIZADO-AL-18-DE-FEBRERO-DE-2026.pdf",
-        "https://implancancun.gob.mx/uploads/pdu/2014/PDUCP2014.pdf"
+        "https://implancancun.gob.mx/uploads/pdu/2014/PDUCP2014.pdf",
+        "https://gaia.inegi.org.mx/wscatgeo/v2/asentamientos/23/005",
+        "https://implancancun.gob.mx/uploads/pdu/2022/12.%20ZS.D10%20-%20ZONIFICACION%20SECUNDARIA%20DISTRITO%2010.pdf",
+        "https://seq.qroo.gob.mx/wp-content/uploads/2025/09/PADRON-DE-ESCUELAS-PARTICULARES-2024-2025_ACTUALIZADO-AL-19-DE-SEPTIEMBRE-DE-2025.pdf"
       ]
     },
     {
       "id": "prop-xlsx-b397916d61c7581a8613fa56",
       "title": "Belorizonte",
       "zone": "Puerto Cancún",
-      "reason": "Segunda búsqueda: Bunik confirma las 116 unidades y muestra dos renders de tres torres junto a un canal, pero sus páginas de proyectos y ubicaciones no enlazan un plano, dirección específica o coordenadas. Se contrastó la identidad con referencias históricas a VBC Consulting; no permiten identificar la parcela actual. No se ha supuesto una equivalencia con un proyecto renombrado ni se ha usado un homónimo de Colombia o Ecuador.",
+      "reason": "Bunik presenta Belorizonte con 116 unidades y dos vistas de tres torres. La prensa documenta el mismo proyecto de VBC Consulting en Puerto Cancún desde 2012. Las fuentes identifican el proyecto y la urbanización, pero no el lote, una dirección ni un punto georreferenciado de las torres.",
       "sourcesTried": [
         "https://www.bunik.mx/desarrollos-proximos/",
         "https://www.bunik.mx/ubicaciones/",
         "https://www.bunik.mx/wp-content/uploads/2022/11/BELORIIZONTE_1.jpg",
         "https://www.bunik.mx/wp-content/uploads/2022/11/BELORIIZONTE_2.jpg",
-        "https://www.eleconomista.com.mx/estados/Puerto-Cancun-reactiva-mercado-entre-dos-crisis-20120610-0025.html"
-      ]
-    },
-    {
-      "id": "prop-xlsx-2e42e57dec365e924717b330",
-      "title": "Bardenna",
-      "zone": "Huayacán",
-      "reason": "El mapa oficial de Onix asocia explícitamente Bardenna al lote L284 de Zienna. La geometría SVG permite identificar su rectángulo exacto dentro del plano maestro: debe aplicarse también la transformación exterior 0.75, además de la matriz del lote. Se reconoció el predio completo y su abanico de vialidades en imagen satelital georreferenciada Esri. Sin embargo, el plano no aporta coordenadas ni controles topográficos y la correspondencia manual de tres esquinas exteriores presenta aproximadamente 20 m de discrepancia al comprobar la glorieta interior. Esa diferencia es material para el lote estrecho, de modo que no se publica una coordenada derivada de este ajuste. Se requiere el pin de L284/Bardenna o un plano catastral georreferenciado; el centro o acceso general de Zienna no sustituye el desarrollo.",
-      "sourcesTried": [
-        "https://onixliving.mx/proyecto-zienna/",
-        "https://onix-living.s3.us-east-2.amazonaws.com/ZIENNA/mapa-disponibilidad/zienna.json",
-        "https://onix-living.s3.us-east-2.amazonaws.com/ZIENNA/mapa-disponibilidad/assets/stop_01.svg",
-        "https://onix-living.s3.us-east-2.amazonaws.com/ZIENNA/mapa-disponibilidad/assets/stop_01.webp",
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-86.893,21.076,-86.874,21.092&bboxSR=4326&imageSR=4326&size=1600,1400&format=jpg&f=json"
+        "https://www.eleconomista.com.mx/estados/Puerto-Cancun-reactiva-mercado-entre-dos-crisis-20120610-0025.html",
+        "https://noticaribe.com.mx/2014/06/30/incertidumbre-inmobiliaria-pega-paralisis-a-las-ventas-y-construccio-del-proyecto-puerto-cancun/",
+        "https://quintanaroohoy.com/quintanaroo/cancun/marea-de-lujo-en-puerto-cancun/"
       ]
     },
     {
       "id": "prop-xlsx-0c51891075f5d4bf7d07e41d",
       "title": "La Punta",
       "zone": "Puerto Cancún",
-      "reason": "La fuente oficial Arhea confirma 16 casas de Legorreta + Legorreta frente a los canales y acceso al Club de Playa Norte, pero solo publica Puerto Cancún como ubicación. Sus tres imágenes oficiales son renders: muestran dos hileras de villas y la caseta sin plano georreferenciado, número de lote o calle identificable. El enlace Sitio web de ese modal está mal dirigido a otro proyecto (Nuevo Molino, Toluca); el dominio histórico lapunta.mx no resultó accesible. La cartografía OSM de Puerto Cancún no tiene una vía, acceso ni huella etiquetada La Punta. El único resultado nominal de directorio apunta a la oficina comercial en Ciudad de México, y las referencias La Punta de Isla Dorada corresponden a un conjunto distinto de departamentos. No hay evidencia suficiente para asignar un punto exacto sin adivinar la parcela. Se necesita ubicación del predio, pin o plano llave de Arhea/propietario.",
+      "lastReviewedOn": "2026-12-10",
+      "reason": "Arhea identifica el conjunto náutico de 16 casas diseñado por Legorreta + Legorreta. En la página 4 del folleto oficial de WOHA, la marca C sitúa La Punta en la península frente al extremo del campo de golf. El club de playa ocupa otra península (marca D). En la imagen georreferenciada de Esri se distinguen varias viviendas y un terreno sin construir en la península de C. La fotografía oblicua y los renders de Arhea no delimitan el predio ni identifican la entrada de las 16 casas. Hace falta el número de lote, un plano de delimitación o el pin del acceso.",
       "sourcesTried": [
+        "https://www.woha.mx/wp-content/themes/theme-woha/pdf/Woha-brochure-espanol.pdf#page=4",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-86.817,21.160,-86.801,21.176&bboxSR=4326&imageSR=4326&size=1152,1152&format=jpg&f=json",
         "https://arhea.mx/proyectos/",
         "https://arhea.mx/en/projects/",
         "https://arhea.mx/wp-content/themes/wordpress-template-master/assets/img/modal-caribe/punta_1.webp",

@@ -98,6 +98,22 @@ test("choosing an operation preserves its price, basis, currency and period", ()
   );
   assert.deepEqual([land.price, land.priceUnit], [200, "sqm"]);
 });
+
+test("una ficha vinculada pendiente no desplaza la copia ya publicada cuando coinciden después de sincronizar", () => {
+  const rows = ["EB-A", "EB-Z"].map((id, i) => ({
+    source_id: id, property_id: "local-" + i, summary: { ...summaryOf(detail), id },
+    decision: i === 1 ? "active" : "pending", source_available: true
+  }));
+  const locals = rows.map((row, i) => ({
+    id: row.property_id, mls: detail.internal_id, title_es: detail.title, zone: detail.location.name,
+    status: i === 1 ? "featured" : "disabled", is_public: i === 1
+  }));
+  for (const order of [rows, [...rows].reverse()]) {
+    const items = assemble(order, locals);
+    assert.equal(items.find(i => i.id === "EB-Z").status, "active");
+    assert.equal(items.find(i => i.id === "EB-A").duplicate.id, "local-1");
+  }
+});
 test("linked rows show the locally published amount and identify an upstream revision", () => {
   const source = { ...summaryOf(detail), updatedAt: "later" };
   const [item] = assemble(
@@ -202,13 +218,13 @@ test(
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
         .jpeg()
         .toBuffer();
-      let published = true;
+      let remoteStatus = "published";
       const provider = async (url) => {
         if (url === detail.images[0].url) return new Response(photo);
         const u = new URL(url);
         if (u.pathname.endsWith("/" + detail.public_id)) return Response.json(detail);
         const entry = u.pathname.endsWith("listing_statuses")
-          ? { public_id: detail.public_id, status: published ? "published" : "sold" }
+          ? { public_id: detail.public_id, status: remoteStatus }
           : { ...detail, internal_id: undefined, location: detail.location.name };
         return Response.json({ content: [entry], pagination: { page: 1, next_page: null, total: 1 } });
       };
@@ -250,6 +266,13 @@ test(
       await call("POST", item + "/activate");
       await call("POST", item + "/activate");
       assert.equal((await call("GET", "")).items[0].status, "active");
+      for (const missingOrUnknown of [undefined, "unexpected_status"]) {
+        remoteStatus = missingOrUnknown;
+        await call("POST", "/sync", null, 502);
+        assert.equal((await call("GET", "")).items[0].status, "active");
+        assert.equal((await pool.query("SELECT is_public FROM properties WHERE id='unit'")).rows[0].is_public, true);
+      }
+      remoteStatus = "published";
       await pool.query(
         "INSERT INTO properties(id,title_es,zone,mls,status,is_public) VALUES('nearby','Otro departamento','Otra zona','LOCAL-42','active',true)"
       );
@@ -280,10 +303,14 @@ test(
         (await pool.query("SELECT is_public FROM properties WHERE id='original'")).rows[0].is_public,
         true
       );
-      await call("POST", item + "/disable");
       await pool.query("UPDATE properties SET status='archived' WHERE id='original'");
+      await call("POST", item + "/restore");
+      await call("POST", item + "/restore");
+      assert.equal((await call("GET", "")).items[0].status, "pending");
+      assert.deepEqual((await pool.query("SELECT is_public, archived_at FROM properties WHERE id='unit'")).rows[0], {is_public:false, archived_at:null});
       await call("POST", item + "/activate");
-      published = false;
+      await call("POST", item + "/restore", null, 409);
+      remoteStatus = "sold";
       await call("POST", "/sync");
       assert.equal(
         (await pool.query("SELECT is_public FROM properties WHERE id='unit'")).rows[0].is_public,

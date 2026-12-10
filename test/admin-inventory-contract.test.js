@@ -218,7 +218,7 @@ if (!process.argv.includes("--serve")) {
       const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
       const sidebar = html.match(/<aside class="admin-sidebar"[\s\S]*?<\/aside>/)[0];
       const statistics = html.slice(html.indexOf('<section id="adminStatistics"'), html.indexOf('<div class="admin-command-bar"'));
-      const renderers = ["renderStats", "renderAdminInsights", "renderAdminListings", "mountAdminInventory", "openAdminMetric", "setAdminSection", "updateAdminShell", "updateExternalEditorHeading", "normalizeSearchText", "listingEditorTitle"].map((name) => app.match(new RegExp(`function ${name}\\([^]*?\\n}`))[0]).join("\n");
+      const renderers = ["renderStats", "renderAdminInsights", "taskDueTime", "taskMatchesDueFilter", "renderAdminListings", "mountAdminInventory", "openAdminMetric", "setAdminSection", "updateAdminShell", "updateExternalEditorHeading", "normalizeSearchText", "listingEditorTitle"].map((name) => app.match(new RegExp(`function ${name}\\([^]*?\\n}`))[0]).join("\n");
       assert.doesNotMatch(renderers.match(/function renderAdminListings\([^]*?\n}/)[0], /exchangeRate|priceMxn|priceUsd/);
       assert.doesNotMatch(renderers.match(/function renderAdminInsights\([^]*?\n}/)[0], /priceUsd|const average/);
       const items = [property("unit-low", { price: 100, featured: true }), property("unit-high", { price: 300 }), property("unit-mxn", { price: 50, currency: "MXN" }), property("unit-null", { price: null }), property("missing", { status: "draft", images: [], mls: "1707" }), property("missing-long", { status: "archived", images: [], mls: "1707" }), property("project", { publicationSection: "developments", type: "Desarrollo", images: [], developmentData: { stage: "Construccion" } })];

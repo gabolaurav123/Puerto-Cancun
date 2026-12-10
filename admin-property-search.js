@@ -5,7 +5,42 @@
   const form = root.querySelector("form"), field = form.elements.criteria;
   const submit = form.querySelector('[type="submit"]'), clear = root.querySelector("[data-property-search-clear]");
   const status = root.querySelector("[data-property-search-status]"), results = root.querySelector("[data-property-search-results]");
-  let busy = false;
+  const availability = root.querySelector("[data-property-search-availability]");
+  const refresh = root.querySelector("[data-property-search-refresh]");
+  let busy = false, available = false, accessRevision = 0;
+  async function refreshAccess() {
+    if (busy) return;
+    const revision = ++accessRevision;
+    const en = document.documentElement.lang.startsWith("en");
+    submit.textContent = en ? "Search listings" : "Buscar en portales";
+    clear.textContent = en ? "Clear" : "Limpiar";
+    refresh.textContent = en ? "Check again" : "Volver a comprobar";
+    available = false;
+    submit.disabled = true;
+    refresh.disabled = true;
+    availability.textContent = en ? "Checking access…" : "Comprobando acceso…";
+    try {
+      const response = await fetch("/api/admin/property-search", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+      const access = await readResponse(response);
+      if (revision !== accessRevision) return;
+      if (typeof access.canSearch !== "boolean" || typeof access.configured !== "boolean") throw Error();
+      available = access.canSearch && access.configured;
+      availability.textContent = !access.canSearch
+        ? (en ? "Only advisors and administrators can run this search." : "Solo asesores y administradores pueden realizar esta búsqueda.")
+        : !access.configured ? (en ? "An administrator must connect OpenAI to search property portals." : "Para buscar en portales, el administrador debe conectar OpenAI.") : "";
+    } catch {
+      if (revision !== accessRevision) return;
+      availability.textContent = en ? "Unable to check access. Try again." : "No se pudo comprobar el acceso. Vuelve a intentarlo.";
+    } finally {
+      if (revision === accessRevision) {
+        submit.disabled = !available;
+        refresh.disabled = false;
+        refresh.hidden = available;
+      }
+    }
+  }
+  window.PccAdminPropertySearch = { refreshAccess };
+  refresh.addEventListener("click", refreshAccess);
   const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const safeUrl = value => { try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : ""; } catch { return ""; } };
   const list = (heading, values) => Array.isArray(values) && values.length ? `<div><h4>${heading}</h4><ul>${values.map(value => `<li>${escape(value)}</li>`).join("")}</ul></div>` : "";
@@ -53,10 +88,10 @@
   });
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (busy || !form.reportValidity()) return;
+    if (busy || !available || !form.reportValidity()) return;
     const criteria = field.value.trim();
     if (criteria.length < 12) { status.textContent = "Añade la zona y algunas características para orientar la búsqueda."; field.focus(); return; }
-    busy = true; submit.disabled = true; clear.disabled = true; root.setAttribute("aria-busy", "true");
+    busy = true; field.readOnly = true; submit.disabled = true; clear.disabled = true; root.setAttribute("aria-busy", "true");
     root.removeAttribute("data-property-search-error"); root.removeAttribute("data-property-search-http-status");
     root.setAttribute("data-property-search-stage", "session");
     results.hidden = true; status.textContent = "Buscando anuncios en distintos portales… Puede tardar hasta dos minutos. Puedes mantener esta sección abierta.";
@@ -79,7 +114,8 @@
       if (failure.httpStatus) root.setAttribute("data-property-search-http-status", String(failure.httpStatus));
       status.textContent = ["AbortError", "TimeoutError"].includes(failure?.name) ? "La búsqueda tardó demasiado. Prueba una zona y criterios más concretos." : failure.message || "No se pudo completar la búsqueda.";
     } finally {
-      busy = false; submit.disabled = false; clear.disabled = false; root.removeAttribute("aria-busy");
+      busy = false; field.readOnly = false; submit.disabled = !available; clear.disabled = false; root.removeAttribute("aria-busy");
+      if (root.dataset.propertySearchError === "SEARCH_NOT_CONFIGURED" || root.dataset.propertySearchHttpStatus === "403") void refreshAccess();
     }
   });
 })();

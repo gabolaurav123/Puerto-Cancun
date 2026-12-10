@@ -17,6 +17,7 @@ const norm = (value) =>
     .trim();
 const code = (value) => norm(value).replace(/ /g, "");
 const validId = (value) => /^EB-[A-Z0-9-]{1,60}$/i.test(value || "");
+const listingStatuses = new Set(["published", "not_published", "sold", "rented", "reserved", "suspended", "flagged", "disapproved"]);
 function imageUrl(value) {
   try {
     const u = new URL(value);
@@ -69,8 +70,10 @@ async function readPages(endpoint, key, fetcher) {
     )
       throw fail(502, "EasyBroker devolvió una página incompleta.");
     for (const item of data.content) {
-      if (!validId(item.public_id) || records.has(item.public_id))
+      if (!validId(item?.public_id) || records.has(item.public_id))
         throw fail(409, "El inventario de EasyBroker cambió durante la consulta. Sincroniza otra vez.");
+      if (endpoint === "listing_statuses" && !listingStatuses.has(item.status))
+        throw fail(502, "EasyBroker devolvió un estado de publicación desconocido. No se actualizó el inventario.");
       records.set(item.public_id, item);
     }
     if (!pagination.next_page) {

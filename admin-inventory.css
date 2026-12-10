@@ -43,6 +43,22 @@
 .admin-more-actions .admin-command-actions { padding: 0 16px 14px; }
 #adminMenu .admin-sidebar-subnav[inert] { display: none; }
 #adminMenu .admin-direct-section::after { display: none; }
+#adminPanel[data-write-scopes]:not([data-write-scopes~="requests"]) :is([data-approve], [data-reject]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="guest-sale-requests"]) :is([data-approve-guest-request], [data-guest-request-status]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="messages"]) :is([data-respond-guest], [data-respond-lead], [data-respond-request]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="leads"]) :is([data-save-inquiry-note], [data-lead-status], [data-delete-lead]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="tours"]) label:has([data-admin-tour-status]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="tasks"]) :is(#taskForm, [data-task-from], [data-task-status]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="contacts"]) :is(#contactForm, [data-edit-contact], [data-delete-contact], [data-admin-jump="adminContactsCard"]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="valuations"]) #valuationForm,
+#adminPanel[data-write-scopes]:not([data-write-scopes~="buyers"]) :is(#buyerForm, #toggleBuyerForm),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="location-options"]) :is(#catalogNewLocationButton, #catalogEditor, [data-add-location-child], [data-edit-location], [data-delete-location], [data-toggle-location]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="blog"]) :is(#blogForm, [data-edit-blog], [data-delete-blog]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="blog-automation"]) [aria-labelledby="dailyBlogHeading"],
+#adminPanel[data-write-scopes]:not([data-write-scopes~="documents"]) :is(#pdfForm, #deleteAllDocuments, [data-delete-document], [data-pdf-valuation], [data-pdf-property], [data-generate-property-pdf], [data-open-pdf-share], [data-admin-jump="adminPdfCard"]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="files"]) :is(#mediaUploadForm, #scopedMediaUploadForm, [data-delete-media], [data-move-library-file]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="file-folders"]) :is(#scopedFolderForm, [data-rename-media-folder], [data-delete-media-folder]),
+#adminPanel[data-write-scopes]:not([data-write-scopes~="whatsapp"]) :is(.whatsapp-connection-actions, #whatsappChatbotForm, #whatsappMessageForm, [data-save-whatsapp-lead]) { display: none !important; }
 
 @media (max-width: 650px) {
   #panelView:has(#adminPanel:not([hidden])) .panel-hero {

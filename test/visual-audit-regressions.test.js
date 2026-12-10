@@ -308,7 +308,8 @@ test('image fallback repairs early failures, preserves loaded photos and never l
         || selector === '[data-home-cover]' && this.dataset.homeCover !== undefined
         || selector === '.leaflet-tile' && this.isMapTile;
     }
-    closest() { return this.card || null; }
+    closest(selector) { return selector === '.seo-property-image' ? this.listingCover : this.card || null; }
+    replaceWith(node) { this.replacement = node; }
   }
   const failed = new Image('https://example.test/failed.jpg', true, 0);
   const loaded = new Image('https://example.test/loaded.jpg', true, 640);
@@ -322,18 +323,24 @@ test('image fallback repairs early failures, preserves loaded photos and never l
   homeCover.card = { hidden: false, href: '/propiedades/casas-cancun', classList: { remove: name => homeClasses.delete(name) } };
   const mapTile = new Image('https://tile.openstreetmap.org/12/1/1.png', true, 0);
   mapTile.isMapTile = true;
+  const listing = new Image('https://example.test/listing.jpg', true, 0);
+  listing.listingCover = {};
   let listener;
   const api = runtime(['installImageFallbacks'], {
     HTMLImageElement: Image, fallbackImage: '/assets/fallback.webp',
     document: {
+      documentElement: { lang: 'es-MX' },
+      createElement: () => ({}),
       addEventListener(type, fn, capture) { assert.equal(type, 'error'); assert.equal(capture, true); listener = fn; },
-      querySelectorAll: () => [failed, loaded, pending, localPreview, locationCover, homeCover, mapTile],
+      querySelectorAll: () => [failed, loaded, pending, localPreview, locationCover, homeCover, mapTile, listing],
     },
   });
   api.installImageFallbacks();
   assert.equal(failed.src, '/assets/fallback.webp');
   assert.equal(failed.srcset, undefined);
   assert.equal(loaded.src, 'https://example.test/loaded.jpg');
+  assert.equal(listing.replacement.textContent, 'Fotografía no disponible');
+  assert.equal(listing.replacement.className, 'catalog-no-photo');
   assert.equal(pending.src, 'https://example.test/pending.jpg');
   assert.equal(localPreview.src, 'blob:local-photo');
   assert.equal(locationCover.hidden, true);
