@@ -72,6 +72,18 @@
     return row(tr("¿Cómo prefieres que te respondamos?","How would you like us to reply?"),"contactChannel",'<select name="contactChannel" required>' + option("whatsapp","WhatsApp") + option("email",tr("Correo electrónico","Email")) + '</select>')
       + '<div data-email-field hidden>' + row(tr("Tu correo electrónico","Your email"),"email",'<input type="email" name="email" autocomplete="email" maxlength="254" inputmode="email">') + '</div>';
   }
+  function questionChoices(isPresale) {
+    const topics = window.PccWhatsAppMessage?.topics || {};
+    const choices = Object.entries(topics).filter(([key]) => isPresale || !["delivery", "payments"].includes(key));
+    return '<fieldset class="inquiry-questions"><legend>' + tr("¿Qué quieres consultar? (opcional)", "What would you like to ask? (optional)") +
+      '</legend><div>' + choices.map(([key, labels]) =>
+        '<label><input type="checkbox" name="topics" value="' + escape(key) + '"><span>' + escape(tr(...labels)) + '</span></label>'
+      ).join("") + '</div></fieldset>';
+  }
+  function inquiryValues(form) {
+    const data = new FormData(form);
+    return { ...Object.fromEntries(data), topics: data.getAll("topics") };
+  }
   function updateChannel(form) {
     const email = form.elements.contactChannel.value === "email";
     form.querySelector("[data-email-field]").hidden = !email;
@@ -145,12 +157,11 @@
     dialog.querySelector(".inquiry-scroll").innerHTML='<form><section data-inquiry-fields>'
       + (summary.length?'<p class="inquiry-context"><strong>'+escape(summary[0])+'</strong>'+(summary.length>1?'<span>'+summary.slice(1).map(escape).join(" · ")+'</span>':"")+'</p>':"")
       + directOfficeLinks(current, config)
-      + '<p class="inquiry-reply-label">'+tr("Prepara tu consulta y envíala por WhatsApp. Puedes pedir que te respondamos por correo.","Prepare your inquiry and send it through WhatsApp. You can ask us to reply by email.")+'</p>'
       + (values.office?'<p class="inquiry-office">'+tr("Oficina: ","Office: ")+ (values.office==="us"?tr("Estados Unidos","United States"):tr("México","Mexico"))+'</p>':"")
       + (fixed?hidden("intent",fixed):row(tr("Quiero","I want to"),"intent",'<select name="intent" required>'+option("",tr("Elige una opción","Choose an option"))+context.allowedIntents.map(k=>option(k,tr(...intents[k]))).join("")+'</select>'))
       + contactControls()
       + (search ? searchFields : owner?contextFields:contextFields?'<details class="inquiry-optional"><summary>'+tr("Zona y tipo (opcional)","Zone and type (optional)")+'</summary>'+contextFields+'</details>':"")
-      + (context.project?row(tr("¿Qué te gustaría consultar?","What would you like to know?"),"topic",'<select name="topic">'+option('',tr('Información general','General information'))+Object.entries(window.PccWhatsAppMessage?.topics || {}).map(([value,labels])=>option(value,tr(...labels))).join('')+'</select>'):"")
+      + (known && !owner && !search ? questionChoices(Boolean(context.project)) : "")
       + (visit?row(tr("Fecha y hora preferidas (opcional, hora de Cancún)","Preferred date and time (optional, Cancun time)"),"visitPreferredAt",'<input name="visitPreferredAt" type="datetime-local">')+'<p>'+tr("El equipo coordinará contigo la disponibilidad; aún no es una visita confirmada.","Our team will coordinate availability with you; this is not a confirmed appointment.")+'</p>':"")
       + optional
       + '<p class="inquiry-data-use" id="inquiryDataUse">'+tr("Se abrirá WhatsApp con tu mensaje listo para enviar.","WhatsApp will open with your message ready to send.")+' <a href="'+tr("/aviso-de-privacidad","/en/privacy-notice")+'" target="_blank" rel="noopener">'+tr("Privacidad","Privacy")+'</a>.</p>'
@@ -158,9 +169,11 @@
       + '<button class="primary-button inquiry-submit" type="submit" aria-describedby="inquiryDataUse">'+tr("Enviar solicitud","Send inquiry")+'</button></section><section data-inquiry-success hidden tabindex="-1"><h3>'+tr("Tu mensaje está listo","Your message is ready")+'</h3><p data-success-message></p><a class="primary-button" data-inquiry-whatsapp target="_blank" rel="noopener noreferrer" hidden>'+tr("Abrir WhatsApp","Open WhatsApp")+'</a><button type="button" class="ghost-button" data-inquiry-done>'+tr("Volver a la página","Return to the page")+'</button></section><p class="inquiry-status" role="status" aria-live="polite"></p></form>';
     const form=dialog.querySelector("form"), notice=form.querySelector(".inquiry-status");
     for(const [name,value] of Object.entries(replay)) {
-      const field=form.elements[name]; if(!field || ["intent","consent","alertConsent"].includes(name))continue;
+      const field=form.elements[name]; if(!field || ["intent","consent","alertConsent","topics"].includes(name))continue;
       if(field.type==="checkbox") field.checked=Boolean(value); else field.value=value;
     }
+    const savedTopics = Array.isArray(replay.topics) ? replay.topics : [replay.topic];
+    for (const choice of form.querySelectorAll('input[name="topics"]')) choice.checked = savedTopics.includes(choice.value);
     if(search && !previous) {
       const filters=current.searchFilters || {};
       const zoneById={"zona-hotelera":"Zona Hotelera","puerto-cancun":"Puerto Cancún","cancun-city":"Ciudad de Cancún","fuera-de-cancun":"Fuera de Cancún"};
@@ -189,7 +202,7 @@
     };
     const remember=event=>{
       if(event?.target?.name==="budget") { budgetEdited=true; budgetBase={amount:form.elements.budget.value,currency:budgetCurrency}; }
-      const data=Object.fromEntries(new FormData(form));
+      const data=inquiryValues(form);
       drafts.set(returnKey,{id:requestId,started,values:data,budgetEdited,budgetBase});
       try { sessionStorage.setItem(key,JSON.stringify(Object.fromEntries(["name","country","phone","email","contactChannel"].map(k=>[k,form.elements[k]?.value || ""])))); } catch {}
     };
@@ -209,7 +222,7 @@
     };form.oninput=remember;
     form.querySelector("[data-inquiry-done]").onclick=()=>dialog.close();
     function valuesForMessage() {
-      const entered=Object.fromEntries(new FormData(form));
+      const entered=inquiryValues(form);
       const body={...current,...entered,intent:fixed || entered.intent,lang:lang(),currency:form.elements.currency?.value || "USD"};
       if(known&&!owner)for(const name of ["propertyId","propertyTitle","mls","developmentId","development","reference","zone","subzone","propertyType","project","rentPeriod"]) body[name]=context[name] || "";
       delete body.phone;delete body.country;delete body.requestId;delete body.whatsappRef;

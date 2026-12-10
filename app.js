@@ -4889,16 +4889,57 @@ function openExternalShareModal(id) {
   refreshIcons();
 }
 
-async function previewExternalProperty(id) {
-  const popup = window.open("/compartiendo-ficha", "_blank");
-  if (popup) popup.opener = null;
+function privateExternalPreviewUrl(id) {
+  return `/api/admin/external-properties/${encodeURIComponent(id)}/preview`;
+}
+
+function previewExternalProperty(id) {
+  window.open(privateExternalPreviewUrl(id), "_blank", "noopener");
+}
+
+function canSearchExternalProperties() {
+  return state.session?.role === "admin" && (canManageListings() || state.session.internalRole === "viewer");
+}
+
+async function matchExternalProperties(text) {
+  if (!canSearchExternalProperties() || !text || text.length > 120) return [];
+  const data = await api(`/api/admin/external-properties/lookup?${new URLSearchParams({ q: text })}`, {
+    cache: "no-store", retry: false, timeoutMs: 8000
+  });
+  return data.matches;
+}
+
+function externalMatchesPanel(matches) {
+  const panel = document.createElement("section");
+  panel.className = "external-search-matches";
+  const heading = document.createElement("h3");
+  heading.textContent = state.lang === "en" ? "External properties · Staff only" : "Propiedades externas · Solo equipo";
+  const list = document.createElement("ul");
+  for (const property of matches) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = privateExternalPreviewUrl(property.id);
+    link.textContent = (state.lang === "en" && property.titleEn) || property.titleEs;
+    item.append(link, document.createTextNode([property.zone, property.reference].filter(Boolean).map(value => " · " + value).join("")));
+    list.append(item);
+  }
+  panel.append(heading, list);
+  return panel;
+}
+
+async function updateCatalogExternalMatches() {
+  const container = document.querySelector("[data-catalog-root]");
+  const search = container?.querySelector('input[name="q"]');
+  const term = search?.value.trim();
+  if (!canSearchExternalProperties() || !term) return;
   try {
-    const data = await api(`/api/admin/external-properties/${encodeURIComponent(id)}/share`, { method: "POST", body: { includeContact: false } });
-    if (popup && !popup.closed) popup.location.replace(data.shareUrl);
-    else window.open(data.shareUrl, "_blank", "noopener");
-  } catch (error) {
-    popup?.close();
-    showToast(error.message, "error");
+    const matches = await matchExternalProperties(term);
+    if (matches.length && container.isConnected && search.value.trim() === term && canSearchExternalProperties()) {
+      container.querySelector(".external-search-matches")?.remove();
+      container.querySelector(".public-catalog-toolbar")?.after(externalMatchesPanel(matches));
+    }
+  } catch {
+    if (container.isConnected && search.value.trim() === term) showToast(state.lang === "en" ? "External inventory could not be checked." : "No se pudo consultar el inventario externo.");
   }
 }
 
@@ -6553,7 +6594,6 @@ function renderDocuments() {
 function pdfSharePropertyCandidates(query = "") {
   const normalized = normalizeSearchText(query);
   return state.properties
-    .filter((property) => property.publicationSection !== "developments")
     .filter((property) => !normalized || normalizeSearchText(`${property.mls || ""} ${localizedTitle(property)} ${displayLocation(property)}`).includes(normalized))
     .slice(0, 12);
 }
@@ -6578,7 +6618,7 @@ function renderPdfSharePropertyMatches(query = "") {
   const properties = pdfSharePropertyCandidates(query);
   matches.innerHTML = properties.length
     ? properties.map((property) => `<button type="button" data-select-pdf-share-property="${escapeHtml(property.id)}"><strong>${escapeHtml(property.mls ? `MLS# ${property.mls}` : "SIN MLS")}</strong><span>${escapeHtml(localizedTitle(property))}</span><small>${escapeHtml(displayLocation(property))}</small></button>`).join("")
-    : `<p>No se encontraron propiedades con ese dato.</p>`;
+    : `<p>No hay coincidencias por MLS, título o zona.</p>`;
   matches.hidden = false;
 }
 
@@ -6633,14 +6673,14 @@ function openPdfShareModal(trigger) {
     || $("#pdfPropertySelect")?.value
     || "";
   const select = formField(form, "propertyId");
-  select.innerHTML = `<option value="">Selecciona una propiedad</option>`;
+  const locked = source === "property" || source === "history";
+  select.innerHTML = `<option value="">Selecciona una propiedad o desarrollo</option>`;
   state.properties
-    .filter((property) => property.publicationSection !== "developments" || property.id === selectedPropertyId)
+    .filter((property) => !locked || property.id === selectedPropertyId)
     .forEach((property) => select.append(new Option(propertySearchLabel(property), property.id)));
   formField(form, "documentId").value = documentId;
   formField(form, "neutral").checked = existingDocument?.options?.brandMode === "neutral";
   const propertyField = form.querySelector("[data-pdf-share-property-field]");
-  const locked = source === "property" || source === "history";
   if (propertyField) propertyField.hidden = locked;
   if (selectedPropertyId) selectPdfShareProperty(selectedPropertyId);
   else renderPdfSharePropertyMatches("");
@@ -6657,7 +6697,7 @@ async function preparePdfShareDocument() {
   const requestedDocumentId = formField(form, "documentId")?.value || "";
   const existingDocument = state.documents.find((document) => document.id === requestedDocumentId);
   if (!propertyId || !state.properties.some((property) => property.id === propertyId)) {
-    throw new Error("Selecciona la propiedad que deseas compartir.");
+    throw new Error("Selecciona la propiedad o el desarrollo que deseas compartir.");
   }
   if (existingDocument?.propertyId === propertyId && (existingDocument.options?.brandMode || "branded") === brandMode) {
     return existingDocument;
@@ -7989,7 +8029,7 @@ function mountPublicComparison(publicProperties, requested = false) {
   if (!window.PccComparison || window.location.pathname === "/panel") return;
   const ready = state.publicInventoryStatus === "ready";
   document.documentElement.classList.toggle("pcc-comparison-ready", ready);
-  if (!ready || document.querySelector("[data-catalog-root]")) return;
+  if (!ready) return;
   if (window.pccComparison) {
     window.pccComparison.updateProperties(publicProperties);
     return;
@@ -8267,6 +8307,7 @@ function updateAdminShell() {
   $$("[data-admin-section-link]").filter(button => ["new-property", "new-development", "new-external-property"].includes(button.dataset.adminSectionLink)).forEach(button => { button.hidden = !canManageListings(); });
   $$("[data-admin-section]").forEach((button) => {
     const isCurrent = button.dataset.adminSection === section;
+    if (button.dataset.adminSection === "easybroker") button.hidden = !canManageListings();
     if (button.dataset.adminSection.startsWith("portal-")) button.hidden = !canManageListings() && state.session?.internalRole !== "viewer";
     const subnav = button.nextElementSibling;
     const active = isCurrent || (subnav?.matches(".admin-sidebar-subnav") && Array.from(subnav.querySelectorAll("[data-admin-section-link]")).some(item => !item.hidden && item.dataset.adminSectionLink === section));
@@ -8306,7 +8347,7 @@ function updateAdminShell() {
     listingsTitle.textContent = labels[section] || (state.lang === "en" ? "Listing inventory" : "Inventario de publicaciones");
   }
   const externalTitle = $("#externalPropertiesTitle");
-  if (externalTitle) externalTitle.textContent = section === "new-external-property" ? "Nueva publicación externa" : "Inventario de publicaciones externas";
+  if (externalTitle) externalTitle.textContent = section === "new-external-property" ? "Nueva propiedad externa" : t("externalPropertiesLabel");
   const operationsGrid = $("#adminOperationsGrid");
   if (operationsGrid) operationsGrid.hidden = !["requests", "guest-requests", "properties", "new-property", "developments", "new-development"].includes(section);
   $$(".admin-sidebar-subnav").forEach((subnav) => {
@@ -8542,7 +8583,7 @@ function setAdminSection(section, listingFilters) {
   const requestedSection = /^[a-z0-9-]+$/i.test(String(section || "")) ? String(section) : "dashboard";
   const available = requestedSection === "dashboard" || $$(`[data-admin-section-panel~="${requestedSection}"]`).length > 0;
   section = available ? requestedSection : "dashboard";
-  if (["new-property", "new-development", "new-external-property"].includes(section) && !canManageListings()) {
+  if (["new-property", "new-development", "new-external-property", "easybroker"].includes(section) && !canManageListings()) {
     showToast("Tu rol no permite editar publicaciones.", "error"); return;
   }
   if (["roles", "settings", "integrations"].includes(section) && state.session?.id !== "admin-prueba" && !["admin", "super_admin"].includes(state.session?.internalRole)) {
@@ -8704,6 +8745,24 @@ function translatePanelStaticCopy() {
 
 function renderActiveAdminSection(section) {
   switch (section) {
+    case "easybroker": {
+      const user = state.session;
+      if (!canManageListings()) break;
+      window.PccEasyBroker?.open($("#easyBrokerPanel"), {
+        lang: state.lang,
+        canConfigure: user.id === "admin-prueba" || ["super_admin", "admin"].includes(user.internalRole),
+        active: () => state.session?.id === user.id && state.adminSection === "easybroker" && canManageListings(),
+        api, confirmAction,
+        invalidateInventory: () => {
+          for (const key of ["properties", "stats", "portalDirectory", "quality"]) adminResourceReads.delete(key);
+        },
+        editProperty: async id => {
+          await readAdminResource("properties", undefined, true);
+          if (state.session?.id === user.id && state.adminSection === "easybroker") editListing(id);
+        },
+      });
+      break;
+    }
     case "portal-areas": case "portal-featured": case "portal-presales":
       window.PccAdminPortal?.mount(section, state.adminPortalDirectory, {
         editable:canManageListings(), lang:state.lang, userId:state.session?.id,
@@ -11513,8 +11572,27 @@ async function handleSearch(event) {
     status.textContent = state.lang === "en" ? "Search is not ready. Please reload the page." : "El buscador no está listo. Recarga la página.";
     return;
   }
+  const input = $("#searchInput");
+  const term = input.value.trim();
+  if (canSearchExternalProperties() && term) {
+    const submit = event.currentTarget.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const matches = await matchExternalProperties(term);
+      if (input.value.trim() !== term) return;
+      if (matches.length && canSearchExternalProperties()) {
+        status.replaceChildren(externalMatchesPanel(matches));
+        status.hidden = false;
+        input.setAttribute("aria-expanded", "false");
+        if ($("#homeSearchSuggestions")) $("#homeSearchSuggestions").hidden = true;
+        return;
+      }
+    } catch {
+      showToast(state.lang === "en" ? "External inventory could not be checked." : "No se pudo consultar el inventario externo.");
+    } finally { submit.disabled = false; }
+  }
   void trackAnalyticsEvent("search_submitted", null, { title: $("#searchInput").value.trim().slice(0, 220) });
-  return window.PccCatalogAssistant.search($("#searchInput").value.trim(), status, event.currentTarget.querySelector('button[type="submit"]'));
+  return window.PccCatalogAssistant.search(input.value.trim(), status, input.form.querySelector('button[type="submit"]'));
 }
 
 function applyElementFilter(element) {
@@ -11898,6 +11976,14 @@ function initializePropertyGallery() {
 }
 
 function bindEvents() {
+  document.addEventListener("pcc:inventory-ready", updateCatalogExternalMatches);
+  document.addEventListener("pcc:catalog:navigated", updateCatalogExternalMatches);
+  const clearPrivateResults = () => document.querySelectorAll(".external-search-matches").forEach(panel => panel.remove());
+  window.addEventListener("pagehide", clearPrivateResults);
+  window.addEventListener("pageshow", event => { if (event.persisted) void updateCatalogExternalMatches(); });
+  document.addEventListener("input", event => {
+    if (event.target.matches('#searchInput, input[name="q"][form="catalogFilters"]')) clearPrivateResults();
+  });
   bindPublicSharesPanel();
   bindInvitationPanel();
   const compactPanelDetails = [$("#adminListingAdvancedFilters"), $("#sellerPanel .seller-help-card-top")].filter(Boolean);
@@ -11911,7 +11997,7 @@ function bindEvents() {
     mountPublicComparison(state.properties, true);
     window.pccComparison?.open();
   });
-  window.addEventListener("popstate", () => {
+  function syncComparisonFromLocation() {
     if (window.location.pathname === "/panel") return;
     if (new URLSearchParams(location.search).has("compare")) {
       if (!window.pccComparison) mountPublicComparison(state.properties);
@@ -11919,7 +12005,9 @@ function bindEvents() {
       window.pccComparison.destroy();
       window.pccComparison = null;
     }
-  });
+  }
+  window.addEventListener("popstate", syncComparisonFromLocation);
+  document.addEventListener("pcc:catalog:navigated", syncComparisonFromLocation);
   document.addEventListener("click", async (event) => {
     const link = event.target.closest('a[href^="/api/admin/documents/"][href$="/download"], a[href^="/api/seller/documents/"][href$="/download"]');
     if (!link) return;

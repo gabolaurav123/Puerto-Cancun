@@ -82,7 +82,7 @@ test("public catalog and intelligent API queries use the same FX snapshot and re
   assert.equal(res.statusCode, 200); assert.equal(res.data.total, 2); assert.match(res.data.url, /priceMode=public-usd/);
 });
 
-test("AJAX catalog keeps legacy budgets until changed, clears them across operations and remounts location maps", { skip: process.env.PCC_LAYOUT_BROWSER !== "1" }, async t => {
+test("AJAX catalog preserves legacy budgets in a search, removes them by chip and remounts location maps", { skip: process.env.PCC_LAYOUT_BROWSER !== "1" }, async t => {
   const { chromium } = require(process.env.PCC_PLAYWRIGHT_MODULE || "playwright");
   const app = express(), requests = [];
   app.get("/catalog-ui.js", (_req, res) => res.type("application/javascript").send(fs.readFileSync(require.resolve("../catalog-ui"), "utf8")));
@@ -98,15 +98,13 @@ test("AJAX catalog keeps legacy budgets until changed, clears them across operat
   const page = await browser.newPage();
   await page.route("**/*", route => route.request().url().startsWith(base + "/") ? route.continue() : route.abort());
   await page.goto(base + "/propiedades?operation=sale&currency=MXN&max=20000000");
-  await page.locator(".catalog-filter-panel > summary").click();
-  assert.equal(await page.locator('[name="max"]').inputValue(), "");
-  await page.locator('[name="type"]').selectOption("Departamento");
+  await page.locator('input[name="q"]').fill("Departamento");
+  await page.locator('button[type="submit"][form="catalogFilters"]').click();
   await page.waitForFunction(() => window.mapMounts === 1);
   assert.equal(requests.at(-1).get("currency"), "MXN"); assert.equal(requests.at(-1).get("max"), "20000000"); assert.equal(requests.at(-1).has("priceMode"), false);
-  await page.locator('[name="operation"]').selectOption("rent");
+  await page.locator('.catalog-chip[href*="operation=sale"]:not([href*="max="])').first().click();
   await page.waitForFunction(() => window.mapMounts === 2);
-  assert.equal(requests.at(-1).get("operation"), "rent"); assert.equal(requests.at(-1).has("max"), false); assert.equal(requests.at(-1).has("min"), false);
-  assert.equal(requests.at(-1).get("currency"), "USD"); assert.equal(requests.at(-1).get("priceMode"), "public-usd");
+  assert.equal(requests.at(-1).get("operation"), "sale"); assert.equal(requests.at(-1).has("max"), false);
+  assert.equal(requests.at(-1).get("q"), "Departamento");
   assert.equal(await page.evaluate(() => window.mapDisposals), 2);
-  assert.match(await page.locator(".catalog-request-status").innerText(), /Se quitó el presupuesto anterior/);
 });

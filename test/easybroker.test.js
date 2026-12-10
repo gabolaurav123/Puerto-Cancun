@@ -1,0 +1,300 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const express = require("express");
+const { Pool } = require("pg");
+const sharp = require("sharp");
+const { randomUUID } = require("node:crypto");
+const { migration, registerRoutes, assemble } = require("../easybroker-store");
+const {
+  summaryOf,
+  listingInput,
+  readPages,
+  encrypt,
+  decrypt,
+  imageUrl,
+  findDuplicate,
+} = require("../easybroker-client");
+const { internalRoleAllows } = require("../auth-utils");
+
+const detail = {
+  public_id: "EB-AX242",
+  internal_id: "MLS-12",
+  title: "Apartamento Marina 203",
+  property_type: "Apartment",
+  title_image_full: "https://assets.easybroker.com/property_images/2/x.jpg?s=signed",
+  operations: [{ type: "sale", currency: "MXN", amount: 6400000, unit: "total" }],
+  location: {
+    name: "Puerto Cancún, Cancún",
+    show_exact_location: false,
+    street: "privada",
+    latitude: 21,
+    longitude: -86,
+  },
+  images: [{ url: "https://assets.easybroker.com/property_images/2/x.jpg?s=signed" }],
+  features: [{ name_es: "Alberca" }],
+  private_description: "NOTA INTERNA",
+  agent: { email: "private@example.test" },
+  show_prices: true,
+};
+test("import projection honors source visibility, original currency and allowed image origins", () => {
+  const projected = listingInput(detail, {}, ["own"]);
+  assert.equal(projected.price, 6400000);
+  assert.equal(projected.currency, "MXN");
+  assert.equal(projected.type, "Departamento");
+  assert.equal(projected.address, "");
+  assert.equal(projected.latitude, null);
+  assert.equal(projected.locationPrecision, "hidden");
+  assert.deepEqual(projected.amenities, ["Alberca"]);
+  assert.doesNotMatch(JSON.stringify(projected), /NOTA INTERNA|private@example|privada/);
+  assert.equal(listingInput({ ...detail, show_prices: false }, {}, []).catalogData.priceOnRequest, true);
+  assert.equal(listingInput({ ...detail, show_prices: false }, {}, []).price, null);
+  assert.equal(imageUrl(detail.images[0].url), detail.images[0].url);
+  assert.equal(imageUrl("https://example.org/property_images/a.jpg"), "");
+});
+test("duplicates use internal MLS, provider ID or both title and location; dismissals survive sync", () => {
+  const s = summaryOf(detail);
+  assert.ok(findDuplicate(s, [{ id: "p", mls: "MLS 12", title: "Diferente" }]));
+  assert.equal(findDuplicate(s, [{ id: "p", title: s.title, places: ["Oaxaca"] }]), null);
+  const snapshot = assemble(
+    [{ source_id: s.id, summary: s, property_id: null, decision: "pending", source_available: true }],
+    [{ id: "p", mls: "", title_es: s.title, zone: "Puerto Cancun", status: "active" }]
+  );
+  assert.equal(snapshot[0].status, "duplicate");
+  assert.equal(snapshot[0].duplicate.id, "p");
+  assert.equal(
+    assemble([{ source_id: s.id, summary: s, decision: "removed", source_available: true }], [])[0].status,
+    "removed"
+  );
+});
+test("choosing an operation preserves its price, basis, currency and period", () => {
+  const raw = {
+    ...detail,
+    operations: [
+      ...detail.operations,
+      { type: "temporary_rental", period: "daily", amount: 545, currency: "USD" },
+      { type: "temporary_rental", period: "weekly", amount: 6000, currency: "USD" },
+    ],
+  };
+  const options = summaryOf(raw).operationOptions;
+  assert.equal(summaryOf(raw).price, null);
+  assert.throws(() => listingInput(raw, {}, []), { status: 422 });
+  const rent = listingInput(raw, {}, [], options[1].key);
+  assert.deepEqual(
+    [rent.price, rent.currency, rent.operation, rent.catalogData.rentPeriod],
+    [545, "USD", "rent", "day"]
+  );
+  assert.equal(options[2].compatible, false);
+  assert.throws(() => listingInput(raw, {}, [], options[2].key), { status: 422 });
+  assert.throws(
+    () =>
+      listingInput({ ...detail, operations: [{ type: "sale", currency: "EUR", amount: 150000 }] }, {}, []),
+    { status: 422 }
+  );
+  const land = listingInput(
+    { ...detail, operations: [{ type: "sale", currency: "MXN", amount: 2000000, unit: "hectare" }] },
+    {},
+    []
+  );
+  assert.deepEqual([land.price, land.priceUnit], [200, "sqm"]);
+});
+test("linked rows show the locally published amount and identify an upstream revision", () => {
+  const source = { ...summaryOf(detail), updatedAt: "later" };
+  const [item] = assemble(
+    [
+      {
+        source_id: source.id,
+        summary: source,
+        overrides: { _sourceRevision: "first" },
+        source_available: true,
+        decision: "active",
+        property_id: "unit",
+      },
+    ],
+    [
+      {
+        id: "unit",
+        title_es: "Título editado",
+        mls: "LOCAL",
+        zone: "Centro",
+        type: "Casa",
+        status: "active",
+        is_public: true,
+        operation: "sale",
+        price_amount: "129000",
+        price_currency: "USD",
+        price_unit: "total",
+      },
+    ]
+  );
+  assert.deepEqual(
+    [item.title, item.location, item.price, item.currency, item.type, item.sourceChanged],
+    ["Título editado", "Centro", 129000, "USD", "Casa", true]
+  );
+});
+test("pagination uses fixed EasyBroker destination and rejects a truncated snapshot", async () => {
+  const calls = [];
+  const fetcher = async (url, options) => {
+    calls.push({ url, options });
+    return Response.json({
+      content: [{ public_id: "EB-T" + calls.length }],
+      pagination: {
+        page: calls.length,
+        next_page: calls.length === 1 ? "https://other.invalid/page" : null,
+        total: 2,
+      },
+    });
+  };
+  assert.equal((await readPages("properties", "secret", fetcher)).size, 2);
+  assert.ok(
+    calls.every(
+      (v) =>
+        v.url.startsWith("https://api.easybroker.com/v1/") &&
+        v.options.redirect === "error" &&
+        v.options.headers["X-Authorization"] === "secret"
+    )
+  );
+  await assert.rejects(
+    () =>
+      readPages("properties", "secret", async () =>
+        Response.json({ content: [], pagination: { page: 1, total: 2, next_page: null } })
+      ),
+    /No se recibieron/
+  );
+});
+test("EasyBroker credentials require an admin and survive only encrypted at rest", () => {
+  const secret = "z".repeat(48);
+  const encrypted = encrypt("some-test-key", secret);
+  assert.ok(!encrypted.includes("some-test-key"));
+  assert.equal(decrypt(encrypted, secret), "some-test-key");
+  assert.throws(() => decrypt(encrypted, "a".repeat(48)));
+  assert.throws(() => encrypt("x", "dev"));
+  for (const role of ["editor", "advisor", "viewer"])
+    assert.equal(
+      internalRoleAllows(
+        { method: "PUT", path: "/api/admin/easybroker/config" },
+        { internalRole: role, permissions: ["properties:write"] }
+      ),
+      false
+    );
+  assert.equal(
+    internalRoleAllows({ method: "POST", path: "/api/admin/easybroker/sync" }, { internalRole: "editor" }),
+    true
+  );
+});
+
+const dbUrl = process.env.EASYBROKER_TEST_DB_URL;
+test(
+  "isolated SQL integration: stage, publish, hide duplicate, reject manual republication and keep local edits",
+  { skip: !dbUrl },
+  async () => {
+    assert.ok(["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname));
+    const setup = new Pool({ connectionString: dbUrl });
+    const schema = "qa_eb_" + randomUUID().replace(/-/g, "");
+    await setup.query("CREATE SCHEMA " + schema);
+    const pool = new Pool({ connectionString: dbUrl, options: "-c search_path=" + schema });
+    let server;
+    try {
+      await pool.query(
+        `CREATE TABLE properties(id text PRIMARY KEY, title_es text,zone text,neighborhood text,mls text,status text,is_public boolean DEFAULT false,type text,operation text,price_amount numeric,price_currency text,price_unit text,price_usd numeric,price_mxn numeric,catalog_data jsonb,publication_section text DEFAULT 'properties',idempotency_key text UNIQUE,updated_at timestamptz,archived_at timestamptz,published_at timestamptz,images jsonb)`
+      );
+      await migration.up(pool);
+      const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
+        .jpeg()
+        .toBuffer();
+      let published = true;
+      const provider = async (url) => {
+        if (url === detail.images[0].url) return new Response(photo);
+        const u = new URL(url);
+        if (u.pathname.endsWith("/" + detail.public_id)) return Response.json(detail);
+        const entry = u.pathname.endsWith("listing_statuses")
+          ? { public_id: detail.public_id, status: published ? "published" : "sold" }
+          : { ...detail, internal_id: undefined, location: detail.location.name };
+        return Response.json({ content: [entry], pagination: { page: 1, next_page: null, total: 1 } });
+      };
+      const app = express();
+      app.use(express.json());
+      registerRoutes(app, {
+        pool,
+        requireRole: () => (_req, _res, next) => next(),
+        invalidate: () => {},
+        env: { EASYBROKER_API_KEY: "dummy" },
+        fetcher: provider,
+        async createListing(db, input, id) {
+          assert.equal(input.mls, detail.internal_id);
+          await db.query(
+            `INSERT INTO properties(id,title_es,mls,zone,status,is_public,idempotency_key,images) VALUES('unit',$1,$2,$3,'active',true,$4,$5)`,
+            [input.title, input.mls, input.zone, "easybroker:" + id, JSON.stringify(input.images)]
+          );
+          return "unit";
+        },
+      });
+      app.use((e, _req, res, _next) => res.status(e.status || 500).json({ error: e.message }));
+      server = await new Promise((resolve) => {
+        const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
+      });
+      const call = async (method, path, payload, expected = 200) => {
+        const r = await fetch("http://127.0.0.1:" + server.address().port + "/api/admin/easybroker" + path, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          ...(payload ? { body: JSON.stringify(payload) } : {}),
+        });
+        const json = await r.json();
+        assert.equal(r.status, expected, JSON.stringify(json));
+        return json;
+      };
+      const item = "/items/" + detail.public_id;
+      await call("POST", "/sync");
+      assert.equal((await call("GET", "")).items[0].status, "pending");
+      assert.equal((await pool.query("SELECT count(*) FROM properties")).rows[0].count, "0");
+      await call("POST", item + "/activate");
+      await call("POST", item + "/activate");
+      assert.equal((await call("GET", "")).items[0].status, "active");
+      await pool.query(
+        "INSERT INTO properties(id,title_es,zone,mls,status,is_public) VALUES('nearby','Otro departamento','Otra zona','LOCAL-42','active',true)"
+      );
+      await assert.rejects(
+        pool.query("UPDATE properties SET title_es='Otro departamento',zone='Otra zona' WHERE id='unit'"),
+        (e) => e.code === "PCE01"
+      );
+      await call("PATCH", item, { title: "Título editado" });
+      await call("POST", "/sync");
+      assert.equal((await call("GET", "")).items[0].title, "Título editado");
+      await pool.query(
+        "INSERT INTO properties(id,title_es,mls,status,is_public) VALUES('original','Propiedad local','MLS12','active',true)"
+      );
+      assert.equal((await call("GET", "")).items[0].status, "duplicate");
+      assert.equal(
+        (await pool.query("SELECT is_public FROM properties WHERE id='unit'")).rows[0].is_public,
+        false
+      );
+      await assert.rejects(
+        pool.query("UPDATE properties SET is_public=true,status='active' WHERE id='unit'"),
+        (e) => e.code === "PCE01"
+      );
+      await call("POST", item + "/activate", null, 409);
+      await call("DELETE", item);
+      await call("POST", "/sync");
+      assert.equal((await call("GET", "")).items[0].status, "removed");
+      assert.equal(
+        (await pool.query("SELECT is_public FROM properties WHERE id='original'")).rows[0].is_public,
+        true
+      );
+      await call("POST", item + "/disable");
+      await pool.query("UPDATE properties SET status='archived' WHERE id='original'");
+      await call("POST", item + "/activate");
+      published = false;
+      await call("POST", "/sync");
+      assert.equal(
+        (await pool.query("SELECT is_public FROM properties WHERE id='unit'")).rows[0].is_public,
+        false
+      );
+      await call("POST", item + "/activate", null, 409);
+    } finally {
+      if (server) await new Promise((resolve) => server.close(resolve));
+      await pool.end();
+      await setup.query("DROP SCHEMA " + schema + " CASCADE");
+      await setup.end();
+    }
+  }
+);

@@ -7,7 +7,7 @@ const { renderPropertyPage } = require("../seo-pages");
 test("la galería móvil conserva foto completa, navegación táctil y controles accesibles", {
   skip: process.env.PCC_LAYOUT_BROWSER !== "1",
 }, async (t) => {
-  const { chromium } = require("playwright");
+  const { chromium } = require(process.env.PCC_PLAYWRIGHT_MODULE || "playwright");
   const appSource = fs.readFileSync(require.resolve("../app.js"), "utf8");
   const scripts = ["containDialogFocus", "initializePropertyGallery"]
     .map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n}`))[0]).join("\n");

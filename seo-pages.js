@@ -531,7 +531,7 @@ const pages = [
     title: "Compra y venta de propiedades en Cancún | Inmobiliaria en Cancún",
     description:
       "Inmobiliaria en Cancún para comprar, vender, valorar e invertir en propiedades con estrategia local, referencias de mercado y asesoría local.",
-    h1: "Compra o vende tu propiedad en Cancún",
+    h1: "Compra o vende tu propiedad",
     intro:
       "Te ayudamos a validar precios, preparar tu propiedad y encontrar compradores. Te acompañamos para tomar mejores decisiones inmobiliarias.",
     schemaType: "WebPage",
@@ -805,7 +805,7 @@ const categoryPages = CATEGORY_DEFINITIONS.flatMap((definition) => [categoryPage
 
 const englishPages = [
   {
-    path: "/en", alternate: "/", lang: "en", title: "Buy or sell property in Cancun | Puerto Cancun Center", description: "Cancun real estate support for buyers, owners and investors with local guidance.", h1: "Buy or sell property in Cancun", eyebrow: "Cancun real estate", intro: "Explore local listings, compare properties and review your price with a Cancun advisor.", cta: "Browse properties", ctaHref: "/en/properties",
+    path: "/en", alternate: "/", lang: "en", title: "Buy or sell property in Cancun | Puerto Cancun Center", description: "Cancun real estate support for buyers, owners and investors with local guidance.", h1: "Buy or sell your property", eyebrow: "Cancun real estate", intro: "Explore local listings, compare properties and review your price with a Cancun advisor.", cta: "Browse properties", ctaHref: "/en/properties",
   },
   {
     path: "/en/buy-property-cancun", alternate: "/comprar-casa-cancun", lang: "en", title: "Buy property in Cancun | Puerto Cancun Center", description: "Find homes, condos and investment property in Cancun with local advisor support.", h1: "Buy property in Cancun with local guidance", eyebrow: "For buyers and investors", intro: "Tell us your budget, preferred zone and objective to receive compatible active listings.", cta: "Browse properties", ctaHref: "/en/properties",
@@ -1229,14 +1229,15 @@ function renderPropertyPage(property, lang = "es", similar = [], directory = {},
   const heading = `<header class="property-page-heading content-wrap"><div class="property-page-navigation"><a href="${inventoryPath}" data-return-catalog><span aria-hidden="true">←</span> ${inventoryLabel}</a>${shareButton(property, lang)}</div><h1>${escapeHtml(title)}</h1>${property.mls && require("./whatsapp-message").titleWithMls(title, property.mls) !== title ? `<p class="listing-mls">${escapeHtml(require("./whatsapp-message").titleWithMls("", property.mls))}</p>` : ""}${location ? `<p class="property-heading-location">${escapeHtml(location)}</p>` : ""}</header>`;
   const summary = `<section class="property-page-summary" aria-label="${english ? "At a glance" : "Resumen de la ficha"}">
     ${developmentMode ? "" : listingPriceMarkup(property, lang, exchangeRate, "property-page-price")}
+    ${measurements.length ? `<p class="property-measurements">${escapeHtml(measurements.join(" · "))}</p>` : ""}
     <div class="property-summary-actions">${primaryContact}${visitContact}</div>${directOffices}${ownerContact}
     ${property.portalGated === true ? `<p>${english ? "Gated community" : "Acceso controlado"}</p>` : ""}
     ${project ? `<a class="text-link" href="${english ? "/en/cancun-presales" : "/preventas-cancun"}?project=${encodeURIComponent(project.id)}">${english ? "Explore the presale project" : "Explorar el proyecto de preventa"}</a>` : ""}
   </section>`;
   const galleryColumn = images.length && !hiddenBlocks.has("gallery") ? `<div class="property-gallery-column">${gallery}${videoSection && !hiddenBlocks.has("video") ? `<a class="text-link property-video-link" href="#listing-video">${english ? "Watch video tour" : "Ver recorrido en video"}</a>` : ""}</div>` : "";
-  const content = `<div class="property-page-layout"><div class="property-page-overview">${summary}${galleryColumn}</div>${measurements.length ? `<p class="property-measurements">${escapeHtml(measurements.join(" · "))}</p>` : ""}${mapSection}${hiddenBlocks.has("video") ? "" : videoSection}
+  const content = `<div class="property-page-layout"><div class="property-page-overview">${summary}${galleryColumn}</div>${mapSection}${hiddenBlocks.has("video") ? "" : videoSection}
     <section class="property-page-information">${hiddenBlocks.has("description") || !description ? "" : `<section class="property-description-section"><h2>${developmentMode ? (english ? "About this community" : "Sobre el desarrollo") : (english ? "Property details" : "Detalles de la propiedad")}</h2>
-      <div class="property-long-description">${String(description || "").split(/\n+/).filter(Boolean).map(part => `<p>${escapeHtml(part)}</p>`).join("")}</div>
+      <div class="property-long-description">${String(description || "").split(/\n+/).map(part => part.trim()).filter(Boolean).map(part => `<p>${escapeHtml(part)}</p>`).join("")}</div>
     </section>`}${amenities}${exchangeInquiry}</section></div>${images.length && !hiddenBlocks.has("gallery") ? galleryModal : ""}${relatedContent}`;
   return { page, html: pageShell(page, content, heading) };
 }
@@ -1314,7 +1315,7 @@ function pageSchema(page, baseUrl = DEFAULT_SITE_URL) {
       inLanguage: page.lang === "en" ? "en" : "es-MX",
       isPartOf: { "@id": `${siteUrl}#website` },
       about: { "@id": `${siteUrl}#real-estate-agent` },
-      dateModified: LAST_UPDATED,
+      dateModified: page.article?.dateModified || LAST_UPDATED,
     },
     {
       "@context": "https://schema.org",
@@ -1325,6 +1326,10 @@ function pageSchema(page, baseUrl = DEFAULT_SITE_URL) {
       ],
     },
   ];
+
+  if (page.article) {
+    schemas.push({ "@context": "https://schema.org", ...page.article, headline: page.h1, inLanguage: page.lang === "en" ? "en" : "es-MX", mainEntityOfPage: pageUrl, url: pageUrl, publisher: { "@id": siteUrl + "#real-estate-agent" } });
+  }
 
   if (page.serviceName) {
     schemas.push({

@@ -72,9 +72,12 @@ test('history preserves the selected development and reuses its matching PDF', a
   assert.equal(ui.requests.length, 0);
 });
 
-test('the general PDF picker still limits its list to properties', () => {
+test('the general PDF picker can share a development as well as a property', async () => {
   const ui = shareRuntime();
   ui.openPdfShareModal({ dataset: { openPdfShare: 'selected' } });
   assert.equal(ui.propertyField.hidden, false);
-  assert.deepEqual(ui.options.map(option => option.value), ['property-1']);
+  assert.deepEqual(ui.options.map(option => option.value), ['property-1', 'development-1', 'development-2']);
+  ui.selectPdfShareProperty('development-2');
+  await ui.preparePdfShareDocument();
+  assert.equal(ui.requests[0].request.body.propertyId, 'development-2');
 });

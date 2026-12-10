@@ -325,7 +325,9 @@ function drawPropertyPdf(document, { property, images = [], propertyUrl, logoPat
   }
 
   const detailY = pillY + 43;
-  document.fillColor(COLORS.ink).font("Times-Bold").fontSize(15).text("Detalles de la propiedad", 42, detailY);
+  const detailsTitle = property.publicationSection === "developments" || property.type === "Desarrollo"
+    ? "Detalles del desarrollo" : "Detalles de la propiedad";
+  document.fillColor(COLORS.ink).font("Times-Bold").fontSize(15).text(detailsTitle, 42, detailY);
   document.fillColor(COLORS.muted).font("Helvetica").fontSize(9.5).text(
     conciseDescription(property.descriptionEs || "Consulta la información completa con nuestro equipo inmobiliario."),
     42,

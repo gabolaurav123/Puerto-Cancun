@@ -50,6 +50,13 @@ test("all presale topics are human readable and unknown choices are omitted", ()
     assert.ok(text.includes(labels[index]));assert.match(text,/Mondrian/);
   }
   assert.doesNotMatch(messages.messageFor({topic:"not-a-real-topic"}),/not-a-real-topic/);
+  for (const lang of ["en", "es"]) {
+    const message = messages.messageFor({ lang, topics: ["visit", "photos", "photos", "invalid"] });
+    const labels = lang === "en" ? ["More photos", "Arrange a visit"] : ["Más fotografías", "Agendar una visita"];
+    for (const label of labels) assert.equal(message.split(label).length, 2);
+    assert.doesNotMatch(message, /invalid/);
+    assert.doesNotMatch(messages.messageFor({ lang, topics: [] }), /Quisiera consultar:|I would like to ask about:/);
+  }
 });
 
 test("property search keeps the selected zone, bedrooms, baths and budget currency in the handoff", () => {

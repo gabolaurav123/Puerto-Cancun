@@ -207,14 +207,14 @@ test("el blog nace con articulos editoriales bilingues publicados", () => {
   assert.match(server, /VALUES[\s\S]*'published', 'Puerto Cancun Center'/);
 });
 
-test("la ficha ofrece el Blog únicamente si hay artículos publicados en su idioma", async (t) => {
+test("la ficha enlaza el blog en su idioma y cada archivo y artículo anuncia solo sus versiones disponibles", async (t) => {
   const { app } = require("../server");
   const { Pool } = require("pg");
-  let hasEnglish = false;
-  let now = Date.now();
-  t.mock.method(Date, "now", () => now);
-  t.mock.method(Pool.prototype, "query", async (sql, params) => {
-    if (sql.includes("FROM blog_posts")) return { rows: [{ available: params[0] === "es" || hasEnglish }] };
+  t.mock.method(Pool.prototype, "query", async (sql) => {
+    if (sql.includes("FROM blog_posts WHERE slug")) return { rows: [{
+      id: "noticia", slug: "noticia", title_es: "Mercado local", content_es: "Informe del mercado inmobiliario.",
+      automation_date: "2026-12-10", published_at: "2026-12-10T10:00:00Z", updated_at: "2026-12-10T12:00:00Z"
+    }] };
     if (sql.includes("FROM properties p WHERE p.is_public")) {
       return { rows: [{ id: "test-blog-nav", slug: "test-blog-nav", type: "Casa", is_public: true, status: "active", title_es: "Casa", title_en: "House" }] };
     }
@@ -231,8 +231,22 @@ test("la ficha ofrece el Blog únicamente si hay artículos publicados en su idi
     return html.match(/<a\s+href="(\/[^"]*blog)"[^>]*data-i18n="resourceBlog"/)?.[1];
   };
   assert.equal(await menu("/propiedades/test-blog-nav"), "/blog");
-  assert.equal(await menu("/en/properties/test-blog-nav"), undefined);
-  hasEnglish = true;
-  now += 61_000;
   assert.equal(await menu("/en/properties/test-blog-nav"), "/en/blog");
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const archive = await fetch(origin + "/en/blog?topic=news");
+  assert.equal(archive.status, 200);
+  const empty = await archive.text();
+  assert.match(empty, /There are no articles on this page/);
+  assert.match(empty, /name="robots" content="noindex/);
+  assert.match(empty, /rel="canonical" href="[^"]+\/en\/blog\?topic=news"/);
+  assert.match(empty, /hreflang="es-MX" href="[^"]+\/blog\?topic=news"/);
+  const articleResponse = await fetch(origin + "/blog/noticia");
+  assert.equal(articleResponse.status, 200);
+  const article = await articleResponse.text();
+  assert.doesNotMatch(article, /hreflang="en"/);
+  const schemas = [...article.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]));
+  const news = schemas.find(schema => schema["@type"] === "NewsArticle");
+  assert.equal(news.headline, "Mercado local");
+  assert.equal(news.datePublished, "2026-12-10T10:00:00Z");
+  assert.equal((await fetch(origin + "/en/blog/noticia")).status, 404);
 });

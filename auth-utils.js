@@ -37,6 +37,8 @@ function internalRoleAllows(req, user) {
   if (read && matches(["/media/guest-requests"]) && ["advisor", "viewer"].includes(role)) return true;
   // Account administration is never granted by a free-form checkbox.
   if (matches(["/api/admin/users", "/api/admin/settings", "/api/admin/integrations"])) return false;
+  if (matches(["/api/admin/easybroker/config"])) return false;
+  if (matches(["/api/admin/easybroker"])) return role === "editor" || (user.permissions || []).includes("properties:write");
   const shared = ["/api/admin/stats", "/api/admin/properties", "/api/admin/developments", "/api/admin/location-options", "/api/admin/copilot/features"];
   if (read && matches(shared)) return true;
   const editorial = ["/api/admin/properties", "/api/admin/developments", "/api/admin/portal-directory", "/api/admin/external-properties", "/api/admin/blog", "/api/admin/files", "/api/admin/file-folders", "/api/admin/documents", "/api/admin/ai", "/api/admin/listing-drafts"];

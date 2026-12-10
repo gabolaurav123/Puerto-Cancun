@@ -89,6 +89,26 @@ body[data-page="seo"] .property-page-heading {
 .property-page-information .property-long-description,
 .property-page-information .property-long-description p { width: 100%; max-width: none; }
 .property-page-information .property-description-section { margin-top: 0; padding-top: 0; }
+.property-page-information .property-long-description,
+.property-detail-description { display: grid; gap: .55rem; align-content: start; white-space: normal; }
+.property-page-information .property-long-description p,
+.property-detail-description p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.property-page-information .property-description-section h2 { margin-bottom: .65rem; }
+.property-amenities ul {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 1.4rem;
+  row-gap: .35rem;
+  padding-inline-start: 0;
+  list-style-position: inside;
+}
+.property-amenities li { line-height: 1.5; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .property-amenities ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .85rem; }
+}
+@media (max-width: 350px) {
+  .property-amenities ul { grid-template-columns: 1fr; }
+}
+.home-blog-link { display: inline-flex; align-items: center; min-height: 44px; margin-block: .5rem; }
 .listing-direct-contact { margin: 14px 0; }
 .listing-direct-contact > p { margin: 0 0 8px; font-size: .8rem; line-height: 1.5; }
 .listing-direct-contact .office-inquiry-buttons { width: 100%; }
