@@ -193,3 +193,32 @@ test("el inventario externo usa almacenamiento, rutas y permisos separados del c
   assert.match(app, /function externalShareSubmit/);
   assert.match(app, /externalPropertySearchTimer = window\.setTimeout/);
 });
+
+test("la presentación externa distribuye el espacio según las fotos y el contacto compartidos", {
+  skip: !process.env.PCC_LAYOUT_BROWSER, timeout: 45000
+}, async () => {
+  const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PCC_LAYOUT_CHROMIUM || process.env.CHROMIUM_PATH || undefined
+  });
+  try {
+    const page = await browser.newPage();
+    for (const width of [390,1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const includeContact of [false, true]) {
+        const property = toExternalProperty({ ...sourceRow, image_count: 0 }, { includePrivate: includeContact });
+        await page.setContent(renderExternalPropertyShareHtml(property, { shareUrl: "", includeContact }));
+        const measured = await page.evaluate(() => {
+          const widthOf = s => document.querySelector(s).getBoundingClientRect().width;
+          return { hero:widthOf(".hero"), summary:widthOf(".summary"), content:widthOf(".content"), copy:widthOf(".copy"), overflow:document.documentElement.scrollWidth > innerWidth };
+        });
+        assert.equal(measured.hero, measured.summary);
+        assert.equal(measured.overflow, false);
+        if (width < 768 || !includeContact) assert.equal(measured.content, measured.copy);
+        else assert.ok(measured.copy < measured.content);
+        assert.equal(await page.locator(".gallery-note").count(), 1);
+      }
+    }
+  } finally { await browser.close(); }
+});

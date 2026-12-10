@@ -673,7 +673,7 @@ const pages = [
             <div>
               <h2>Comprar con Puerto Cancun Center</h2>
               <p>Te mostramos propiedades disponibles y damos seguimiento para que puedas solicitar informacion, comparar opciones reales y avanzar con un asesor.</p>
-              <a href="/#properties">Ver propiedades disponibles</a>
+              <a href="/propiedades">Ver propiedades disponibles</a>
             </div>
           </section>
           <section class="seo-form-block" id="buyer-form">
@@ -941,8 +941,8 @@ const featurePages = [
   },
   { path: "/blog", alternate: "/en/blog", lang: "es", hideLastUpdated: true, title: "Blog inmobiliario de Cancun | Puerto Cancun Center", description: "Guías, noticias y análisis para comprar, vender e invertir en propiedades en Cancun.", h1: "Blog inmobiliario de Cancún", eyebrow: "Guías y mercado", intro: "Noticias de Cancún y Riviera Maya: turismo, aeropuerto, proyectos y novedades locales. Consulta la edición diaria y los artículos anteriores.", cta: "Ver artículos", ctaHref: "#publicBlogList", render() { return pageShell(this, `<section class="public-blog-grid" id="publicBlogList"><p class="loading-state">Cargando artículos...</p></section>`); } },
   { path: "/en/blog", alternate: "/blog", lang: "en", hideLastUpdated: true, title: "Cancun real estate blog | Puerto Cancun Center", description: "Guides, news and analysis for buying, selling and investing in Cancun property.", h1: "Cancun real estate blog", eyebrow: "Guides and market", intro: "Cancun and Riviera Maya news: tourism, airport updates, projects and local developments. Browse the daily edition and earlier articles.", cta: "View articles", ctaHref: "#publicBlogList", render() { return pageShell(this, `<section class="public-blog-grid" id="publicBlogList"><p class="loading-state">Loading articles...</p></section>`); } },
-  { path: "/busquedas-clientes", alternate: "/en/client-requirements", lang: "es", title: "Búsquedas activas de compradores en Cancun", description: "Consulta de forma anónima qué propiedades buscan compradores activos y registra una propiedad compatible.", h1: "Qué propiedades buscan nuestros clientes", eyebrow: "Demanda activa", intro: "Perfiles anónimos de búsqueda por zona, tipo y presupuesto. Nunca mostramos datos personales.", cta: "Ver búsquedas", ctaHref: "#buyer-requirements", render() { return pageShell(this, `<section class="buyer-requirements-grid" id="buyerRequirementsPublic"><p class="loading-state">Cargando búsquedas...</p></section>`); } },
-  { path: "/en/client-requirements", alternate: "/busquedas-clientes", lang: "en", title: "Active Cancun buyer requirements", description: "Anonymized active buyer requirements by zone, property type and budget.", h1: "What our clients are looking for", eyebrow: "Active demand", intro: "Anonymous search profiles by zone, property type and budget. Personal data is never displayed.", cta: "View requirements", ctaHref: "#buyer-requirements", render() { return pageShell(this, `<section class="buyer-requirements-grid" id="buyerRequirementsPublic"><p class="loading-state">Loading requirements...</p></section>`); } },
+  { path: "/busquedas-clientes", alternate: "/en/client-requirements", lang: "es", title: "Búsquedas activas de compradores en Cancún", description: "Consulta de forma anónima qué propiedades buscan compradores activos y registra una propiedad compatible.", h1: "Qué propiedades buscan nuestros clientes", eyebrow: "Demanda activa", intro: "Perfiles anónimos de búsqueda por zona, tipo y presupuesto. Nunca mostramos datos personales.", cta: "Ver búsquedas", ctaHref: "#buyerRequirementsPublic", render() { return pageShell(this, `<section class="buyer-requirements-grid" id="buyerRequirementsPublic" tabindex="-1"><p class="loading-state">Cargando búsquedas...</p></section>`); } },
+  { path: "/en/client-requirements", alternate: "/busquedas-clientes", lang: "en", title: "Active Cancun buyer requirements", description: "Anonymized active buyer requirements by zone, property type and budget.", h1: "What our clients are looking for", eyebrow: "Active demand", intro: "Anonymous search profiles by zone, property type and budget. Personal data is never displayed.", cta: "View requirements", ctaHref: "#buyerRequirementsPublic", render() { return pageShell(this, `<section class="buyer-requirements-grid" id="buyerRequirementsPublic" tabindex="-1"><p class="loading-state">Loading requirements...</p></section>`); } },
 ];
 
 pages.forEach((page) => {
@@ -1495,9 +1495,11 @@ function publicPages() {
 }
 
 function sitemapXml(baseUrl = DEFAULT_SITE_URL, properties = [], options = {}) {
-  const staticUrls = options.includeBlog === false
-    ? pages.filter((page) => !["/blog", "/en/blog"].includes(page.path))
-    : pages;
+  const staticUrls = pages.filter(page => {
+    if (page.path === "/blog") return options.includeBlog !== false;
+    if (page.path === "/en/blog") return options.includeBlog !== false && options.includeEnglishBlog !== false;
+    return true;
+  });
   const propertyUrls = properties.flatMap((property) => [
     { path: propertyPath(property, "es"), priority: "0.8", updated: property.updatedAt || property.createdAt },
     { path: propertyPath(property, "en"), priority: "0.7", updated: property.updatedAt || property.createdAt },

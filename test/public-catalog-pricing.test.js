@@ -96,11 +96,34 @@ test("AJAX catalog preserves legacy budgets in a search, removes them by chip an
   const base = "http://127.0.0.1:" + server.address().port;
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PCC_LAYOUT_CHROMIUM || undefined }); t.after(() => browser.close());
   const page = await browser.newPage();
-  await page.route("**/*", route => route.request().url().startsWith(base + "/") ? route.continue() : route.abort());
+  let releaseSearch;
+  const searchGate = new Promise(resolve => { releaseSearch = resolve; });
+  let searchRequests = 0;
+  await page.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.searchParams.get("q") === "Departamento" && url.searchParams.has("max")) {
+      searchRequests++;
+      await searchGate;
+    }
+    return route.continue();
+  });
   await page.goto(base + "/propiedades?operation=sale&currency=MXN&max=20000000");
+  const historyEntries = await page.evaluate(() => history.length);
+  const firstSearch = page.waitForRequest(req => new URL(req.url()).searchParams.get("q") === "Departamento");
   await page.locator('input[name="q"]').fill("Departamento");
+  await firstSearch;
   await page.locator('button[type="submit"][form="catalogFilters"]').click();
+  await page.locator('[data-catalog-view="map"]').click();
+  releaseSearch();
   await page.waitForFunction(() => window.mapMounts === 1);
+  assert.equal(new URL(page.url()).searchParams.get("view"), "map");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.catalogView), "map");
+  await page.locator('[data-catalog-view="list"]').click();
+  await page.locator('button[type="submit"][form="catalogFilters"]').click();
+  assert.equal(await page.evaluate(() => document.activeElement.matches(".catalog-result-bar")), true);
+  assert.equal(searchRequests, 1);
+  assert.equal(await page.evaluate(() => history.length), historyEntries + 1);
   assert.equal(requests.at(-1).get("currency"), "MXN"); assert.equal(requests.at(-1).get("max"), "20000000"); assert.equal(requests.at(-1).has("priceMode"), false);
   await page.locator('.catalog-chip[href*="operation=sale"]:not([href*="max="])').first().click();
   await page.waitForFunction(() => window.mapMounts === 2);

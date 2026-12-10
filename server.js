@@ -8,7 +8,7 @@ const { documentExpiresAt, purgeExpiredDocuments } = require("./pdf-retention");
 const session = require("express-session");
 const PgSession = require("connect-pg-simple")(session);
 const bcrypt = require("bcryptjs");
-const { ACCOUNT_ROLES, ACCOUNT_PERMISSIONS, passwordPolicyError, normalizeAccountRole, accountSession, internalRoleAllows } = require("./auth-utils");
+const { ACCOUNT_ROLES, ACCOUNT_PERMISSIONS, passwordPolicyError, normalizeAccountRole, accountSession, internalRoleAllows, adminPanelAccess } = require("./auth-utils");
 const PDFDocument = require("pdfkit");
 const sharp = require("sharp");
 const { drawPropertyPdf, preparePropertyPdfImages } = require("./pdf-property-sheet");
@@ -19,7 +19,7 @@ const { Pool } = require("pg");
 const { createExchangeRateService } = require("./exchange-rate");
 const { render: renderExchangeRate } = require("./exchange-rate-view");
 const { ensureDailyBlogSchema, createDailyBlogService, renderBlogParagraph, renderBlogSources } = require("./daily-blog");
-const { blogListQuery, paginateBlogRows, renderBlogList, blogArchiveHref } = require("./blog-list-view");
+const { blogListQuery, paginateBlogRows, renderBlogList, blogArchiveHref, blogHasEnglishSql } = require("./blog-list-view");
 const { applyDevelopmentCoverBatch } = require("./development-cover-publish");
 const { buildLocationSeedOptions, reconcileLocationSeedOptions } = require("./location-catalog");
 const packageMetadata = require("./package.json");
@@ -1485,6 +1485,7 @@ function toLocationOption(row) {
 function publicUser(user) {
   if (!user) return null;
   return {
+    ...(user.role === "admin" && { panelAccess: adminPanelAccess(user) }),
     id: user.id,
     role: user.role,
     name: user.name,
@@ -1635,6 +1636,17 @@ async function query(sql, params = []) {
 
 const whatsappService = createWhatsappService({ pool, query, uuid, secret: whatsappAuthSecret });
 
+function propertyPhotoCountSql(table) {
+  // Older demo listings stored the site's hero as their sole photo.
+  const demoCover = "'/assets/cancun-hotel-zone-hero-1280.webp'";
+  return `CASE
+    WHEN COALESCE(jsonb_array_length(${table}.images), 0) = 0 THEN
+      CASE WHEN ${table}.image IS NULL OR ${table}.image = ${demoCover} THEN 0 ELSE 1 END
+    WHEN pg_column_size(${table}.images) < 128 AND ${table}.images = jsonb_build_array(${demoCover}::text) THEN 0
+    ELSE jsonb_array_length(${table}.images)
+  END`;
+}
+
 const PROPERTY_SUMMARY_COLUMNS = `
   p.id, p.slug, p.title_es, p.title_en, p.type, p.publication_section, p.state, p.city, p.zone, p.neighborhood, p.address,
   p.latitude, p.longitude, p.map_place, p.location_precision, p.google_maps_url, p.operation,
@@ -1672,12 +1684,12 @@ const PROPERTY_SUMMARY_COLUMNS = `
     'stage', COALESCE(d.stage, ''),
     'amenities', d.amenities,
     'amenitiesPlanned', dp.development_data->'amenitiesPlanned',
-    'imageCount', GREATEST(COALESCE(jsonb_array_length(dp.images), 0), CASE WHEN dp.image IS NULL THEN 0 ELSE 1 END)
+    'imageCount', ${propertyPhotoCountSql("dp")}
   ) FROM developments d
     JOIN properties dp ON dp.id = d.property_id
     WHERE d.id = p.parent_development_id
     LIMIT 1) AS parent_development_record,
-  GREATEST(COALESCE(jsonb_array_length(p.images), 0), CASE WHEN p.image IS NULL THEN 0 ELSE 1 END)::int AS image_count
+  ${propertyPhotoCountSql("p")}::int AS image_count
 `;
 
 const EXTERNAL_PROPERTY_COLUMNS = `
@@ -2048,7 +2060,7 @@ async function hasPublishedBlogPosts(lang = "es") {
       `SELECT EXISTS (
          SELECT 1 FROM blog_posts
          WHERE status = 'published'
-           AND ($1::text = 'es' OR (NULLIF(BTRIM(title_en), '') IS NOT NULL AND NULLIF(BTRIM(content_en), '') IS NOT NULL))
+           AND ($1::text = 'es' OR ${blogHasEnglishSql})
        ) AS available`,
       [language]
     );
@@ -7009,7 +7021,7 @@ app.get("/api/admin/stats", requireRole("admin"), async (_req, res, next) => {
           (SELECT COUNT(*)::int FROM contacts WHERE contact_type = 'seller') AS seller_leads,
           (SELECT COUNT(*)::int FROM seller_accounts) AS users,
           (SELECT COUNT(*)::int FROM contacts) AS contacts,
-          (SELECT COUNT(*)::int FROM tasks WHERE status IN ('pending', 'in_progress')) AS pending_tasks,
+          (SELECT COUNT(*)::int FROM tasks WHERE status IN ('pending', 'in_progress', 'overdue')) AS pending_tasks,
           (SELECT COUNT(*)::int FROM tasks WHERE status IN ('pending', 'in_progress') AND due_date < NOW()) AS overdue_tasks,
           COALESCE((SELECT visits FROM app_metrics WHERE id = 1), 0)::int AS visits,
           COALESCE((SELECT searches FROM app_metrics WHERE id = 1), 0)::int AS searches,
@@ -10803,11 +10815,11 @@ function normalizeBlogInput(body, id) {
     id,
     slug: blogSlug(body.slug || titleEs, id),
     titleEs,
-    titleEn: String(body.titleEn || titleEs).trim().slice(0, 240),
+    titleEn: String(body.titleEn || "").trim().slice(0, 240),
     excerptEs: String(body.excerptEs || "").trim().slice(0, 600),
-    excerptEn: String(body.excerptEn || body.excerptEs || "").trim().slice(0, 600),
+    excerptEn: String(body.excerptEn || "").trim().slice(0, 600),
     contentEs,
-    contentEn: String(body.contentEn || contentEs).trim().slice(0, 50000),
+    contentEn: String(body.contentEn || "").trim().slice(0, 50000),
     coverImage: normalizeBlogCover(body.coverImage),
     contentImages: normalizeBlogContentImages(body.contentImages),
     status,
@@ -10884,7 +10896,7 @@ app.put("/api/admin/blog/:id", requireRole("admin"), async (req, res, next) => {
          content_es = $7, content_en = $8,
          cover_image = CASE WHEN $9::boolean THEN $10 ELSE cover_image END,
          content_images = CASE WHEN $11::boolean THEN $12::jsonb ELSE content_images END,
-         status = $13, author_name = $14, seo_title = $15, seo_description = $16,
+         status = $13, author_name = COALESCE($14,author_name), seo_title = COALESCE($15,seo_title), seo_description = COALESCE($16,seo_description),
          published_at = CASE WHEN $13 = 'published' THEN COALESCE(published_at, NOW()) ELSE published_at END,
          updated_at = NOW()
        WHERE id = $1 RETURNING *`,
@@ -10892,7 +10904,8 @@ app.put("/api/admin/blog/:id", requireRole("admin"), async (req, res, next) => {
         post.id, post.slug, post.titleEs, post.titleEn, post.excerptEs, post.excerptEn,
         post.contentEs, post.contentEn, post.coverImage !== undefined, post.coverImage,
         post.contentImages !== undefined, JSON.stringify(post.contentImages || []),
-        post.status, post.authorName, post.seoTitle, post.seoDescription,
+        post.status, req.body.authorName === undefined ? null : post.authorName,
+        req.body.seoTitle === undefined ? null : post.seoTitle, req.body.seoDescription === undefined ? null : post.seoDescription,
       ]
     );
     if (!result.rows[0]) {
@@ -12492,6 +12505,7 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
     /<meta\s+property="og:description"[\s\S]*?\/>/,
     `<meta property="og:description" content="${escapeHtml(seo.description)}" />`
   );
+  if (page?.article) html = replaceMetaTag(html, /<meta\s+property="og:type"[^>]*\/>/, '<meta property="og:type" content="article" />');
   html = replaceMetaTag(html, /<meta\s+property="og:url"[\s\S]*?\/>/, `<meta property="og:url" content="${escapeHtml(seo.canonical)}" />`);
   html = replaceMetaTag(html, /<meta\s+property="og:image"[\s\S]*?\/>/, `<meta property="og:image" content="${escapeHtml(seo.image)}" />`);
   html = replaceMetaTag(
@@ -12640,9 +12654,9 @@ if (indexNowKey) {
 
 app.get("/sitemap.xml", async (_req, res, next) => {
   try {
-    const blog = await query("SELECT slug, updated_at, (NULLIF(BTRIM(title_en), '') IS NOT NULL AND NULLIF(BTRIM(content_en), '') IS NOT NULL) AS has_english FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC");
+    const blog = await query(`SELECT slug, updated_at, ${blogHasEnglishSql} AS has_english FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC`);
     res.type("application/xml").send(
-      sitemapXml(siteUrl, await getPublicProperties(), { includeBlog: await hasPublishedBlogPosts(), blogPosts: blog.rows.map(row => ({ slug: row.slug, updatedAt: row.updated_at, hasEnglish: row.has_english })) })
+      sitemapXml(siteUrl, await getPublicProperties(), { includeBlog: blog.rows.length > 0, includeEnglishBlog: blog.rows.some(row => row.has_english), blogPosts: blog.rows.map(row => ({ slug: row.slug, updatedAt: row.updated_at, hasEnglish: row.has_english })) })
     );
   } catch (error) {
     next(error);
@@ -12694,7 +12708,8 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
       return;
     }
     const lang = req.path.startsWith("/en/") ? "en" : "es";
-    const hasEnglish = Boolean(String(post.titleEn || "").trim() && String(post.contentEn || "").trim());
+    const englishBody = String(post.contentEn || "").trim();
+    const hasEnglish = Boolean(String(post.titleEn || "").trim() && englishBody && englishBody !== post.contentEs.trim());
     if (lang === "en" && !hasEnglish) {
       res.status(404).send(await renderNotFoundHtml(req.path));
       return;
@@ -12709,8 +12724,8 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
       ...indexPage,
       path: pagePath,
       alternate,
-      title: `${title} | Puerto Cancun Center`,
-      description: excerpt || String(content).replace(/\s+/g, " ").slice(0, 190),
+      title: (lang === "es" && post.seoTitle) || `${title} | Puerto Cancun Center`,
+      description: (lang === "es" && post.seoDescription) || excerpt || String(content).replace(/\s+/g, " ").slice(0, 190),
       h1: title,
       article: {
         "@type": post.automationDate ? "NewsArticle" : "BlogPosting",

@@ -57,4 +57,18 @@ function internalRoleAllows(req, user) {
     (permissions.includes("catalogs:write") && matches(["/api/admin/location-options"]));
 }
 
-module.exports = {ACCOUNT_ROLES, ACCOUNT_PERMISSIONS, passwordPolicyError, normalizeAccountRole, accountSession, internalRoleAllows};
+// The panel reflects the same endpoint policy used by requireRole for each request.
+function adminPanelAccess(user) {
+  if (user.role !== "admin" || user.id === "admin-prueba" || ["admin", "super_admin"].includes(user.internalRole)) return null;
+  const resources = [
+    "stats", "properties", "developments", "listing-drafts", "external-properties", "portal-directory", "easybroker",
+    "location-options", "requests", "guest-sale-requests", "leads", "contacts", "valuations", "tasks", "buyers",
+    "tours", "messages", "notifications", "whatsapp", "property-search", "files", "file-folders", "documents",
+    "campaigns", "instagram", "analytics", "visitor-leads", "blog", "blog-automation", "copilot/features",
+    "copilot/feedback-summary", "copilot/query", "data-quality", "settings", "integrations", "users", "activity", "global-search"
+  ];
+  const allowed = method => resources.filter(resource => internalRoleAllows({method, path: `/api/admin/${resource}`}, user));
+  return { read: allowed("GET"), write: allowed("POST") };
+}
+
+module.exports = {ACCOUNT_ROLES, ACCOUNT_PERMISSIONS, passwordPolicyError, normalizeAccountRole, accountSession, internalRoleAllows, adminPanelAccess};

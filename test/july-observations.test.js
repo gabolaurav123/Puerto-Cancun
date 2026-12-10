@@ -52,7 +52,11 @@ test("blog, calculadora y búsquedas de compradores tienen superficie pública",
   assert.match(serverSource, /app\.post\("\/api\/admin\/blog"/);
   assert.match(renderSeoPage("/calculadora-hipotecaria"), /mortgageCalculatorForm/);
   assert.match(renderSeoPage("/blog"), /publicBlogList/);
-  assert.match(renderSeoPage("/busquedas-clientes"), /buyerRequirementsPublic/);
+  for (const route of ["/busquedas-clientes", "/en/client-requirements"]) {
+    const html = renderSeoPage(route);
+    assert.match(html, /href="#buyerRequirementsPublic"/);
+    assert.match(html, /id="buyerRequirementsPublic" tabindex="-1"/);
+  }
 });
 
 test("marketing e IA producen entregables de contenido y una propuesta visual", () => {

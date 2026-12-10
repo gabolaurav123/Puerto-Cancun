@@ -8,7 +8,7 @@ const root = path.join(__dirname, "..");
 const serverSource = fs.readFileSync(path.join(root, "server.js"), "utf8");
 const appSource = fs.readFileSync(path.join(root, "app.js"), "utf8");
 const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const modal = index.slice(index.indexOf('<div class="modal-backdrop" id="guestSaleModal"'), index.indexOf('<div class="modal-backdrop" id="externalShareModal"'));
+const modal = index.slice(index.indexOf('<div class="modal-backdrop" id="guestSaleModal"'), index.indexOf('<div class="modal-backdrop" id="authModal"'));
 const handlerSource = serverSource.slice(serverSource.indexOf('app.post("/api/guest-sale-requests"'), serverSource.indexOf('\nconst inquiryChannels ='));
 const functionSource = name => { const match = appSource.match(new RegExp(`(?:async )?function ${name}\\([^]*?\\n}`)); assert.ok(match, name); return match[0]; };
 

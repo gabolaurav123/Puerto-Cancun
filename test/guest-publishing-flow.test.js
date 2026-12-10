@@ -118,3 +118,23 @@ test("late guest draft reads cannot write into a different signed-in account", a
   await pending;
   assert.equal(saved, false);
 });
+
+test("saved-search budget requests currency, operation and a period for rent", () => {
+  const help = { hidden: true };
+  const fields = { maxPrice: { valueAsNumber: NaN }, operation: { value: "" }, currency: {}, rentPeriod: {} };
+  const update = vm.runInNewContext(`(${extract("updateSavedSearchBudget")})`, { $: () => help });
+  const check = (hasBudget, requiresPeriod) => {
+    update({ elements: fields });
+    assert.equal(fields.currency.required, hasBudget);
+    assert.equal(fields.operation.required, hasBudget);
+    assert.equal(fields.rentPeriod.required, requiresPeriod);
+    assert.equal(help.hidden, !hasBudget);
+  };
+  check(false, false);
+  fields.maxPrice.valueAsNumber = 1875.25;
+  check(true, false);
+  fields.operation.value = "rent";
+  check(true, true);
+  fields.maxPrice.valueAsNumber = NaN;
+  check(false, false);
+});

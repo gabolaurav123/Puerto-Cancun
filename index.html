@@ -430,7 +430,7 @@
                 <span data-i18n="typeLand">Terrenos</span>
                 <img src="/assets/cancun-hotel-zone-hero-1280.webp" alt="Terrenos en Cancún" loading="lazy" width="700" height="394" />
               </a>
-              <a href="/preventas-cancun">
+              <a href="/propiedades/desarrollos-cancun">
                 <span data-i18n="typeDevelopments">Desarrollos</span>
                 <img src="/assets/cancun-hotel-zone-hero-768.webp" alt="Desarrollos inmobiliarios en Cancún" loading="lazy" width="700" height="394" />
               </a>
@@ -585,30 +585,30 @@
         </div>
         <nav class="seller-panel-nav" aria-label="Secciones de mi cuenta">
           <button class="active" type="button" data-seller-section="sale"><i data-lucide="badge-dollar-sign"></i><span data-i18n="sellerPublish">Anunciar propiedad</span></button>
-          <button type="button" data-seller-section="requests"><i data-lucide="messages-square"></i><span>Mis solicitudes</span></button>
-          <button type="button" data-seller-section="favorites"><i data-lucide="heart"></i><span>Favoritos</span></button>
-          <button type="button" data-seller-section="searches"><i data-lucide="bell-ring"></i><span>Búsquedas</span></button>
-          <button type="button" data-seller-section="tours"><i data-lucide="calendar-check"></i><span>Mis visitas</span></button>
-          <button type="button" data-seller-section="services"><i data-lucide="badge-check"></i><span>Asesoría</span></button>
+          <button type="button" data-seller-section="requests"><i data-lucide="messages-square"></i><span data-i18n="myRequests">Mis solicitudes</span></button>
+          <button type="button" data-seller-section="favorites"><i data-lucide="heart"></i><span data-i18n="ownerFavorites">Favoritos</span></button>
+          <button type="button" data-seller-section="searches"><i data-lucide="bell-ring"></i><span data-i18n="ownerSearches">Búsquedas</span></button>
+          <button type="button" data-seller-section="tours"><i data-lucide="calendar-check"></i><span data-i18n="ownerTours">Mis visitas</span></button>
+          <button type="button" data-seller-section="services"><i data-lucide="badge-check"></i><span data-i18n="ownerServices">Asesoría</span></button>
         </nav>
         <div class="seller-action-grid" data-seller-panel-section="services" hidden>
           <article class="seller-action-card">
             <span>1</span>
-            <h3>Vender mi propiedad</h3>
-            <p>Envía el expediente completo para revisión y posible publicación.</p>
-            <button class="text-button" type="button" data-seller-flow="sale">Abrir formulario</button>
+            <h3 data-i18n="ownerSell">Vender mi propiedad</h3>
+            <p data-i18n="ownerSellHelp">Envía el expediente completo para revisión y posible publicación.</p>
+            <button class="text-button" type="button" data-seller-flow="sale" data-i18n="ownerOpenForm">Abrir formulario</button>
           </article>
           <article class="seller-action-card">
             <span>2</span>
-            <h3>Solicitar valoración</h3>
-            <p>Recibe un rango orientativo antes de decidir si publicas.</p>
-            <button class="text-button" type="button" data-seller-flow="valuation">Solicitar valoración</button>
+            <h3 data-i18n="ownerValuate">Solicitar valoración</h3>
+            <p data-i18n="ownerValuateHelp">Recibe un rango orientativo antes de decidir si publicas.</p>
+            <button class="text-button" type="button" data-seller-flow="valuation" data-i18n="ownerValuate">Solicitar valoración</button>
           </article>
           <article class="seller-action-card">
             <span>3</span>
-            <h3>Validar precio</h3>
-            <p>Confirma si el precio que tienes en mente parece competitivo.</p>
-            <button class="text-button" type="button" data-seller-flow="price_validation">Validar precio</button>
+            <h3 data-i18n="ownerReview">Validar precio</h3>
+            <p data-i18n="ownerReviewHelp">Confirma si el precio que tienes en mente parece competitivo.</p>
+            <button class="text-button" type="button" data-seller-flow="price_validation" data-i18n="ownerReview">Validar precio</button>
           </article>
           <article class="seller-action-card">
             <span>4</span>
@@ -620,8 +620,8 @@
         <aside class="seller-notification-drawer" id="sellerNotificationDrawer" hidden>
           <div class="drawer-heading">
             <div>
-              <span class="eyebrow">ACTUALIZACIONES</span>
-              <h2>Notificaciones</h2>
+              <span class="eyebrow" data-i18n="ownerUpdates">ACTUALIZACIONES</span>
+              <h2 data-i18n="ownerNotices">Notificaciones</h2>
             </div>
             <button class="icon-button" type="button" id="closeSellerNotifications" title="Cerrar">
               <i data-lucide="x"></i>
@@ -632,35 +632,36 @@
         <section class="seller-account-tools" aria-label="Herramientas de mi cuenta">
           <article class="panel-card seller-library-card" data-seller-panel-section="favorites" hidden>
             <div class="admin-module-heading">
-              <div><span class="eyebrow">MI COLECCIÓN</span><h2>Favoritos</h2><p>Reúne aquí las propiedades que te interesan para compararlas, consultar sus detalles o solicitar una visita.</p></div>
+              <div><span class="eyebrow" data-i18n="ownerCollection">MI COLECCIÓN</span><h2 data-i18n="ownerFavorites">Favoritos</h2><p data-i18n="ownerCollectionHelp">Reúne aquí las propiedades que te interesan para compararlas, consultar sus detalles o solicitar una visita.</p></div>
             </div>
             <div class="seller-property-list" id="sellerFavorites"></div>
           </article>
           <article class="panel-card seller-searches-card" data-seller-panel-section="searches" hidden>
             <div class="admin-module-heading">
-              <div><span class="eyebrow">SEGUIMIENTO</span><h2>Búsquedas y alertas</h2><p>Guarda lo que buscas: tipo de propiedad, zona y presupuesto. Cuando encontremos una coincidencia, podrás verla aquí y recibir avisos por los canales que elijas.</p></div>
+              <div><span class="eyebrow" data-i18n="ownerTracking">SEGUIMIENTO</span><h2 data-i18n="ownerAlerts">Búsquedas y alertas</h2><p data-i18n="ownerAlertsHelp">Guarda lo que buscas: tipo de propiedad, zona y presupuesto. Cuando encontremos una coincidencia, podrás verla aquí y recibir avisos por los canales que elijas.</p></div>
             </div>
             <form id="savedSearchForm" class="module-form-grid compact-form">
-              <label><span>Nombre</span><input name="name" maxlength="100" placeholder="Ej. Departamentos frente al mar" required /></label>
-              <label><span>Consulta</span><input name="query" maxlength="600" placeholder="Ej. 2 recámaras hasta 700 mil USD" /></label>
-              <label><span>Tipo</span><select name="propertyType"><option value="">Cualquiera</option><option>Casa</option><option>Departamento</option><option>Terreno</option><option>Comercial</option><option>Preventa</option></select></label>
-              <label><span>Zona</span><select name="location" data-location-select="zone"><option value="">Cualquier zona</option></select></label>
-              <label><span>Operación</span><select name="operation"><option value="">Sin seleccionar</option><option value="sale">Venta</option><option value="rent">Renta</option></select></label>
-              <label><span>Periodo de renta</span><select name="rentPeriod"><option value="">Sin seleccionar</option><option value="month">Mensual</option><option value="day">Diario</option><option value="year">Anual</option></select></label>
-              <label><span>Precio máximo</span><input name="maxPrice" type="number" min="0" step="1000" /></label>
-              <label><span>Moneda</span><select name="currency"><option value="">Cualquiera</option><option>USD</option><option>MXN</option></select></label>
-              <label class="check-field"><input name="alertsEnabled" type="checkbox" /><span>Recibir avisos en mi panel</span></label>
-              <label class="check-field"><input name="emailEnabled" type="checkbox" /><span>También por correo</span></label>
-              <label class="check-field"><input name="whatsappEnabled" type="checkbox" /><span>También por WhatsApp</span></label>
-              <label class="check-field"><input name="consent" type="checkbox" /><span>Acepto recibir avisos relacionados con esta búsqueda.</span></label>
+              <label><span data-i18n="name">Nombre</span><input name="name" maxlength="100" placeholder="Ej. Departamentos frente al mar" data-i18n-placeholder="ownerExampleSearch" required /></label>
+              <label><span data-i18n="ownerQuery">Consulta</span><input name="query" maxlength="600" placeholder="Ej. 2 recámaras hasta 700 mil USD" data-i18n-placeholder="ownerExampleQuery" /></label>
+              <label><span data-i18n="filterType">Tipo</span><select name="propertyType"><option value="" data-i18n="ownerAny">Cualquiera</option><option value="Casa" data-i18n="ownerHouseType">Casa</option><option value="Departamento" data-i18n="externalCondo">Departamento</option><option value="Terreno" data-i18n="ownerLandType">Terreno</option><option value="Comercial" data-i18n="typeCommercial">Comercial</option><option value="Preventa" data-i18n="ownerPresaleType">Preventa</option></select></label>
+              <label><span data-i18n="filterZone">Zona</span><select name="location" data-location-select="zone"><option value="" data-i18n="ownerAnyZone">Cualquier zona</option></select></label>
+              <label><span data-i18n="ownerOperation">Operación</span><select name="operation"><option value="" data-i18n="ownerNoSelection">Sin seleccionar</option><option value="sale" data-i18n="ownerSale">Venta</option><option value="rent" data-i18n="ownerRent">Renta</option></select></label>
+              <label><span data-i18n="ownerPeriod">Periodo de renta</span><select name="rentPeriod"><option value="" data-i18n="ownerNoSelection">Sin seleccionar</option><option value="month" data-i18n="editorMonth">Mensual</option><option value="day" data-i18n="editorDay">Diario</option><option value="year" data-i18n="editorYear">Anual</option></select></label>
+              <label><span data-i18n="externalMax">Precio máximo</span><input name="maxPrice" type="number" min="0" step="0.01" aria-describedby="savedSearchBudgetHelp" /></label>
+              <label><span data-i18n="currency">Moneda</span><select name="currency"><option value="" data-i18n="ownerAny">Cualquiera</option><option>USD</option><option>MXN</option></select></label>
+              <p class="span-2" id="savedSearchBudgetHelp" data-i18n="ownerBudgetHelp" hidden>Para comparar precios, elige la moneda y si buscas compra o renta. En rentas, indica también el periodo.</p>
+              <label class="check-field"><input name="alertsEnabled" type="checkbox" /><span data-i18n="ownerPanelAlerts">Recibir avisos en mi panel</span></label>
+              <label class="check-field"><input name="emailEnabled" type="checkbox" /><span data-i18n="ownerEmailAlerts">También por correo</span></label>
+              <label class="check-field"><input name="whatsappEnabled" type="checkbox" /><span data-i18n="ownerWaAlerts">También por WhatsApp</span></label>
+              <label class="check-field"><input name="consent" type="checkbox" /><span data-i18n="ownerAlertConsent">Acepto recibir avisos relacionados con esta búsqueda.</span></label>
               <p class="alert-capability-status span-2" id="sellerAlertCapabilities">Las alertas internas siempre están disponibles.</p>
-              <div class="form-actions span-2"><button class="primary-button" type="submit"><i data-lucide="bell-plus"></i><span>Guardar búsqueda</span></button></div>
+              <div class="form-actions span-2"><button class="primary-button" type="submit"><i data-lucide="bell-plus"></i><span data-i18n="ownerSaveSearch">Guardar búsqueda</span></button></div>
             </form>
             <p class="form-message" id="savedSearchMessage"></p>
             <div class="saved-search-list" id="sellerSavedSearches"></div>
           </article>
           <article class="panel-card seller-tours-card" data-seller-panel-section="tours" hidden>
-            <div class="admin-module-heading"><div><span class="eyebrow">AGENDA</span><h2>Mis visitas</h2><p>Revisa las visitas que solicitaste y la respuesta del asesor. Puedes solicitar una nueva desde la propiedad que te interesa.</p></div></div>
+            <div class="admin-module-heading"><div><span class="eyebrow" data-i18n="ownerSchedule">AGENDA</span><h2 data-i18n="ownerTours">Mis visitas</h2><p data-i18n="ownerTourHelp">Revisa las visitas que solicitaste y la respuesta del asesor. Puedes solicitar una nueva desde la propiedad que te interesa.</p></div></div>
             <div class="seller-tour-list" id="sellerTours"></div>
           </article>
         </section>
@@ -677,7 +678,7 @@
         <article class="panel-card seller-service-card" id="sellerServiceCard" data-seller-panel-section="service-form" hidden>
           <div class="admin-module-heading">
             <div>
-              <span class="eyebrow">SERVICIO DEL ASESOR</span>
+              <span class="eyebrow" data-i18n="ownerService">SERVICIO DEL ASESOR</span>
               <h2 id="sellerServiceTitle">Solicitar valoración</h2>
               <p id="sellerServiceHint">Este flujo se registra por separado de una solicitud de venta.</p>
             </div>
@@ -816,7 +817,7 @@
                 </label>
                 <label>
                   <span data-i18n="price">Precio</span>
-                  <input name="price" type="number" min="0" step="1000" required />
+                  <input name="price" type="number" min="0" step="0.01" required />
                 </label>
               </div>
               <div class="form-row">
@@ -886,14 +887,14 @@
                   <input name="area" type="number" min="0" step="0.01" />
                 </label>
                 <label>
-                  <span>Estacionamientos</span>
+                  <span data-i18n="externalParking">Estacionamientos</span>
                   <input name="parking" type="number" min="0" />
                 </label>
               </div>
               <label>
-                <span>Amenidades</span>
+                <span data-i18n="externalAmenities">Amenidades</span>
                 <input name="amenities" placeholder="Alberca, marina, gimnasio, seguridad" />
-                <small>Separa cada amenidad con una coma.</small>
+                <small data-i18n="ownerAmenitiesHelp">Separa cada amenidad con una coma.</small>
               </label>
               <label>
                 <span data-i18n="description">Descripcion</span>
@@ -919,8 +920,8 @@
           <article class="panel-card" data-seller-panel-section="requests" hidden>
             <div class="admin-module-heading">
               <div>
-                <h2>Mis solicitudes y respuestas</h2>
-                <p>Consulta estado, siguiente paso, archivos y mensajes del asesor.</p>
+                <h2 data-i18n="ownerReplies">Mis solicitudes y respuestas</h2>
+                <p data-i18n="ownerRepliesHelp">Consulta estado, siguiente paso, archivos y mensajes del asesor.</p>
               </div>
             </div>
             <div class="request-list" id="sellerRequests"></div>
@@ -1509,19 +1510,19 @@
             </label>
             <label>
               <span data-i18n="price">Precio esperado</span>
-              <input name="expectedPrice" type="number" min="0" step="1000" />
+              <input name="expectedPrice" type="number" min="0" step="0.01" />
             </label>
             <label>
               <span data-i18n="suggestedPrice">Precio sugerido</span>
-              <input name="suggestedPrice" type="number" min="0" step="1000" />
+              <input name="suggestedPrice" type="number" min="0" step="0.01" />
             </label>
             <label>
               <span>Rango bajo</span>
-              <input name="lowRange" type="number" min="0" step="1000" />
+              <input name="lowRange" type="number" min="0" step="0.01" />
             </label>
             <label>
               <span>Rango alto</span>
-              <input name="highRange" type="number" min="0" step="1000" />
+              <input name="highRange" type="number" min="0" step="0.01" />
             </label>
             <label>
               <span>Nivel de confianza</span>
@@ -1593,7 +1594,8 @@
               <textarea id="propertySearchCriteria" name="criteria" minlength="12" maxlength="2500" rows="4" required placeholder="Departamento en venta en Puerto Cancún, hasta 600,000 USD, 2 recámaras, 2 baños y acceso controlado." aria-describedby="propertySearchHelp"></textarea>
             </label>
             <small id="propertySearchHelp">Incluye zona, venta o renta, presupuesto y características importantes. Describe el inmueble sin datos personales del cliente.</small>
-            <div class="property-search-actions"><button class="primary-button" type="submit">Buscar en portales</button><button class="ghost-button" type="button" data-property-search-clear>Limpiar</button></div>
+            <small id="propertySearchAvailability" role="status" aria-live="polite" data-property-search-availability></small>
+            <div class="property-search-actions"><button class="primary-button" type="submit" aria-describedby="propertySearchAvailability" disabled>Buscar en portales</button><button class="ghost-button" type="button" data-property-search-refresh hidden>Volver a comprobar</button><button class="ghost-button" type="button" data-property-search-clear>Limpiar</button></div>
           </form>
           <p role="status" aria-live="polite" data-property-search-status></p>
           <div data-property-search-results hidden></div>
@@ -2103,13 +2105,13 @@
             <form id="blogForm" class="module-form-grid">
               <input name="id" type="hidden" />
               <label><span>Título en español</span><input name="titleEs" required maxlength="220" /></label>
-              <label><span>Título en inglés</span><input name="titleEn" required maxlength="220" /></label>
+              <label><span data-i18n="blogOptionalEnglishTitle">Título en inglés (opcional)</span><input name="titleEn" maxlength="220" /></label>
               <label><span>Slug / URL</span><input name="slug" placeholder="se genera automáticamente" /></label>
               <label><span>Estado</span><select name="status"><option value="draft">Borrador</option><option value="published">Publicado</option><option value="archived">Archivado</option></select></label>
               <label class="span-2"><span>Resumen en español</span><textarea name="excerptEs" rows="3" maxlength="600"></textarea></label>
               <label class="span-2"><span>Resumen en inglés</span><textarea name="excerptEn" rows="3" maxlength="600"></textarea></label>
               <label class="span-2"><span>Contenido en español</span><textarea name="contentEs" rows="10" required maxlength="50000"></textarea></label>
-              <label class="span-2"><span>Contenido en inglés</span><textarea name="contentEn" rows="10" required maxlength="50000"></textarea></label>
+              <label class="span-2"><span data-i18n="blogOptionalEnglishContent">Contenido en inglés (opcional)</span><textarea name="contentEn" rows="10" maxlength="50000"></textarea><small data-i18n="blogTranslationHelp">La edición en inglés aparece al completar su título y su contenido traducido.</small></label>
               <section class="blog-media-fields span-2" aria-labelledby="blogMediaHeading">
                 <div>
                   <span class="eyebrow">IMÁGENES DEL ARTÍCULO</span>
@@ -2399,8 +2401,8 @@
               <label><span data-i18n="filterZone">Zona</span><select id="externalPropertyZoneFilter"><option value="" data-i18n="allZonesShort">Todas</option></select></label>
               <label><span data-i18n="externalOperation">Operación</span><select id="externalPropertyOperationFilter"><option value="" data-i18n="allZonesShort">Todas</option><option value="sale" data-i18n="sale">Venta</option><option value="rent" data-i18n="rent">Renta</option></select></label>
               <label><span data-i18n="externalAvailability">Disponibilidad</span><select id="externalPropertyStatusFilter"><option value="" data-i18n="externalActive">Activas</option><option value="available" data-i18n="externalAvailable">Disponible</option><option value="draft" data-i18n="statusDraft">Borrador</option><option value="reserved" data-i18n="externalReserved">Reservada</option><option value="unavailable" data-i18n="externalUnavailable">No disponible</option><option value="sold" data-i18n="statusSold">Vendida</option><option value="rented" data-i18n="statusRented">Rentada</option><option value="archived" data-i18n="statusArchived">Archivada</option></select></label>
-              <label><span data-i18n="externalMin">Precio mínimo</span><input id="externalPropertyMinPrice" type="number" min="0" step="1000" /></label>
-              <label><span data-i18n="externalMax">Precio máximo</span><input id="externalPropertyMaxPrice" type="number" min="0" step="1000" /></label>
+              <label><span data-i18n="externalMin">Precio mínimo</span><input id="externalPropertyMinPrice" type="number" min="0" step="0.01" /></label>
+              <label><span data-i18n="externalMax">Precio máximo</span><input id="externalPropertyMaxPrice" type="number" min="0" step="0.01" /></label>
               <label><span data-i18n="externalSort">Ordenar</span><select id="externalPropertySort"><option value="updated_desc" data-i18n="externalRecent">Actualización reciente</option><option value="updated_asc" data-i18n="externalOldest">Actualización antigua</option><option value="title_asc" data-i18n="externalTitleAZ">Título A-Z</option><option value="title_desc" data-i18n="externalTitleZA">Título Z-A</option><option value="price_asc" data-i18n="externalPriceAsc">Precio menor a mayor</option><option value="price_desc" data-i18n="externalPriceDesc">Precio mayor a menor</option></select></label>
               <button class="ghost-button" id="clearExternalPropertyFilters" type="button"><i data-lucide="x"></i><span data-i18n="externalClear">Limpiar</span></button>
                 </div>
@@ -2982,6 +2984,80 @@
       </div>
       <div id="adminNotifications" class="notification-list"></div>
     </aside>
+    <div class="modal-backdrop" id="externalShareModal" hidden>
+      <section class="modal-card external-share-modal" role="dialog" aria-modal="true" aria-labelledby="externalShareTitle">
+        <button class="modal-close" type="button" data-close-external-share aria-label="Cerrar"><i data-lucide="x"></i></button>
+        <span class="external-badge">EXT</span>
+        <h2 id="externalShareTitle" data-i18n="externalShareTitle">Compartir publicación externa</h2>
+        <p id="externalSharePropertyTitle"></p>
+        <form id="externalShareForm" class="stacked-form">
+          <input name="propertyId" type="hidden" />
+          <fieldset class="external-share-options">
+            <legend data-i18n="externalVisible">¿Qué datos podrá ver el cliente?</legend>
+            <label><input type="radio" name="includeContact" value="false" checked /><span><i data-lucide="shield-check"></i><b data-i18n="externalNoContact">Sin datos de contacto</b><small data-i18n="externalNoContactHelp">Comparte únicamente la información confirmada de la propiedad.</small></span></label>
+            <label><input type="radio" name="includeContact" value="true" /><span><i data-lucide="contact"></i><b data-i18n="externalWithContact">Con datos de contacto</b><small data-i18n="externalWithContactHelp">Incluye nombre, empresa, teléfono, WhatsApp y correo del colaborador.</small></span></label>
+          </fieldset>
+          <p class="external-share-security"><i data-lucide="lock-keyhole"></i><span data-i18n="externalSharePolicy">El enlace vence en 7 días, no aparece en Google y siempre muestra la identificación EXT.</span></p>
+          <button class="primary-button external-whatsapp-button" type="submit"><i data-lucide="message-circle"></i><span data-i18n="externalPrepareMessage">Preparar en WhatsApp</span></button>
+          <p class="form-message" id="externalShareMessage" aria-live="polite"></p>
+          <a class="mini-button primary pdf-share-fallback" id="externalShareFallback" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir WhatsApp de nuevo</a>
+        </form>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="pdfShareModal" hidden>
+      <section class="modal-card pdf-share-modal" role="dialog" aria-modal="true" aria-labelledby="pdfShareTitle">
+        <button class="modal-close" type="button" data-close-pdf-share aria-label="Cerrar"><i data-lucide="x"></i></button>
+        <span class="eyebrow">FICHA COMERCIAL</span>
+        <h2 id="pdfShareTitle">Compartir ficha PDF</h2>
+        <p>La ficha y su enlace vencerán a las 72 horas de generar el PDF. El archivo se prepara cuando eliges un canal.</p>
+        <form id="pdfShareForm" class="stacked-form">
+          <input name="documentId" type="hidden" />
+          <label class="property-picker-field" data-pdf-share-property-field><span>Buscar propiedad o desarrollo</span><input id="pdfSharePropertySearch" type="search" autocomplete="off" placeholder="MLS, título o zona" aria-controls="pdfSharePropertyMatches" aria-autocomplete="list" /><div class="property-search-matches" id="pdfSharePropertyMatches" hidden></div><select name="propertyId" id="pdfSharePropertySelect" hidden></select></label>
+          <label class="share-mode-toggle"><span><b>Sin datos de contacto</b><small>Actívalo para compartir la ficha neutra.</small></span><input name="neutral" type="checkbox" /></label>
+          <div class="share-channel-grid">
+            <button type="button" data-pdf-share-channel="whatsapp"><i data-lucide="message-circle"></i><span>WhatsApp</span></button>
+            <button type="button" data-pdf-share-channel="facebook"><i data-lucide="share-2"></i><span>Facebook</span></button>
+            <button type="button" data-pdf-share-channel="instagram"><i data-lucide="image"></i><span>Instagram</span></button>
+          </div>
+          <p class="form-message" id="pdfShareMessage" aria-live="polite"></p>
+          <a class="mini-button primary pdf-share-fallback" id="pdfShareFallback" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir canal de nuevo</a>
+        </form>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="propertyQualityModal" hidden>
+      <section class="property-detail-modal quality-review-modal" role="dialog" aria-modal="true" aria-labelledby="propertyQualityTitle">
+        <button class="modal-close" type="button" data-close-quality-review aria-label="Cerrar"><i data-lucide="x"></i></button>
+        <span class="eyebrow">CALIDAD Y VIGENCIA</span>
+        <h2 id="propertyQualityTitle">Revisión de publicación</h2>
+        <div id="propertyQualityContent"></div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="contactIntelligenceModal" hidden>
+      <section class="property-detail-modal contact-intelligence-modal" role="dialog" aria-modal="true" aria-labelledby="contactIntelligenceTitle">
+        <button class="modal-close" type="button" data-close-contact-intelligence aria-label="Cerrar"><i data-lucide="x"></i></button>
+        <span class="eyebrow">CRM VERIFICABLE</span>
+        <h2 id="contactIntelligenceTitle">Detalle del contacto</h2>
+        <div id="contactIntelligenceContent" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <dialog id="listingPublishDialog" class="listing-publish-dialog" aria-labelledby="listingPublishTitle">
+      <form method="dialog">
+        <h2 id="listingPublishTitle">Guardar publicación</h2>
+        <p id="listingPublishName"></p>
+        <fieldset class="publication-visibility-options">
+          <legend data-i18n="editorVisible">¿Será visible en la web pública?</legend>
+          <label><input type="radio" name="visibility" id="listingPublishPublic" value="public" /><span><strong data-i18n="editorPublish">Sí, publicar en la web</strong><small data-i18n="editorPublishHelp">Se requiere al menos una foto. La ficha quedará activa.</small></span></label>
+          <label><input type="radio" name="visibility" id="listingPublishPrivate" value="private" checked /><span><strong data-i18n="editorPrivate">No, guardar en privado</strong><small data-i18n="editorPrivateHelp">Solo el equipo podrá verla en el inventario.</small></span></label>
+        </fieldset>
+        <label class="checkbox-row"><input type="checkbox" id="listingPublishFeatured" /><span data-i18n="editorFeature">Destacar cuando esté visible en la web</span></label>
+        <div class="form-actions"><button class="primary-button" type="submit" value="save" data-i18n="editorConfirmSave">Guardar</button><button class="ghost-button" type="submit" value="cancel" autofocus data-i18n="editorBackToFields">Volver al editor</button></div>
+      </form>
+    </dialog>
+    <dialog id="draftPreviewDialog" class="listing-publish-dialog" aria-labelledby="draftPreviewTitle"><h2 id="draftPreviewTitle" data-i18n="editorPreviewTitle">Vista previa del borrador</h2><div id="draftPreviewContent"></div><form method="dialog"><button class="ghost-button" data-i18n="editorClosePreview">Cerrar</button></form></dialog>
     <!-- PRIVATE_PANEL_END -->
 
     <div class="toast-stack" id="toastStack" aria-live="polite"></div>
@@ -3103,48 +3179,6 @@
           <button class="outline-dark-button" type="button" data-guest-skip-register><i data-lucide="message-circle"></i><span data-i18n="guestSkipRegister">Omitir y anunciar</span></button>
         </div>
         <button class="text-button" type="button" data-close-guest-register data-i18n="guestBackToDetails">Volver a mis datos</button>
-      </section>
-    </div>
-
-    <div class="modal-backdrop" id="externalShareModal" hidden>
-      <section class="modal-card external-share-modal" role="dialog" aria-modal="true" aria-labelledby="externalShareTitle">
-        <button class="modal-close" type="button" data-close-external-share aria-label="Cerrar"><i data-lucide="x"></i></button>
-        <span class="external-badge">EXT</span>
-        <h2 id="externalShareTitle" data-i18n="externalShareTitle">Compartir publicación externa</h2>
-        <p id="externalSharePropertyTitle"></p>
-        <form id="externalShareForm" class="stacked-form">
-          <input name="propertyId" type="hidden" />
-          <fieldset class="external-share-options">
-            <legend data-i18n="externalVisible">¿Qué datos podrá ver el cliente?</legend>
-            <label><input type="radio" name="includeContact" value="false" checked /><span><i data-lucide="shield-check"></i><b data-i18n="externalNoContact">Sin datos de contacto</b><small data-i18n="externalNoContactHelp">Comparte únicamente la información confirmada de la propiedad.</small></span></label>
-            <label><input type="radio" name="includeContact" value="true" /><span><i data-lucide="contact"></i><b data-i18n="externalWithContact">Con datos de contacto</b><small data-i18n="externalWithContactHelp">Incluye nombre, empresa, teléfono, WhatsApp y correo del colaborador.</small></span></label>
-          </fieldset>
-          <p class="external-share-security"><i data-lucide="lock-keyhole"></i><span data-i18n="externalSharePolicy">El enlace vence en 7 días, no aparece en Google y siempre muestra la identificación EXT.</span></p>
-          <button class="primary-button external-whatsapp-button" type="submit"><i data-lucide="message-circle"></i><span data-i18n="externalPrepareMessage">Preparar en WhatsApp</span></button>
-          <p class="form-message" id="externalShareMessage" aria-live="polite"></p>
-          <a class="mini-button primary pdf-share-fallback" id="externalShareFallback" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir WhatsApp de nuevo</a>
-        </form>
-      </section>
-    </div>
-
-    <div class="modal-backdrop" id="pdfShareModal" hidden>
-      <section class="modal-card pdf-share-modal" role="dialog" aria-modal="true" aria-labelledby="pdfShareTitle">
-        <button class="modal-close" type="button" data-close-pdf-share aria-label="Cerrar"><i data-lucide="x"></i></button>
-        <span class="eyebrow">FICHA COMERCIAL</span>
-        <h2 id="pdfShareTitle">Compartir ficha PDF</h2>
-        <p>La ficha y su enlace vencerán a las 72 horas de generar el PDF. El archivo se prepara cuando eliges un canal.</p>
-        <form id="pdfShareForm" class="stacked-form">
-          <input name="documentId" type="hidden" />
-          <label class="property-picker-field" data-pdf-share-property-field><span>Buscar propiedad o desarrollo</span><input id="pdfSharePropertySearch" type="search" autocomplete="off" placeholder="MLS, título o zona" aria-controls="pdfSharePropertyMatches" aria-autocomplete="list" /><div class="property-search-matches" id="pdfSharePropertyMatches" hidden></div><select name="propertyId" id="pdfSharePropertySelect" hidden></select></label>
-          <label class="share-mode-toggle"><span><b>Sin datos de contacto</b><small>Actívalo para compartir la ficha neutra.</small></span><input name="neutral" type="checkbox" /></label>
-          <div class="share-channel-grid">
-            <button type="button" data-pdf-share-channel="whatsapp"><i data-lucide="message-circle"></i><span>WhatsApp</span></button>
-            <button type="button" data-pdf-share-channel="facebook"><i data-lucide="share-2"></i><span>Facebook</span></button>
-            <button type="button" data-pdf-share-channel="instagram"><i data-lucide="image"></i><span>Instagram</span></button>
-          </div>
-          <p class="form-message" id="pdfShareMessage" aria-live="polite"></p>
-          <a class="mini-button primary pdf-share-fallback" id="pdfShareFallback" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir canal de nuevo</a>
-        </form>
       </section>
     </div>
 
@@ -3325,24 +3359,6 @@
       </section>
     </div>
 
-    <div class="modal-backdrop" id="propertyQualityModal" hidden>
-      <section class="property-detail-modal quality-review-modal" role="dialog" aria-modal="true" aria-labelledby="propertyQualityTitle">
-        <button class="modal-close" type="button" data-close-quality-review aria-label="Cerrar"><i data-lucide="x"></i></button>
-        <span class="eyebrow">CALIDAD Y VIGENCIA</span>
-        <h2 id="propertyQualityTitle">Revisión de publicación</h2>
-        <div id="propertyQualityContent"></div>
-      </section>
-    </div>
-
-    <div class="modal-backdrop" id="contactIntelligenceModal" hidden>
-      <section class="property-detail-modal contact-intelligence-modal" role="dialog" aria-modal="true" aria-labelledby="contactIntelligenceTitle">
-        <button class="modal-close" type="button" data-close-contact-intelligence aria-label="Cerrar"><i data-lucide="x"></i></button>
-        <span class="eyebrow">CRM VERIFICABLE</span>
-        <h2 id="contactIntelligenceTitle">Detalle del contacto</h2>
-        <div id="contactIntelligenceContent" aria-live="polite"></div>
-      </section>
-    </div>
-
     <a
       class="owner-contact-float"
       id="ownerContactButton"
@@ -3364,20 +3380,6 @@
 
     <script src="https://unpkg.com/lucide@1.46.0/dist/umd/lucide.min.js" integrity="sha384-1avDoIZZ5mKtAlvTbQ2jge+TZA4z+qwhMFHdCpATww/SLVM8wKs7sROOEKMOizyV" crossorigin="anonymous"></script>
     <div id="operationStack" class="operation-stack" aria-live="polite"></div>
-    <dialog id="listingPublishDialog" class="listing-publish-dialog" aria-labelledby="listingPublishTitle">
-      <form method="dialog">
-        <h2 id="listingPublishTitle">Guardar publicación</h2>
-        <p id="listingPublishName"></p>
-        <fieldset class="publication-visibility-options">
-          <legend data-i18n="editorVisible">¿Será visible en la web pública?</legend>
-          <label><input type="radio" name="visibility" id="listingPublishPublic" value="public" /><span><strong data-i18n="editorPublish">Sí, publicar en la web</strong><small data-i18n="editorPublishHelp">Se requiere al menos una foto. La ficha quedará activa.</small></span></label>
-          <label><input type="radio" name="visibility" id="listingPublishPrivate" value="private" checked /><span><strong data-i18n="editorPrivate">No, guardar en privado</strong><small data-i18n="editorPrivateHelp">Solo el equipo podrá verla en el inventario.</small></span></label>
-        </fieldset>
-        <label class="checkbox-row"><input type="checkbox" id="listingPublishFeatured" /><span data-i18n="editorFeature">Destacar cuando esté visible en la web</span></label>
-        <div class="form-actions"><button class="primary-button" type="submit" value="save" data-i18n="editorConfirmSave">Guardar</button><button class="ghost-button" type="submit" value="cancel" autofocus data-i18n="editorBackToFields">Volver al editor</button></div>
-      </form>
-    </dialog>
-    <dialog id="draftPreviewDialog" class="listing-publish-dialog" aria-labelledby="draftPreviewTitle"><h2 id="draftPreviewTitle" data-i18n="editorPreviewTitle">Vista previa del borrador</h2><div id="draftPreviewContent"></div><form method="dialog"><button class="ghost-button" data-i18n="editorClosePreview">Cerrar</button></form></dialog>
     <script src="/public-pricing.js?v=1"></script>
     <script src="/inventory-contract.js?v=20261029.1"></script>
     <script src="/verified-development-location-data.js?v=1"></script>

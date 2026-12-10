@@ -145,6 +145,8 @@ test("el servidor expone versión y cabeceras sin depender de PostgreSQL", async
   assert.match(publicHtml, /Puerto Cancún Center/);
   assert.match(publicHtml, /index,follow,max-image-preview:large/);
   assert.doesNotMatch(publicHtml, /id="panelView"|PRIVATE_PANEL_START|Panel administrativo/);
+  assert.doesNotMatch(publicHtml, /id="(?:externalShareModal|pdfShareModal|propertyQualityModal|contactIntelligenceModal|listingPublishDialog|draftPreviewDialog)"/);
+  assert.match(publicHtml, /id="guestSaleModal"/);
 
   const privateResponse = await fetch(`http://127.0.0.1:${address.port}/api/admin/stats`);
   assert.equal(privateResponse.status, 503);

@@ -12401,6 +12401,8 @@ body:has(.listing-publish-dialog[open]) { overflow: hidden; }
   font-size: 0.85rem;
 }
 
+#buyerRequirementsPublic { scroll-margin-top: calc(var(--public-header-height, 115px) + 16px); }
+
 .public-blog-grid,
 .buyer-requirements-grid {
   display: grid;
