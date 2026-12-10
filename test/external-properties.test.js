@@ -2,9 +2,46 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const source = (file) => fs.readFileSync(path.join(root, file), "utf8");
+
+test("el pin elegido tiene prioridad sobre la ubicación sugerida para un externo", () => {
+  const setCoords = source("app.js").match(/function setMapCoordinates\([^]*?\n}/)[0];
+  const form = { id: "externalPropertyForm", dataset: {}, querySelector: () => null };
+  const picker = { closest: () => form }, fields = { latitude: {}, longitude: {} };
+  const controller = new AbortController(), cleared = [];
+  const update = vm.runInNewContext("(" + setCoords + ")", {
+    window: { clearTimeout: timer => cleared.push(timer) },
+    mapGeocodeControllers: new Map([[picker, controller]]), mapGeocodeTimers: new Map([[picker, 12]]),
+    formField: (_, name) => fields[name], updateMapPicker() {}
+  });
+  update(picker, 21.19, -86.84);
+  assert.deepEqual(cleared, [12]);
+  assert.ok(controller.signal.aborted);
+  assert.equal(form.dataset.dirty, "true");
+  assert.equal(fields.latitude.value, "21.190000");
+  assert.equal(fields.longitude.value, "-86.840000");
+});
+
+test("una ficha externa guardada vuelve al inventario con los cambios confirmados", async () => {
+  const save = source("app.js").match(/async function externalPropertySubmit\([^]*?\n}/)[0];
+  const form = { dataset: { dirty: "true" }, reportValidity: () => true };
+  const fields = { title: "Casa de muestra", externalCompany: "Colaborador", zone: "Marina" };
+  const calls = [];
+  const submit = vm.runInNewContext("(" + save + ")", {
+    formField: (_, name) => ({ value: fields[name] || "", setCustomValidity() {} }),
+    $: () => null, formImagesReady: () => true, safeParseImages: () => [], normalizedImageMetadata: () => [],
+    mapQueryFromForm: () => "", googleMapsSearchUrl: () => "", setFormMessage() {}, setButtonLoading() {},
+    state: { lang: "es" }, updateExternalEditorHeading() {}, showToast() {},
+    api: async (url, options) => calls.push([url, options.method]),
+    refreshExternalPropertyInventory: async () => {},
+    setAdminSection: section => calls.push([section, form.dataset.saving, form.dataset.dirty])
+  });
+  await submit({ preventDefault() {}, currentTarget: form });
+  assert.deepEqual(calls, [["/api/admin/external-properties", "POST"], ["external-properties", "false", "false"]]);
+});
 const {
   externalPropertyWhatsappText,
   normalizeExternalPropertyInput,

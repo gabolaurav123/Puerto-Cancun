@@ -10,6 +10,27 @@ function runtime(names, bindings) {
   return vm.runInNewContext(functions.join('\n') + `\n({${names.join(',')}})`, bindings);
 }
 
+test('each inventory opens its editor, with one draft action and a preview of the current form', () => {
+  const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+  const heading = html.match(/class="listing-inventory-heading"[^]*?<details/)[0];
+  assert.match(heading, /data-admin-listing-view="properties"[^]*?data-admin-section-link="new-property"/);
+  assert.match(heading, /data-admin-listing-view="developments"[^]*?data-admin-section-link="new-development"/);
+  const form = html.match(/<form id="listingForm"[^]*?<\/form>/)[0];
+  assert.equal((form.match(/id="saveListingProgress[^"]*"/g) || []).length, 1);
+  assert.match(form, /id="previewListingEditor"/);
+  const output = {}, dialog = { showModal() { this.open = true; } };
+  const api = runtime(['previewListingDraft'], {
+    state: {lang: 'en'}, $: id => id === '#draftPreviewDialog' ? dialog : output,
+    escapeHtml: value => String(value).replaceAll('<', '&lt;'), displayType: value => value
+  });
+  api.previewListingDraft({ fields: { title: 'Original', titleEn: 'Edited <name>', zone: 'Marina', descriptionEn: 'New copy', type: 'Condo' } }, ['/media/test.jpg']);
+  assert.ok(dialog.open);
+  assert.match(output.innerHTML, /Edited &lt;name>/);
+  assert.match(output.innerHTML, /Marina/);
+  assert.match(output.innerHTML, /New copy/);
+  assert.match(output.innerHTML, /src="\/media\/test.jpg"/);
+});
+
 test('category filtering keeps the main heading and live count synchronized in both languages', () => {
   const nodes = Object.fromEntries(['#categoryKeywordSearch', '#categorySearchStatus', '#categoryInventoryCount', '#categorySearchEmpty'].map(id => [id, {}]));
   const cards = ['Lagos del Sol', 'Puerto Cancun', 'Lagos del Sol'].map(text => ({ dataset: { categorySearch: text } }));

@@ -16059,7 +16059,7 @@ body[data-page="home"] .properties-section .property-card {
     min-height: 48px;
     padding: 0;
   }
-  #searchForm .search-field > svg { display: none; }
+  #searchForm .search-field > :is(svg, i[data-lucide]) { display: none; }
   #searchForm .search-field-prompt, #searchForm #searchInput { grid-area: 1 / 1; }
   #searchForm .search-field-prompt {
     padding: 10px;
@@ -16077,9 +16077,9 @@ body[data-page="home"] .properties-section .property-card {
     width: auto;
     padding: 10px 12px;
     gap: 5px;
-    align-self: stretch;
+    align-self: center;
   }
-  #searchForm .accent-button > svg { display: none; }
+  #searchForm .accent-button > :is(svg, i[data-lucide]) { display: none; }
   body[data-page="home"] .hero-actions {
     display: flex;
     flex-direction: column;
