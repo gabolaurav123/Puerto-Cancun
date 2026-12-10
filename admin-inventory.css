@@ -370,6 +370,13 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #adminExternalPropertiesCard .external-form-section > :not(legend) { margin-top: 8px; }
 #adminExternalPropertiesCard .external-form-section legend { margin: 0; }
 #adminExternalPropertiesCard .external-origin { margin-top: 16px; }
+#adminExternalPropertiesCard .external-origin .form-row > label {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: .35rem;
+  align-items: start;
+}
 #adminExternalPropertiesCard .external-form-group { min-width: 0; border-bottom: 1px solid var(--line); }
 #adminExternalPropertiesCard .external-group-body { display: grid; gap: .8rem; padding-bottom: 1rem; }
 #adminExternalPropertiesCard .external-group-body > *, #adminExternalPropertiesCard .form-row > label { min-width: 0; }

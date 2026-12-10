@@ -2306,7 +2306,7 @@
                 </div>
                 <div class="form-row">
                   <label><span data-i18n="currency">Moneda</span><select name="currency"><option value="USD">USD</option><option value="MXN">MXN</option></select></label>
-                  <label><span data-i18n="price">Precio</span><input name="price" type="number" min="0" step="0.01" placeholder="Dejar vacío para consultar" data-i18n-placeholder="externalNoPrice" /></label>
+                  <label><span data-i18n="price">Precio</span><input name="price" type="number" min="0" step="0.01" placeholder="A consultar" data-i18n-placeholder="externalNoPrice" /></label>
                   <label><span data-i18n="externalPriceBasis">Forma de mostrar</span><select name="priceUnit"><option value="total" data-i18n="externalTotal">Precio total</option><option value="sqm" data-i18n="editorPriceSqm">Precio por m²</option></select></label>
                 </div>
               </fieldset>
@@ -2314,12 +2314,12 @@
                 <legend data-i18n="externalOrigin">Origen y búsqueda privada</legend>
                 <p data-i18n="externalOriginHelp">Indica el nombre del agente o de su empresa.</p>
                 <div class="form-row">
-                  <label><span data-i18n="externalAgent">Nombre del colega / agente</span><input name="externalContactName" maxlength="180" /></label>
-                  <label><span data-i18n="externalCompany">Empresa / inmobiliaria</span><input name="externalCompany" maxlength="180" /></label>
+                  <label><span data-i18n="externalAgent">Agente</span><input name="externalContactName" maxlength="180" /></label>
+                  <label><span data-i18n="externalCompany">Inmobiliaria</span><input name="externalCompany" maxlength="180" /></label>
                 </div>
                 <div class="form-row">
-                  <label><span data-i18n="externalReference">MLS o referencia interna</span><input name="referenceCode" maxlength="80" placeholder="Se genera si lo dejas vacío" data-i18n-placeholder="externalAutoRef" /></label>
-                  <label><span data-i18n="externalKeywords">Palabras clave privadas</span><input name="keywords" placeholder="Cartera Marina, Socio Norte" data-i18n-placeholder="externalKeywordExample" /><small data-i18n="externalKeywordHelp">Separa cada palabra o frase con una coma.</small></label>
+                  <label><span data-i18n="externalReference">MLS o referencia</span><input name="referenceCode" maxlength="80" placeholder="Automática" data-i18n-placeholder="externalAutoRef" /></label>
+                  <label><span data-i18n="externalKeywords">Palabras clave</span><input name="keywords" placeholder="Marina, Norte" data-i18n-placeholder="externalKeywordExample" /><small data-i18n="externalKeywordHelp">Separa cada palabra o frase con una coma.</small></label>
                 </div>
               </fieldset>
               <details class="external-form-group">
