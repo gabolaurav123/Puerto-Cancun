@@ -22,7 +22,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
   const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
   const browser = await chromium.launch({headless:true, ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {})});
   try {
-    for (const [width, lang] of [[390,"es"],[1440,"en"]]) {
+    for (const [width, lang] of [[360,"en"],[390,"es"],[768,"es"],[1440,"en"]]) {
       const page = await browser.newPage({viewport:{width,height:844}});
       await page.setContent('<meta name="viewport" content="width=device-width"><main><article id="easyBrokerPanel" class="panel-card"></article></main>');
       for (const file of ["styles.css","admin-inventory.css"]) {
@@ -30,17 +30,24 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       }
       await page.addScriptTag({path:require.resolve("../admin-easybroker")});
       await page.evaluate(({items,lang})=>{
-        const data = {items,configured:false,configurationSource:"none"};
+        const data = {items:[],configured:false,configurationSource:"none"};
         window.actions = [];
         window.PccEasyBroker.open(document.querySelector("article"),{
           lang,canConfigure:true,active:()=>true,
           editProperty:async id=>window.actions.push(["edit",id]),
-          confirmAction:async()=>true, invalidateInventory:()=>{},
+          confirmAction:async()=>window.allowRemoval !== false, invalidateInventory:()=>{},
           api:async (url,opts={})=>{
             const route = url.replace("/api/admin/easybroker","");
             if (url === "/api/admin/easybroker") return structuredClone(data);
             if (route === "/config") { data.configured = Boolean(opts.body?.apiKey); data.configurationSource="panel"; }
-            if (route === "/sync") data.lastSyncAt="2026-01-01T12:00:00Z";
+            if (route === "/sync") {
+              data.lastSyncAt="2026-01-01T12:00:00Z";
+              data.items=[...items,{...items[1],id:"EB-M4"},{...items[1],id:"EB-M5"}];
+            }
+            if (route === "/duplicates/remove") {
+              window.removedIds=opts.body.ids;
+              for (const copy of data.items.filter(i=>opts.body.ids.includes(i.id))) copy.status="removed";
+            }
             const item = data.items.find(i=>route.includes(i.id));
             if (opts.method === "PATCH") Object.assign(item,opts.body);
             if (route.endsWith("/activate")) {
@@ -56,16 +63,35 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
         });
       },{items,lang});
       const key = page.locator("[data-key-form]");
+      assert.equal(await page.locator(".eb-steps [aria-current]").innerText(), lang==="es"?"Conectar con la clave API":"Connect with an API key");
+      assert.equal(await page.locator("[data-action=duplicates]").isVisible(),true);
+      assert.equal(await page.locator("[data-action=sync]").isVisible(),true);
       assert.equal(await page.locator("[data-action=sync]").isDisabled(),true);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > document.documentElement.clientWidth),false);
       await key.locator("input").fill("local-fixture");
       await key.locator("button").click();
       assert.equal(await key.locator("input").inputValue(),"");
+      assert.equal(await page.locator("[data-action=sync]").isEnabled(),true);
+      assert.equal(await page.locator(".eb-steps [aria-current]").innerText(),lang==="es"?"Sincronizar inventario":"Sync inventory");
       await page.locator("[data-action=sync]").click();
+      await page.locator("[data-search]").fill("azul");
       await page.locator("[data-action=duplicates]").click();
+      assert.equal(await page.locator("[data-item]").count(),3);
+      assert.equal(await page.locator("[data-action=edit]").count(),3);
+      await page.locator("[data-search]").fill("EB-M2");
       assert.equal(await page.locator("[data-item]").count(),1);
       assert.equal(await page.locator("[data-action=activate]").count(),0);
       assert.ok((await page.locator("[data-rows]").innerText()).includes("Casa original"));
       await page.locator("[data-action=remove]").click();
+      assert.equal(await page.locator("[data-item]").count(),0);
+      await page.locator("[data-search]").fill("");
+      const bulk=page.locator("[data-action=remove-duplicates]");
+      await page.evaluate(()=>window.allowRemoval=false);
+      await bulk.click();
+      assert.equal(await page.locator("[data-item]").count(),2);
+      await page.evaluate(()=>window.allowRemoval=true);
+      await bulk.click();
+      assert.deepEqual(await page.evaluate(()=>window.removedIds),["EB-M4","EB-M5"]);
       assert.equal(await page.locator("[data-item]").count(),0);
       await page.locator("[data-action=list]").click();
       await page.locator("[data-filter]").selectOption("removed");
@@ -88,7 +114,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       await row.locator("[data-action=editor]").click();
       await row.locator("[data-action=disable]").click();
       const calls = await page.evaluate(()=>window.actions);
-      assert.deepEqual(calls,[["PUT","/config"],["POST","/sync"],["DELETE","/items/EB-M2"],["POST","/items/EB-M3/restore"],["POST","/items/EB-M1/disable"],["PATCH","/items/EB-M1"],["POST","/items/EB-M1/activate"],["edit","local-unit"],["POST","/items/EB-M1/disable"]]);
+      assert.deepEqual(calls,[["PUT","/config"],["POST","/sync"],["DELETE","/items/EB-M2"],["POST","/duplicates/remove"],["POST","/items/EB-M3/restore"],["POST","/items/EB-M1/disable"],["PATCH","/items/EB-M1"],["POST","/items/EB-M1/activate"],["edit","local-unit"],["POST","/items/EB-M1/disable"]]);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > document.documentElement.clientWidth),false);
       await page.close();
     }

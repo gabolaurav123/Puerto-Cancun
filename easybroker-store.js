@@ -391,6 +391,23 @@ function registerRoutes(
     invalidate();
     return { ok: true };
   }
+  // Only archive the reviewed imports. Never follow a duplicate link to its original.
+  route("post", "/duplicates/remove", async (req) => {
+    const ids = req.body?.ids;
+    if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === "string" && validId(id))
+        || new Set(ids).size !== ids.length) throw fail(400, "Selecciona las copias que quieres retirar.");
+    await transaction(pool, async (db) => {
+      await db.query("SELECT source_id FROM easybroker_items WHERE source_id = ANY($1::text[]) FOR UPDATE", [ids]);
+      const items = new Map((await inventory(db)).map(item => [item.id, item]));
+      const copies = ids.map(id => items.get(id));
+      if (copies.some(item => !item?.duplicate || item.status === "removed"))
+        throw fail(409, "Las coincidencias cambiaron. Vuelve a revisar los duplicados.");
+      for (const item of copies) await hideOwned(db, item, true);
+      await db.query("UPDATE easybroker_items SET decision='removed' WHERE source_id = ANY($1::text[])", [ids]);
+    });
+    invalidate();
+    return { removed: ids.length };
+  });
   route("post", "/items/:id/disable", (req) => deactivate(req, false));
   route("post", "/items/:id/restore", async (req) => {
     await transaction(pool, async (db) => {

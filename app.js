@@ -1814,14 +1814,14 @@ function hasCategoryFilter() {
 
 function categoryTitle() {
   if (state.filters.featured) return t("featuredProperties");
-  if (state.filters.type === "Casa") return state.lang === "en" ? "Homes in Cancun" : "Casas en Cancún";
-  if (state.filters.type === "Departamento") return state.lang === "en" ? "Condos in Cancun" : "Departamentos en Cancún";
-  if (state.filters.type === "Terreno") return state.lang === "en" ? "Land in Cancun" : "Terrenos en Cancún";
-  if (state.filters.type === "Comercial") return state.lang === "en" ? "Commercial properties in Cancun" : "Propiedades comerciales en Cancún";
-  if (state.filters.type === "Preventa") return state.lang === "en" ? "Presales in Cancun" : "Preventas en Cancún";
-  if (state.filters.type === "Desarrollo") return state.lang === "en" ? "Gated communities" : "Desarrollos en Cancún";
-  if (state.filters.operation === "rent") return state.lang === "en" ? "Cancun rentals" : "Propiedades en renta en Cancún";
-  if (state.filters.operation === "sale") return state.lang === "en" ? "Properties for sale in Cancun" : "Propiedades en venta en Cancun";
+  if (state.filters.type === "Casa") return state.lang === "en" ? "Homes" : "Casas";
+  if (state.filters.type === "Departamento") return state.lang === "en" ? "Condos" : "Departamentos";
+  if (state.filters.type === "Terreno") return state.lang === "en" ? "Land" : "Terrenos";
+  if (state.filters.type === "Comercial") return state.lang === "en" ? "Commercial properties" : "Propiedades comerciales";
+  if (state.filters.type === "Preventa") return state.lang === "en" ? "Presales" : "Preventas";
+  if (state.filters.type === "Desarrollo") return state.lang === "en" ? "Gated communities" : "Desarrollos";
+  if (state.filters.operation === "rent") return state.lang === "en" ? "Rentals" : "Propiedades en renta";
+  if (state.filters.operation === "sale") return state.lang === "en" ? "Properties for sale" : "Propiedades en venta";
   if (state.filters.zone) return state.lang === "en" ? `Properties in ${state.filters.zone}` : `Propiedades en ${state.filters.zone}`;
   return t("allProperties");
 }
@@ -2079,10 +2079,8 @@ function renderProperties() {
     state.properties.filter((property) => propertyMatches(property, parsed, guided)), parsed.query,
     { publicPricing: true, exchangeRate: state.config?.currencyExchange }
   ).all;
-  const guidedSearch = $("#guidedSearchForm");
   const propertyToolbar = $(".properties-section .property-toolbar");
   const propertyAlert = $("#propertyAlertForm");
-  if (guidedSearch) guidedSearch.hidden = false;
   if (propertyToolbar) propertyToolbar.hidden = false;
   if (propertyAlert) propertyAlert.hidden = false;
   const propertiesTitle = $("#propertiesTitle");
@@ -2273,18 +2271,6 @@ function openCompareModal() {
   `;
   $("#compareModal").hidden = false;
   document.body.classList.add("modal-open");
-}
-
-function guidedSearchSubmit(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  state.filters.operation = form.operation.value;
-  state.filters.zone = form.zone.value;
-  state.filters.type = form.type.value;
-  state.guided.budget = Number(form.budget.value || 0);
-  state.guided.beds = Number(form.beds.value || 0);
-  renderProperties();
-  $("#propertyGrid").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function propertySchemaType(property) {
@@ -12350,7 +12336,6 @@ function bindEvents() {
     price.required = !listingFormIsDevelopment(form) && !event.target.checked && (!original || original.price != null);
     saveListingDraft();
   });
-  $("#guidedSearchForm")?.addEventListener("submit", guidedSearchSubmit);
   $$("[data-lead-form]").forEach((form) => {
     form.addEventListener("submit", leadFormSubmit);
   });

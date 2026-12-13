@@ -14,6 +14,19 @@ function submittedSearch(html) {
 }
 const mapIds = html => JSON.parse(html.match(/data-catalog-map-data>([^<]+)</)[1]).map(row => row.id);
 
+test('general directories keep short headings and a single search in both languages', () => {
+  const { getPageByPath } = require('../seo-pages');
+  for (const path of ['/propiedades','/en/properties','/propiedades/desarrollos-cancun','/en/properties/developments-cancun','/propiedades/casas-cancun','/en/properties/homes-cancun']) {
+    const directory = getPageByPath(path);
+    assert.doesNotMatch(directory.h1,/\bCanc[uú]n\b/i);
+    const html = renderCatalog(directory, [], {}, () => '');
+    assert.equal(html.match(/type="search"/g)?.length,1);
+    assert.doesNotMatch(html,/catalog-conversation|data-catalog-assistant/);
+    assert.match(html,/data-catalog-view="map"/);
+  }
+  assert.match(getPageByPath('/propiedades/puerto-cancun').h1,/Puerto Cancún/);
+});
+
 test('Featured shows only curated public listings and ignores URL filters while retaining entity and map choices', () => {
   const {getPageByPath, renderCategoryPage} = require('../seo-pages');
   const directory = require('../portal-directory');
@@ -93,7 +106,7 @@ test('selected monetary context survives a new search without displaying manual 
   assert.equal(submittedSearch(html).currency,'USD');
   assert.equal(submittedSearch(html).priceBasis,'sqm');
   assert.doesNotMatch(html,/<select|catalog-advanced|catalog-filter-panel/);
-  assert.match(html,/data-catalog-assistant/);
+  assert.doesNotMatch(html,/data-catalog-assistant|catalog-conversation|Búsqueda guiada|Guided search/);
 });
 
 test('effective category criteria are exposed to conversational search without URL query parameters', () => {
@@ -110,7 +123,7 @@ test('legacy Playa Mujeres category keeps its corridor instead of widening to th
   assert.deepEqual(require('../inventory-contract').queryInventory(rows,{}, {defaults}).all.map(row=>row.id),['coast']);
 });
 
-test('compact search preserves category location, query and map view with localized context and guided search', () => {
+test('compact search preserves category location, query and map view with localized context and a single search box', () => {
   for (const [lang, city] of [['es', 'Ciudad de Cancún'], ['en', 'Cancun City']]) {
     const html = renderCatalog({ lang, category: { location: 'cancun-city' } }, [], { q: 'Marina',view:'map',page:'2' }, () => '');
     assert.match(html, /name="q" form="catalogFilters" value="Marina"/);
@@ -122,7 +135,7 @@ test('compact search preserves category location, query and map view with locali
     assert.equal(submitted.page,undefined,'new searches start at the first page');
     assert.ok(html.includes(city));
     assert.doesNotMatch(html,/catalog-filter-panel|<select|type="checkbox"/);
-    assert.match(html,/data-catalog-assistant/);
+    assert.doesNotMatch(html,/data-catalog-assistant|catalog-conversation|Búsqueda guiada|Guided search/);
   }
 });
 
@@ -257,7 +270,7 @@ test('Hotel Zone keeps explicit property type criteria without showing manual fi
     const html = render(items);
     assert.doesNotMatch(html,/<select name="type"/);
     assert.deepEqual(mapIds(html),items.map(row=>row.id));
-    assert.match(html,/data-catalog-assistant/);
+    assert.doesNotMatch(html,/data-catalog-assistant|catalog-conversation|Búsqueda guiada|Guided search/);
   }
   const houses = render(mixed,{type:'Casa'});
   assert.equal(submittedSearch(houses).type,'Casa');

@@ -70,10 +70,5 @@
       }
     } finally { if (ticket === sequence) { button.disabled = false; activeButton = null; request = null; } }
   }
-  document.addEventListener("submit", (event) => {
-    if (!event.target.matches("[data-catalog-assistant]")) return;
-    event.preventDefault();
-    void search(event.target.elements.query.value.trim(), event.target.querySelector("[data-search-status]"), event.target.querySelector("button[type=submit]"), { language: event.target.getAttribute("lang") });
-  });
   window.PccCatalogAssistant = { search, reset };
 })();
