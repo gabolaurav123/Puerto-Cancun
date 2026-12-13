@@ -314,7 +314,7 @@ function renderCatalog(page, properties, params = {}, renderCards) {
   }, "outline-dark-button").replace("data-contact-inquiry", "data-contact-inquiry data-save-search") : "";
   return `<section id="category-inventory" class="category-inventory catalog-experience" data-catalog-root data-catalog-query="${escape(inventory.toSearchParams(query))}" data-catalog-map-total="${mapItems.length}">
     <div class="public-catalog-toolbar">${entityNavigation(ctx,publicRows)}${areaIndex}
-    ${ctx.featuredPage ? "" : `<div class="catalog-controls"><div class="catalog-search-row"><input type="search" name="q" form="catalogFilters" value="${escape(query.text)}" aria-label="${searchLabel}" placeholder="${t("Zona, nombre o características","Zone, name or features")}" autocomplete="off" /><button type="submit" form="catalogFilters" class="primary-button">${t("Buscar","Search")}</button></div>${catalogFilters(ctx)}<details class="catalog-conversation"><summary>${t("Búsqueda guiada","Guided search")}</summary><form data-catalog-assistant><label>${t("Describe lo que buscas","Describe what you are looking for")}<input name="query" maxlength="600" required /></label><button type="submit" class="primary-button">${t("Buscar","Search")}</button><div data-search-status aria-live="polite"></div></form></details></div>`}
+    ${ctx.featuredPage ? "" : `<div class="catalog-controls"><div class="catalog-search-row"><input type="search" name="q" form="catalogFilters" value="${escape(query.text)}" aria-label="${searchLabel}" placeholder="${t("Zona, nombre o características","Zone, name or features")}" autocomplete="off" /><button type="submit" form="catalogFilters" class="primary-button">${t("Buscar","Search")}</button></div>${catalogFilters(ctx)}</div>`}
     ${ctx.featuredPage ? "" : `${presales ? "" : suggestionLinks(ctx,records)}<div class="catalog-active-filters">${activeChips(ctx,publicRows)}</div>`}
     <div class="catalog-result-bar"><p id="categoryInventoryCount" role="status">${total} ${label}</p><div class="catalog-view-toggle" role="group" aria-label="${t("Vista","View")}"><button type="button" data-catalog-view="list" aria-pressed="true">${t("Lista","List")}</button><button type="button" data-catalog-view="map" aria-pressed="false">${t("Mapa","Map")}</button></div></div>
     <p class="catalog-request-status" aria-live="polite"></p></div>
@@ -339,7 +339,7 @@ function catalogPresentation(page, params = {}) {
   const types = en ? {Casa:"Homes",Departamento:"Apartments",Terreno:"Land",Comercial:"Commercial properties"} : {Casa:"Casas",Departamento:"Departamentos",Terreno:"Terrenos",Comercial:"Propiedades comerciales"};
   const entity = ctx.projects ? (en ? "Gated communities":"Desarrollos") : types[query.type] || (en ? "Properties":"Propiedades");
   const h1 = [entity,...selected.map(area => areaName(area,lang)),query.zone].filter(Boolean).join(" · ");
-  const intro = ctx.projects ? (en ? "Explore projects by zone." : "Explora los desarrollos por zona.") : (en ? "Choose a zone and filter the published listings." : "Elige una zona y filtra las propiedades publicadas.");
+  const intro = ctx.projects ? (en ? "Explore projects by zone." : "Explora los desarrollos por zona.") : (en ? "Explore available listings by zone." : "Explora las propiedades disponibles por zona.");
   return {...page,h1,intro,eyebrow:entity,title:`${h1} | Puerto Cancun Center`,description:intro};
 }
 

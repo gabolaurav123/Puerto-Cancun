@@ -283,6 +283,8 @@ test(
       await call("PATCH", item, { title: "Título editado" });
       await call("POST", "/sync");
       assert.equal((await call("GET", "")).items[0].title, "Título editado");
+      await call("POST", "/duplicates/remove", {ids:[detail.public_id]}, 409);
+      await call("POST", "/duplicates/remove", {ids:[]}, 400);
       await pool.query(
         "INSERT INTO properties(id,title_es,mls,status,is_public) VALUES('original','Propiedad local','MLS12','active',true)"
       );
@@ -296,6 +298,12 @@ test(
         (e) => e.code === "PCE01"
       );
       await call("POST", item + "/activate", null, 409);
+      await call("POST", "/duplicates/remove", {ids:[detail.public_id, "EB-UNKNOWN"]}, 409);
+      assert.equal((await call("GET", "")).items[0].status, "duplicate");
+      assert.deepEqual(await call("POST", "/duplicates/remove", {ids:[detail.public_id]}), {removed:1});
+      assert.equal((await call("GET", "")).items[0].status, "removed");
+      await call("POST", item + "/restore");
+      assert.equal((await call("GET", "")).items[0].status, "duplicate");
       await call("DELETE", item);
       await call("POST", "/sync");
       assert.equal((await call("GET", "")).items[0].status, "removed");

@@ -204,17 +204,8 @@ test("warnings usan textContent, nunca HTML", async () => {
   assert.equal(h.status.children.find((child) => child.tag === "p").textContent, "<img src=x onerror=alert(1)>");
 });
 
-test("submit delegado respeta idioma del formulario", async () => {
-  const h = harness({ lang: "es" });
-  const form = new Element("form");
-  form.setAttribute("lang", "en");
-  form.matches = (selector) => selector === "[data-catalog-assistant]";
-  form.elements = { query: { value: "  Buy house under 700000  " } };
-  form.querySelector = (selector) => selector === "[data-search-status]" ? h.status : h.button;
-  let prevented = false;
-  h.listeners.submit({ target: form, preventDefault() { prevented = true; } });
-  await new Promise((done) => setImmediate(done));
-  assert.equal(prevented, true);
-  assert.equal(h.requests[0].body.query, "Buy house under 700000");
-  assert.equal(h.requests[0].body.lang, "en");
+test("the assistant stays available to the main search without intercepting catalogue forms", () => {
+  const h = harness();
+  assert.equal(h.listeners.submit, undefined);
+  assert.equal(typeof h.assistant.search, "function");
 });

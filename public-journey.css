@@ -8,17 +8,7 @@
 .catalog-assistance { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 18px; margin:12px 0; border:1px solid #c2d8d3; border-left:3px solid var(--gold); border-radius:6px; background:#fff; }
 .catalog-assistance strong { font-size:.98rem; color:var(--blue-900); }
 .catalog-assistance p { margin:5px 0 0; font-size:.85rem; line-height:1.5; }
-.public-catalog-toolbar .catalog-controls { grid-template-columns:minmax(0,1fr) auto; }
-.public-catalog-toolbar .catalog-search-row { grid-column:1; grid-row:1; }
-.public-catalog-toolbar .catalog-controls > .catalog-conversation > summary { grid-column:2; grid-row:1; }
-.public-catalog-toolbar .catalog-controls > .catalog-conversation > form { grid-column:1 / -1; grid-row:3; }
-.public-catalog-toolbar .catalog-assistance { grid-column:1 / -1; grid-row:2; min-width:0; margin:4px 0; }
-@media(max-width:700px) {
-  .public-catalog-toolbar .catalog-search-row { grid-column:1 / -1; }
-  .public-catalog-toolbar .catalog-controls > .catalog-conversation > summary { grid-column:1 / -1; grid-row:2; }
-  .public-catalog-toolbar .catalog-assistance { grid-row:3; }
-  .public-catalog-toolbar .catalog-controls > .catalog-conversation > form { grid-row:4; }
-}
+.public-catalog-toolbar .catalog-controls { grid-template-columns:minmax(0,1fr); }
 .catalog-assistance-button { display:inline-flex; align-items:center; justify-content:center; gap:9px; flex-shrink:0; min-height:46px; padding:10px 18px; border-radius:5px; background:#126044; color:#fff; font-weight:700; font-size:.85rem; text-decoration:none; }
 .catalog-assistance-button:hover { background:#0c4b35; }
 .catalog-assistance-button:focus-visible, #ownerContactButton:focus-visible { outline:3px solid var(--gold); outline-offset:4px; }
@@ -242,7 +232,7 @@ body:is([data-page="home"], [data-page="seo"], [data-page="property"]) .office-i
   }
   body[data-page="home"] .hero .search-panel,
   .catalog-zone-chooser[open] nav,
-  .catalog-conversation[open] > form, #sellerOptionsModal:not([hidden]) .seller-options-modal {
+  #sellerOptionsModal:not([hidden]) .seller-options-modal {
     animation: pcc-panel-arrive 340ms cubic-bezier(.2,.78,.3,1) backwards;
   }
   .public-card-arriving {

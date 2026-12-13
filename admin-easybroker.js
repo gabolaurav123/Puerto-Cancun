@@ -33,21 +33,28 @@
     const button = (action, label, primary = false) =>
       `<button type="button" class="${primary ? "primary-button" : "ghost-button"}" data-action="${action}">${esc(label)}</button>`;
     host.innerHTML = `
-      <div class="admin-module-heading"><div><h2>EasyBroker</h2><p>${tr("Revisa los anuncios recibidos y elige cuáles publicar en la web. Las coincidencias con otras fichas quedan ocultas.", "Review incoming listings and choose which ones to publish. Listings that match another record stay hidden.")}</p></div>
-        ${button("sync", tr("Sincronizar inventario", "Sync inventory"), true)}</div>
+      <div class="admin-module-heading"><div><h2>EasyBroker</h2><p>${tr("Importa las fichas para revisarlas. Tú eliges cuáles publicar.", "Sync listings for review, then choose which ones to publish.")}</p></div></div>
+      <ol class="eb-steps">
+        <li>${tr("Conectar con la clave API","Connect with an API key")}</li>
+        <li>${tr("Sincronizar inventario","Sync inventory")}</li>
+        <li>${tr("Revisar y publicar","Review and publish")}</li>
+      </ol>
       <p data-connection></p>
       ${ctx.canConfigure ? `<details data-config><summary>${tr("Configurar conexión","Connection settings")}</summary>
         <form data-key-form class="eb-toolbar"><label>${tr("Clave API de EasyBroker", "EasyBroker API key")}<input type="password" name="apiKey" required maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
         <button type="submit" class="ghost-button">${tr("Guardar clave","Save key")}</button></form></details>` : ""}
+      <div class="eb-sync">${button("sync", tr("Sincronizar inventario", "Sync inventory"), true)}
+        <p role="status" aria-live="polite" data-feedback></p></div>
       <div data-review-tools><div class="eb-views" role="group" aria-label="${tr("Vista de inventario","Inventory view")}">
         ${button("list", tr("Propiedades","Properties"))}${button("duplicates",tr("Duplicados","Duplicates"))}</div>
-      <div class="eb-toolbar"><label>${tr("Buscar por nombre, ubicación o código","Search by name, location or code")}
+      <p data-view-guide></p>
+      <div class="eb-toolbar" data-filters hidden><label>${tr("Buscar por nombre, ubicación o código","Search by name, location or code")}
         <input type="search" data-search autocomplete="off"></label>
         <label data-status-label>${tr("Estado","Status")}<select data-filter>
         <option value="">${tr("Todos los estados","All statuses")}</option>
         ${["pending","active","disabled","removed"].map(code => `<option value="${code}">${statusLabel(code)}</option>`).join("")}</select></label></div></div>
-      <p role="status" aria-live="polite" data-feedback></p>
-      <p data-count></p><div data-rows></div>
+      <div class="eb-actions"><p data-count></p>${button("remove-duplicates",tr("Retirar duplicados","Remove duplicates"))}</div>
+      <div data-rows></div>
       <div class="eb-actions" data-pages>${button("prev",tr("Anterior","Previous"))}<span data-page></span>${button("next",tr("Siguiente","Next"))}</div>`;
     const feedback = (message, isError = false) => {
       q("[data-feedback]").textContent = message;
@@ -94,10 +101,11 @@
       }
       if (item.status === "active" || item.status === "pending") actions.push(button("disable",tr("Desactivar","Disable")));
       if (item.status === "duplicate") actions.push(button("disable",tr("Deshabilitar copia","Disable copy")));
-      if (!isRemoved && !isDuplicate(item)) {
+      if (isDuplicate(item)) actions.push(button("edit",tr("Editar copia","Edit copy")));
+      else if (!isRemoved) {
         actions.push(button(item.propertyId ? "editor" : "edit",tr("Editar","Edit")));
       }
-      if (!isRemoved) actions.push(button("remove",tr("Retirar","Remove")));
+      if (!isRemoved) actions.push(button("remove",isDuplicate(item) ? tr("Retirar copia","Remove copy") : tr("Retirar","Remove")));
       if (isRemoved) actions.push(button("restore",tr("Restaurar para revisión","Restore for review")));
       const metadata = [item.id, item.type, item.location];
       if (item.internalId && item.internalId !== item.id) metadata.push("MLS " + item.internalId);
@@ -120,32 +128,51 @@
       updatePaging();
       const all = data?.items || [];
       const n = all.filter(isDuplicate).length;
+      const firstSync = !all.length && !data?.lastSyncAt;
       for (const [command, active, label] of [
         ["list", !duplicates, tr(`Propiedades (${all.length-n})`, `Properties (${all.length-n})`)],
         ["duplicates", duplicates, tr(`Duplicados (${n})`, `Duplicates (${n})`)]]) {
         const tab = actionButton(command);
         tab.setAttribute("aria-pressed", String(active));
-        tab.textContent = label;
+        tab.textContent = firstSync ? label.replace(/ \(0\)$/, "") : label;
       }
       q("[data-status-label]").hidden = duplicates;
+      q("[data-filters]").hidden = !all.length;
+      q("[data-view-guide]").textContent = duplicates
+        ? tr("Las copias quedan ocultas. Revisa con qué ficha coinciden antes de retirarlas. Se conservan el original y la ficha en EasyBroker.",
+          "Copies stay hidden. Check the matching listing before removing a copy. The original and the EasyBroker record are kept.")
+        : firstSync ? tr("Las fichas nuevas quedan pendientes hasta que elijas «Publicar en la web».",
+          "New listings stay pending until you select Publish to site.")
+        : tr("Edita, publica o desactiva cada ficha. Para recuperar una, elige «Retirada» en Estado y pulsa «Restaurar para revisión».",
+          "Edit, publish or disable each listing. To recover one, select Removed under Status and choose Restore for review.");
       const rows = selection();
+      const bulk = actionButton("remove-duplicates");
+      bulk.hidden = !duplicates || rows.length < 2;
+      bulk.textContent = tr(`Retirar ${rows.length} duplicados`, `Remove ${rows.length} duplicates`);
       q("[data-count]").textContent = rows.length
         ? tr(`${(page-1)*pageSize+1}–${Math.min(page*pageSize,rows.length)} de ${rows.length}`, `${(page-1)*pageSize+1}–${Math.min(page*pageSize,rows.length)} of ${rows.length}`)
         : "";
-      q("[data-rows]").innerHTML = rows.length ? rows.slice((page-1)*pageSize, page*pageSize).map(row).join("")
-        : `<p>${duplicates && !n ? tr("No se detectaron duplicados.","No duplicates detected.") : tr("No hay propiedades en esta vista.","No listings in this view.")}</p>`;
+      const empty = firstSync
+        ? (data?.configured ? tr("Pulsa «Sincronizar inventario» para ver aquí las fichas.", "Select Sync inventory to see listings here.") :
+          tr("Después de conectar y sincronizar, verás aquí los resultados.", "Connect and sync to see results here."))
+        : duplicates && !n ? tr("No se detectaron duplicados.","No duplicates detected.") : tr("No hay propiedades en esta vista.","No listings in this view.");
+      q("[data-rows]").innerHTML = rows.length ? rows.slice((page-1)*pageSize, page*pageSize).map(row).join("") : `<p class="eb-empty">${empty}</p>`;
     }
     async function load() {
       const next = await ctx.api(base, {cache:"no-store"});
       if (!current()) return;
       if (!Array.isArray(next.items)) throw new Error(tr("No se pudo leer el inventario.","Unable to read the inventory."));
       data = next;
-      actionButton("sync").hidden = !next.configured;
-      q("[data-review-tools]").hidden = !next.items.length && !next.lastSyncAt;
+      const step = !next.configured ? 0 : next.lastSyncAt || next.items.length ? 2 : 1;
+      host.querySelectorAll(".eb-steps li").forEach((li, index) => {
+        if (index === step) li.setAttribute("aria-current", "step");
+        else li.removeAttribute("aria-current");
+      });
+      q(".eb-steps").hidden = step === 2;
       const date = next.lastSyncAt && new Date(next.lastSyncAt);
       const lastSync = date && Number.isFinite(date.getTime()) ? date.toLocaleString(locale) : "";
       const connection = next.configured ? tr("Conexión configurada.","Connection configured.")
-        : ctx.canConfigure ? tr("Añade la clave API para comenzar.","Enter the API key to get started.")
+        : ctx.canConfigure ? tr("Guarda la clave para habilitar la sincronización.","Save the API key to enable syncing.")
         : tr("Un administrador debe configurar la clave API.","An administrator needs to configure the API key.");
       q("[data-connection]").textContent = connection + (lastSync ? tr(" Última sincronización: "," Last sync: ")+lastSync : "");
       const config = q("[data-config]");
@@ -211,6 +238,7 @@
       const action = control.dataset.action;
       if (action === "retry") { open(host,ctx); return; }
       if (action === "list" || action === "duplicates") {
+        if (duplicates !== (action === "duplicates")) q("[data-search]").value = "";
         duplicates = action === "duplicates"; page = 1; showRows(); return;
       }
       if (action === "prev" || action === "next") { page += action === "prev" ? -1 : 1; showRows(); return; }
@@ -219,6 +247,18 @@
           await ctx.api(base+"/sync",{method:"POST",body:{},timeoutMs:600000});
           ctx.invalidateInventory();
         },tr("Inventario sincronizado.","Inventory synced."));
+        return;
+      }
+      if (action === "remove-duplicates" && duplicates) {
+        const ids = selection().map(item => item.id);
+        if (ids.length < 2 || !await ctx.confirmAction(
+          tr(`Se retirarán las ${ids.length} copias de esta búsqueda en todas las páginas. Los originales quedan intactos. Puedes recuperarlas en Propiedades → Estado → Retirada.`,
+            `Remove all ${ids.length} copies matching this search across all pages? Originals are kept. Restore copies under Properties → Status → Removed.`),
+          tr("Retirar duplicados","Remove duplicates"))) return;
+        await act(async () => {
+          await ctx.api(base+"/duplicates/remove",{method:"POST",body:{ids},timeoutMs:90000});
+          ctx.invalidateInventory();
+        },tr(`Se retiraron ${ids.length} copias.`,`${ids.length} copies removed.`));
         return;
       }
       const container = control.closest("[data-item]");
@@ -235,7 +275,7 @@
       const offer = container.querySelector("[data-offer]");
       if (action === "activate" && offer && !offer.reportValidity()) return;
       if (action === "remove" && !await ctx.confirmAction(
-        tr(`«${item.title}» quedará retirada de este inventario. Podrás restaurarla desde Retiradas. La ficha de EasyBroker y las coincidencias se conservan.`,
+        tr(`«${item.title}» quedará retirada de este inventario. Podrás restaurarla en Propiedades → Estado → Retirada. La ficha de EasyBroker y las coincidencias se conservan.`,
           `“${item.title}” will be removed from this inventory. You can restore it using the Removed filter. The source listing and matching records are preserved.`),
         tr("Retirar propiedad","Remove listing"))) return;
       if (!["activate","disable","restore","remove"].includes(action)) return;
@@ -246,6 +286,7 @@
         ctx.invalidateInventory();
       }, action === "activate" ? tr("Propiedad publicada en la web.","Listing published to the site.") : tr("Estado actualizado.","Status updated."));
     }, {signal: controller.signal});
+    actionButton("remove-duplicates").hidden = true;
     setBusy(true);
     feedback(tr("Cargando inventario…","Loading inventory…"));
     load().then(() => {
