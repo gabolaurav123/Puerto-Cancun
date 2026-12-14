@@ -1048,7 +1048,12 @@ function renderInventoryCards(properties, lang = "es", context = {}) {
     const hidden = property.portalHiddenBlocks || [];
     const rawDescription = hidden.includes("description") ? "" : en ? property.descriptionEn : property.descriptionEs;
     const description = rawDescription && !inventoryContract.isPlaceholder(rawDescription) && inventoryContract.fold(rawDescription) !== inventoryContract.fold(title) ? excerptText(rawDescription, 125) : "";
-    const image = hidden.includes("gallery") ? "" : optimizedPublicImage(safePublicImages(property)[0], 640);
+    const gallery = hidden.includes("gallery") ? [] : safePublicImages(property);
+    const image = optimizedPublicImage(gallery[0], 640);
+    // Only try the published gallery for this card, never photos from a related listing.
+    const alternatives = [gallery[0], ...gallery.slice(1, 4).map(src => optimizedPublicImage(src, 640))]
+      .filter(src => src && src !== image);
+    const recovery = alternatives.length ? ` data-photo-alternatives="${escapeHtml(JSON.stringify(alternatives))}"` : "";
     const parent = (context.records || []).find(item => item.id === property.portalDevelopmentId);
     const parentName = (en ? parent?.titleEn || parent?.titleEs || property.parentDevelopment?.nameEn : parent?.titleEs || property.parentDevelopment?.nameEs) || "";
     const contact = {
@@ -1064,12 +1069,12 @@ function renderInventoryCards(properties, lang = "es", context = {}) {
     const measurements = development ? [] : [
       Number(property.area) > 0 ? `${number(property.area)} m² ${en ? "built area" : "construcción"}` : "",
       Number(property.lot) > 0 ? `${number(property.lot)} m² ${en ? "land" : "terreno"}` : "",
-      Number(property.beds) > 0 ? `${number(property.beds)} ${en ? "bedrooms" : "recámaras"}` : "",
-      Number(property.baths) > 0 ? `${number(property.baths)} ${en ? "bathrooms" : "baños"}` : "",
+      Number(property.beds) > 0 ? `${number(property.beds)} ${Number(property.beds) === 1 ? (en ? "bedroom" : "recámara") : (en ? "bedrooms" : "recámaras")}` : "",
+      Number(property.baths) > 0 ? `${number(property.baths)} ${Number(property.baths) === 1 ? (en ? "bathroom" : "baño") : (en ? "bathrooms" : "baños")}` : "",
     ].filter(Boolean).slice(0, 3);
     const explore = project ? (en ? "Explore presale" : "Explorar preventa") : development ? (en ? "View community" : "Explorar desarrollo") : (en ? "View property" : "Ver propiedad");
     const searchText = [title, rawDescription, property.type, property.zone, zone, subzone, property.city, property.mls, parentName, ...(property.keywords || [])].filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const photo = image ? `<img${project ? " data-presale-cover" : ""} src="${escapeHtml(image)}" width="640" height="420" loading="${loading}" decoding="async" alt="${escapeHtml(localizedImageDescription(property,0,lang) || title)}" />` :
+    const photo = image ? `<img${project ? " data-presale-cover" : ""} src="${escapeHtml(image)}"${recovery} width="640" height="420" loading="${loading}" decoding="async" alt="${escapeHtml(localizedImageDescription(property,0,lang) || title)}" />` :
       `<span class="catalog-no-photo">${en ? "Photo not published" : "Sin foto publicada"}</span>`;
     return `<article class="seo-property-card" data-category-property="${escapeHtml(property.id)}" data-category-search="${escapeHtml(searchText)}">
       <a class="seo-property-image" href="${escapeHtml(url)}" aria-label="${escapeHtml(title)}">${photo}</a>${shareButton(property, lang)}

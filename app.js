@@ -828,6 +828,10 @@ function centerMapInstance(instance, center, zoom = 13) {
 }
 
 function canOpenAdminMap() {
+  return isFullAdministrator();
+}
+
+function isFullAdministrator() {
   const user = state.session;
   return user?.role === "admin" && (user.id === "admin-prueba" || ["admin", "super_admin"].includes(user.internalRole));
 }
@@ -1595,7 +1599,8 @@ function setButtonLoading(button, loading, label = "Procesando...") {
 
 function confirmAction(message, title = "Confirmar acción") {
   const modal = $("#confirmModal");
-  if (!modal) return Promise.resolve(false);
+  if (!modal || !modal.hidden) return Promise.resolve(false);
+  const origin = document.activeElement;
   $("#confirmModalTitle").textContent = title;
   $("#confirmModalMessage").textContent = message;
   modal.hidden = false;
@@ -1608,10 +1613,20 @@ function confirmAction(message, title = "Confirmar acción") {
       document.body.classList.remove("modal-open");
       accept.onclick = null;
       cancel.onclick = null;
+      modal.onkeydown = null;
+      if (origin?.isConnected) origin.focus({ preventScroll: true });
       resolve(result);
     };
     accept.onclick = () => finish(true);
     cancel.onclick = () => finish(false);
+    modal.onkeydown = (event) => {
+      if (!["Escape", "Tab"].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") finish(false);
+      else (document.activeElement === cancel ? accept : cancel).focus();
+    };
+    cancel.focus({ preventScroll: true });
   });
 }
 
@@ -2127,6 +2142,11 @@ function renderProperties() {
         property.mls ? `${t("mls")} ${property.mls}` : "",
       ].filter(Boolean);
       const propertyUrl = state.lang === "en" ? property.urlEn : property.urlEs;
+      const cover = primaryImage(property);
+      const thumbnail = optimizedMediaUrl(cover, 640);
+      const images = Array.isArray(property.images) ? property.images : [];
+      const alternatives = [cover, ...images.filter(src => src && src !== cover).slice(0, 3).map(src => optimizedMediaUrl(src, 640))]
+        .filter(src => src && src !== thumbnail);
       const descriptionSummary = truncateText(localizedDescription(property), 190);
       const isFavorite = state.favorites.includes(property.id);
       const isCompared = state.compare.includes(property.id);
@@ -2136,7 +2156,7 @@ function renderProperties() {
       return `
         <article class="property-card" id="property-${escapeHtml(property.id)}">
           <div class="property-image">
-            <a href="${escapeHtml(propertyUrl || `/propiedades/${property.slug || property.id}`)}" aria-label="${escapeHtml(localizedTitle(property))}"><img src="${escapeHtml(optimizedMediaUrl(primaryImage(property), 640))}" alt="${escapeHtml(localizedTitle(property))}" width="640" height="420" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${escapeHtml(fallbackImage)}';" /></a>
+            <a href="${escapeHtml(propertyUrl || `/propiedades/${property.slug || property.id}`)}" aria-label="${escapeHtml(localizedTitle(property))}"><img src="${escapeHtml(thumbnail)}" data-photo-alternatives="${escapeHtml(JSON.stringify(alternatives))}" alt="${escapeHtml(localizedTitle(property))}" width="640" height="420" loading="lazy" decoding="async" /></a>
             <div class="badge-row">${badgeHtml}</div>
             <div class="property-save-actions">
               <button class="${isFavorite ? "active" : ""}" type="button" data-favorite="${escapeHtml(property.id)}" title="${escapeHtml(favoriteLabel)}" aria-label="${escapeHtml(favoriteLabel)}"><i data-lucide="heart"></i></button>
@@ -3182,14 +3202,15 @@ function renderAdminRequests() {
   }
   list.innerHTML = activeFilter + requests
     .map((request) => {
+      const remove = saleRemovalButton("requests", request.id);
       const actions =
         request.status === "pending"
           ? `<div class="item-actions">
               <button class="mini-button primary" type="button" data-approve="${escapeHtml(request.id)}">${escapeHtml(t("approve"))}</button>
               <button class="mini-button" type="button" data-reject="${escapeHtml(request.id)}">${escapeHtml(t("reject"))}</button>
-              <button class="mini-button" type="button" data-respond-request="${escapeHtml(request.id)}">${escapeHtml(t("adminRespond"))}</button>
+              <button class="mini-button" type="button" data-respond-request="${escapeHtml(request.id)}">${escapeHtml(t("adminRespond"))}</button>${remove}
             </div>`
-          : `<div class="item-actions"><button class="mini-button" type="button" data-respond-request="${escapeHtml(request.id)}">${escapeHtml(t("adminRespond"))}</button></div>`;
+          : `<div class="item-actions"><button class="mini-button" type="button" data-respond-request="${escapeHtml(request.id)}">${escapeHtml(t("adminRespond"))}</button>${remove}</div>`;
       return `<div class="request-admin-entry">${renderRequestItem(request)}${actions}</div>`;
     })
     .join("");
@@ -3388,6 +3409,8 @@ function renderAdminLeads() {
     button.classList.toggle("active", button.dataset.leadFilter === state.leadFilter);
   });
   const summary = $("#adminLeadSummary");
+  const removeAll = $("#deleteAllLeads");
+  if (removeAll) removeAll.hidden = !state.leads.length || !isFullAdministrator();
   const sourceLeads = inquiryFilterResults || state.leads;
   const newCount = sourceLeads.filter((lead) => lead.status === "new").length;
   let leads =
@@ -3570,7 +3593,7 @@ function renderAdminGuestRequests() {
           ${request.description ? `<p class="request-description">${escapeHtml(request.description)}</p>` : `<p class="request-description muted">Sin descripción; solicitar datos solo si son necesarios.</p>`}
           <p class="request-date">Recibida: ${escapeHtml(formatDate(request.createdAt))}</p>
         </div>
-        <div class="item-actions">${guestSaleContactActions(request)}<button class="mini-button" type="button" data-respond-guest="${escapeHtml(request.id)}"><i data-lucide="messages-square"></i> Registrar seguimiento</button>${request.status !== "approved" ? `<button class="mini-button primary" type="button" data-approve-guest-request="${escapeHtml(request.id)}"><i data-lucide="file-plus-2"></i> Aprobar como borrador</button>` : ""}<button class="mini-button" type="button" data-guest-request-status="${escapeHtml(request.id)}" data-status-value="contacted">Marcar contactada</button><button class="mini-button" type="button" data-guest-request-status="${escapeHtml(request.id)}" data-status-value="archived">Archivar</button></div>
+        <div class="item-actions">${guestSaleContactActions(request)}<button class="mini-button" type="button" data-respond-guest="${escapeHtml(request.id)}"><i data-lucide="messages-square"></i> Registrar seguimiento</button>${request.status !== "approved" ? `<button class="mini-button primary" type="button" data-approve-guest-request="${escapeHtml(request.id)}"><i data-lucide="file-plus-2"></i> Aprobar como borrador</button>` : ""}<button class="mini-button" type="button" data-guest-request-status="${escapeHtml(request.id)}" data-status-value="contacted">Marcar contactada</button><button class="mini-button" type="button" data-guest-request-status="${escapeHtml(request.id)}" data-status-value="archived">Archivar</button>${saleRemovalButton("guest-sale-requests", request.id)}</div>
       </article>`).join("")
     : `<p class="empty-state">${escapeHtml(filtered ? t("adminNoPending") : en ? "No guest sale requests yet." : "Todavía no hay solicitudes de venta sin registro.")}</p>`);
   refreshIcons();
@@ -8249,7 +8272,8 @@ function readAdminResource(key, routeOverride, force = false) {
 
 async function loadAdminResources(keys, section) {
   const userId = state.session?.id;
-  const results = await Promise.allSettled(keys.map((key) => readAdminResource(key)));
+  const inbox = { leads: "leads", requests: "requests", "guest-requests": "guests" }[section];
+  const results = await Promise.allSettled(keys.map((key) => readAdminResource(key, undefined, key === inbox)));
   const failedModules = results.filter(result => result.status === "rejected" && result.reason?.status !== 403).length;
   if (failedModules && state.session?.id === userId && state.adminSection === section) showToast("Parte de esta sección no respondió. Vuelve a abrirla para reintentar.", "error");
 }
@@ -8546,6 +8570,9 @@ function updateAdminShell() {
   if (valuationBadge) valuationBadge.textContent = String(state.valuations.filter((valuation) => ["new", "in_review", "in_analysis"].includes(valuation.status)).length);
   if (taskBadge) taskBadge.textContent = String(state.tasks.filter((task) => ["pending", "in_progress"].includes(task.status)).length);
   if (whatsappBadge) whatsappBadge.textContent = String(state.whatsapp.overview?.counts?.unread || 0);
+  for (const badge of [leadBadge, requestBadge, valuationBadge, taskBadge, whatsappBadge]) {
+    if (badge) badge.hidden = badge.textContent === "0";
+  }
   $("#adminPanel")?.classList.toggle("sidebar-collapsed", state.sidebarCollapsed);
   $("#adminSidebarToggle")?.setAttribute("aria-expanded", String(!state.sidebarCollapsed));
   const sidebarLabel = state.lang === "en"
@@ -8621,7 +8648,12 @@ function configureListingFormMode(section = state.adminSection) {
         const developmentId = property.developmentData?.id || `dev-${property.id}`;
         developmentSelect.append(new Option(`${property.titleEs} · ${displayLocation(property)}`, developmentId));
       });
-    if (current) developmentSelect.value = current;
+    if (current) {
+      if (original?.developmentId === current && !Array.from(developmentSelect.options).some(option => option.value === current)) {
+        developmentSelect.append(new Option(original.parentDevelopment?.nameEs || "Desarrollo vinculado", current));
+      }
+      developmentSelect.value = current;
+    }
   }
 
   const heading = listingEditorTitle(developmentMode, editing);
@@ -8648,15 +8680,23 @@ function configureListingFormMode(section = state.adminSection) {
     savedPdf.dataset.shareProperty = recordId || "";
   }
   if (submitButton) {
-    const translationKey = "editorReviewSave";
-    submitButton.dataset.i18n = translationKey;
-    submitButton.textContent = t(translationKey);
+    const live = editing && original?.isPublic && ["active", "featured"].includes(original.status);
+    const inactive = !["draft", "active", ""].includes(formField(form, "status").value);
+    const key = live || inactive ? "editorUpdatePublic" : developmentMode ? "editorPublishDevelopment" : "editorPublishProperty";
+    submitButton.dataset.intent = live || inactive ? "update" : "publish";
+    submitButton.dataset.i18n = key;
+    submitButton.textContent = t(key);
+    const note = $("#listingVisibilityNote");
+    if (note) note.textContent = live
+      ? (state.lang === "en" ? "Published · drafts stay private" : "Publicada · los borradores son privados")
+      : (state.lang === "en" ? "Private until you publish" : "Privada hasta que publiques");
   }
   if (resetButton) {
-    resetButton.hidden = developmentMode || !editing;
-    resetButton.disabled = resetButton.hidden;
-    resetButton.dataset.i18n = "newListing";
-    resetButton.textContent = t("newListing");
+    resetButton.hidden = false;
+    resetButton.disabled = false;
+    resetButton.dataset.i18n = editing ? (developmentMode ? "newDevelopment" : "newListing") : "editorClear";
+    resetButton.textContent = editing ? listingEditorTitle(developmentMode, false) : t("editorClear");
+    if ($("#clearNewListing")) $("#clearNewListing").hidden = editing;
   }
   if (deleteButton) {
     deleteButton.hidden = !editing;
@@ -8784,8 +8824,12 @@ function setAdminSection(section, listingFilters) {
   const opensListingForm = ["new-property", "new-development"].includes(section);
   const wasExternalForm = previousSection === "new-external-property";
   const opensExternalForm = section === "new-external-property";
-  if (wasListingForm && section !== previousSection && (listingForm?.dataset.saving === "true" || listingForm?.dataset.savingDraft === "true")) {
+  if (wasListingForm && (listingForm?.dataset.saving === "true" || listingForm?.dataset.savingDraft === "true" || listingForm?.dataset.processingImages === "true" || $("#listingPublishDialog")?.open)) {
     showToast("Espera a que termine de guardarse la publicación.");
+    return;
+  }
+  if (wasListingForm && formField(listingForm, "videoFile")?.files?.length) {
+    showToast(state.lang === "en" ? "Save the listing with the video or remove the selected video before leaving." : "Guarda la ficha con el video o retira el video seleccionado antes de salir.", "error");
     return;
   }
   if (wasListingForm && listingForm?.dataset.dirty === "true") saveListingDraft();
@@ -8805,13 +8849,10 @@ function setAdminSection(section, listingFilters) {
   if (opensListingForm && !wasListingForm) captureListingReturnContext(section);
   state.adminSection = section || "dashboard";
   if (opensListingForm && listingForm) {
-    if ((section !== previousSection && listingForm.dataset.draftSection !== section) || listingFormRecordId(listingForm)) {
-      resetListingForm(false);
-      listingForm.dataset.draftSection = section;
-      listingForm.dataset.dirty = "false";
-      listingForm.dataset.draftSlot = section === "new-development" ? "new-developments" : "new-properties";
-      void restoreListingDraft(listingForm.dataset.draftSlot);
-    }
+    if (window.innerWidth <= 980) state.sidebarCollapsed = true;
+    // New means empty. Only the explicit Continue action reopens an unfinished listing.
+    resetListingForm(false);
+    listingForm.dataset.draftSection = section;
     configureListingFormMode(section);
   }
   if ((opensListingForm && !wasListingForm) || (opensExternalForm && !wasExternalForm)) {
@@ -9492,6 +9533,24 @@ function setFormMessage(element, text, error = false) {
 
 function installImageFallbacks() {
   const applyFallback = (image) => {
+    if (image instanceof HTMLImageElement && image.dataset.photoAlternatives) {
+      if (image.dataset.photoRetry || image.naturalWidth > 0) return;
+      const remaining = safeParseImages(image.dataset.photoAlternatives);
+      const next = remaining.shift();
+      if (next) {
+        const failed = image.getAttribute("src");
+        image.dataset.photoRetry = "1";
+        image.removeAttribute("srcset");
+        image.removeAttribute("onerror");
+        window.setTimeout(() => {
+          delete image.dataset.photoRetry;
+          if (image.getAttribute("src") !== failed || image.naturalWidth > 0) return;
+          image.dataset.photoAlternatives = remaining.length ? JSON.stringify(remaining) : "";
+          image.src = next;
+        }, 220);
+        return;
+      }
+    }
     if (image instanceof HTMLImageElement && image.matches('[data-presale-cover]')) {
       image.hidden = true;
       return;
@@ -10406,7 +10465,11 @@ function listingDraftContentKey(snapshot) {
 async function saveListingProgress(button = $("#saveListingProgress")) {
   const form = $("#listingForm");
   if (form.dataset.saving === "true" || form.dataset.savingDraft === "true" || !formImagesReady(form, $("#listingFormMessage"))) return false;
-  if (!formField(form, "title").value.trim()) { formField(form, "title").focus(); showToast("Escribe un título para guardar el borrador.", "error"); return false; }
+  if (!formField(form, "title").value.trim() && form.dataset.dirty !== "true") {
+    formField(form, "title").focus();
+    showToast(state.lang === "en" ? "Add details before saving a draft." : "Agrega algún dato antes de guardar un borrador.", "error");
+    return false;
+  }
   form.dataset.savingDraft = "true";
   const slot = listingDraftSlot(form);
   const userId = state.session?.id;
@@ -10431,14 +10494,15 @@ async function saveListingProgress(button = $("#saveListingProgress")) {
     await Promise.all([mediaTask, task]);
     if (state.session?.id !== userId || listingDraftSlot(form) !== slot || form.dataset.draftGeneration !== generation) return false;
     if (revision !== listingDraftContentKey(listingDraftSnapshot(form))) {
+      form.dataset.dirty = "true";
       listingDraftStatus("Se sincronizó una versión anterior del borrador. Hay cambios nuevos; vuelve a guardar antes de salir.", slot);
       return false;
     }
     form.dataset.cloudGalleryRevision = snapshot.galleryRevision;
+    if (!formField(form, "videoFile")?.files?.length) form.dataset.dirty = "false";
     let message = en ? "Draft saved. Continue from your inventory." : "Borrador guardado. Puedes continuarlo desde el inventario.";
     if (formField(form, "videoFile")?.files?.length) message += en ? " The video uploads when saving the listing." : " El video se sube al guardar la ficha.";
     listingDraftStatus(message, slot);
-    showToast(en ? "Private draft saved." : "Borrador privado guardado.");
     return true;
   } catch (error) {
     listingDraftStatus(`No se pudo sincronizar: ${error.message}`, slot);
@@ -10471,9 +10535,20 @@ function confirmListingPublication(form) {
   const development = listingFormIsDevelopment(form);
   $("#listingPublishTitle").textContent = document.documentElement.lang === "en" ? (development ? "Save development" : "Save property") : (development ? "Guardar desarrollo" : "Guardar propiedad");
   $("#listingPublishName").textContent = formField(form, "title").value;
-  $("#listingPublishPublic").checked = formField(form, "isPublic").checked && formField(form, "status").value === "active";
+  const en = document.documentElement.lang === "en";
+  const publish = $("#listingSubmitButton")?.dataset.intent === "publish";
+  $("#listingPublishPublic").checked = publish || (formField(form, "isPublic").checked && formField(form, "status").value === "active");
   $("#listingPublishPrivate").checked = !$("#listingPublishPublic").checked;
   $("#listingPublishFeatured").checked = formField(form, "featured").checked;
+  const syncConfirmation = () => {
+    const button = $("#listingConfirmSave");
+    const visible = $("#listingPublishPublic").checked;
+    if (button) button.textContent = visible
+      ? (en ? "Confirm publication" : "Confirmar publicación")
+      : (en ? "Save privately" : "Guardar en privado");
+  };
+  dialog.onchange = syncConfirmation;
+  syncConfirmation();
   const origin = document.activeElement;
   dialog.returnValue = "";
   dialog.showModal();
@@ -10491,7 +10566,6 @@ function saveListingDraft({ sync = true } = {}) {
   const form = $("#listingForm");
   if (!form || state.session?.role !== "admin") return;
   form.dataset.dirty = "true";
-  if (!formField(form, "title").value.trim()) return;
   form.dataset.idempotencyKey ||= globalThis.crypto?.randomUUID?.() || `draft-${Date.now()}`;
   const snapshot = listingDraftSnapshot(form);
   snapshot.fields._expectedUpdatedAt = form.dataset.expectedUpdatedAt || "";
@@ -10524,10 +10598,11 @@ function saveListingDraft({ sync = true } = {}) {
     listingCloudQueue = listingCloudQueue.catch(() => null).then(async () => {
       if (state.session?.id !== userId) return;
       try {
-        const includeImages = !snapshot.missingDraftMedia && snapshot.mediaDirty && form.dataset.cloudGalleryRevision !== snapshot.galleryRevision;
+        const includeImages = !snapshot.missingDraftMedia && snapshot.mediaDirty &&
+          (listingDraftSlot(form) !== slot || form.dataset.cloudGalleryRevision !== snapshot.galleryRevision);
         await api(`/api/admin/listing-drafts/${encodeURIComponent(slot)}`, { method: "PUT", body: { ...snapshot, images: includeImages ? snapshot.images : undefined }, timeoutMs: 60000 });
         if (includeImages && listingDraftSlot(form) === slot) form.dataset.cloudGalleryRevision = snapshot.galleryRevision;
-        listingDraftStatus(snapshot.missingDraftMedia ? "Texto sincronizado. Recupera las fotos pendientes antes de guardar la ficha." : "Borrador sincronizado. Las fotos nuevas se respaldan en el servidor; el video se sube al guardar.", slot);
+        listingDraftStatus(snapshot.missingDraftMedia ? "Texto sincronizado. Recupera las fotos pendientes antes de guardar la ficha." : (formField(form, "videoFile")?.files?.length ? "Borrador sincronizado. El video se sube al guardar la ficha." : "Borrador privado sincronizado."), slot);
       } catch {
         listingDraftStatus(localSaved ? "Sin sincronizar. El borrador local sigue disponible; revisa tu conexión o sesión." : "No se pudo guardar el borrador. No cierres el formulario; revisa tu conexión y el almacenamiento del navegador.", slot);
       }
@@ -10556,6 +10631,7 @@ function clearListingDraft(slot = listingDraftSlot()) {
     form.dataset.dirty = "false";
     listingDraftStatus("");
   }
+  return listingCloudQueue;
 }
 
 async function loadListingDraftShelf() {
@@ -10580,7 +10656,7 @@ async function loadListingDraftShelf() {
       else if (local.savedAt > drafts[index].savedAt) drafts[index] = local;
     }
   } catch { /* Ignore inaccessible browser storage. */ }
-  state.listingDrafts = drafts;
+  state.listingDrafts = drafts.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
   renderListingDraftShelf();
 }
 
@@ -10588,9 +10664,9 @@ function renderListingDraftShelf() {
   const shelf = $("#listingDraftShelf");
   if (!shelf) return;
   const development = state.adminSection === "developments";
-  const visible = (state.listingDrafts || []).filter((draft) => draft.fields?.title && (draft.fields.publicationSection === "developments") === development);
+  const visible = (state.listingDrafts || []).filter((draft) => draft.fields && (draft.fields.publicationSection === "developments") === development);
   shelf.hidden = state.adminListingFilters.status !== "draft" || !visible.length || !["properties", "developments"].includes(state.adminSection);
-  $("#listingDraftList").innerHTML = visible.map((draft) => `<div class="pending-listing-draft"><div><strong>${escapeHtml(draft.fields.title)}</strong><small>${draft.fields.id ? "Cambios sin publicar" : "Nueva publicación"} · ${escapeHtml(new Date(draft.savedAt).toLocaleString())}</small></div><button type="button" class="ghost-button" data-preview-listing-draft="${escapeHtml(draft.key)}"><i data-lucide="eye"></i> Vista previa</button><button type="button" class="ghost-button" data-open-listing-draft="${escapeHtml(draft.key)}">Continuar</button><button type="button" class="ghost-button" data-discard-listing-draft="${escapeHtml(draft.key)}" aria-label="Descartar borrador"><i data-lucide="trash-2"></i></button></div>`).join("");
+  $("#listingDraftList").innerHTML = visible.map((draft) => `<div class="pending-listing-draft"><div><strong>${escapeHtml(draft.fields.title?.trim() || (state.lang === "en" ? "Untitled draft" : "Borrador sin título"))}</strong><small>${draft.fields.id ? "Cambios sin publicar" : "Nueva publicación"} · ${escapeHtml(new Date(draft.savedAt).toLocaleString())}</small></div><button type="button" class="ghost-button" data-preview-listing-draft="${escapeHtml(draft.key)}"><i data-lucide="eye"></i> Vista previa</button><button type="button" class="ghost-button" data-open-listing-draft="${escapeHtml(draft.key)}">Continuar</button><button type="button" class="ghost-button" data-discard-listing-draft="${escapeHtml(draft.key)}" aria-label="Descartar borrador"><i data-lucide="trash-2"></i></button></div>`).join("");
   refreshIcons();
 }
 
@@ -10655,15 +10731,18 @@ async function restoreListingDraft(slot = listingDraftSlot()) {
     form.dataset.removeImage = restoredImages.length || missingMedia ? "false" : draft.mediaDirty ? "true" : "false";
     form.dataset.mediaDirty = draft.mediaDirty ? "true" : "false";
     updateListingImagePreview(restoredImages);
-    configureListingFormMode(source.publicationSection === "developments" ? "new-development" : "new-property");
     if (source.status) formField(form, "status").value = source.status;
     formField(form, "isPublic").checked = Boolean(source.isPublic);
+    configureListingFormMode(source.publicationSection === "developments" ? "new-development" : "new-property");
     form.dataset.dirty = "true";
     form.dataset.contentDirty = "true";
     renderListingKeywordChips();
     updateListingDescriptionCounter();
     updateMapPickerForForm(form);
-    listingDraftStatus(missingMedia ? "Texto recuperado, pero faltan las fotos del borrador. El guardado está bloqueado para proteger la galería publicada. Recupera las fotos desde el dispositivo original o vuelve a cargarlas." : "Borrador recuperado. Revisa las fotos y vuelve a seleccionar el video si aún no se había subido.");
+    const en = state.lang === "en";
+    listingDraftStatus(missingMedia
+      ? (en ? "Saving is blocked because photos are missing. Recover them on the original device or upload them again." : "Guardado bloqueado porque faltan fotos. Recupéralas desde el dispositivo original o vuelve a cargarlas.")
+      : (en ? "Draft restored. Review the photos before publishing." : "Borrador recuperado. Revisa las fotos antes de publicar."));
   } catch {
     listingDraftStatus("No se pudo recuperar el borrador. La copia guardada no se ha eliminado.");
   }
@@ -10676,7 +10755,8 @@ function resetListingForm(clearDraft = true) {
   window.clearTimeout(listingDraftTimer);
   form.dataset.draftGeneration = String(Date.now() + Math.random());
   form.dataset.dirty = "false";
-  delete form.dataset.draftSlot;
+  const kind = state.adminSection === "new-development" ? "developments" : "properties";
+  form.dataset.draftSlot = `new-${kind}-${globalThis.crypto?.randomUUID?.() || form.dataset.draftGeneration.replace(".", "-")}`;
   delete form.dataset.expectedUpdatedAt;
   delete form.dataset.galleryRevision;
   delete form.dataset.cloudGalleryRevision;
@@ -11179,6 +11259,17 @@ async function listingSubmit(event) {
   const keywords = parseKeywordInput(field("keywords").value);
   saveListingDraft();
   if (!await confirmListingPublication(form)) return;
+  if (field("isPublic").checked && form.dataset.currentImages === "[]") {
+    const photos = field("imageFile");
+    const panel = photos.closest("details");
+    if (panel) panel.open = true;
+    const error = state.lang === "en" ? "Add at least one photo to publish. You can also save a private draft." : "Agrega al menos una foto para publicar. También puedes guardar un borrador privado.";
+    setFormMessage(message, error, true);
+    showToast(error, "error");
+    photos.focus({ preventScroll: true });
+    photos.scrollIntoView({ behavior: "instant", block: "center" });
+    return;
+  }
   const payload = {
     title: field("title").value.trim(),
     titleEn: field("titleEn").value.trim(),
@@ -11289,7 +11380,11 @@ async function listingSubmit(event) {
     renderAdminListingFilters();
     renderAdminListings();
     renderProperties();
-    const savedMessage = `${developmentMode ? "Desarrollo" : "Publicación"} guardado correctamente · ${new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}.`;
+    const savedMessage = state.lang === "en"
+      ? (saved.isPublic && saved.status === "active" ? "Published on the website." : "Saved privately in inventory.")
+      : (saved.isPublic && saved.status === "active"
+        ? (developmentMode ? "Desarrollo publicado en la web." : "Propiedad publicada en la web.")
+        : "Ficha guardada en privado en el inventario.");
     setFormMessage(message, savedMessage);
     showToast(savedMessage);
     savedSuccessfully = true;
@@ -11438,6 +11533,7 @@ function editListing(id) {
   field("title").value = property.titleEs || property.title || "";
   field("titleEn").value = property.titleEnStored ?? property.titleEn ?? "";
   field("publicationSection").value = publicationSection;
+  field("status").value = property.status === "featured" ? "active" : property.status || "active";
   configureListingFormMode(editSection);
   if (publicationSection === "developments") {
     const targetDevelopmentId = developmentRecordId(property);
@@ -11466,7 +11562,6 @@ function editListing(id) {
   if (field("homeOrder")) field("homeOrder").value = property.catalogData?.homeOrder ?? "";
   if (field("publicLocationPrecision")) field("publicLocationPrecision").value = property.locationPrecision || "approximate";
   field("price").required = publicationSection !== "developments" && !field("priceOnRequest")?.checked && property.price != null;
-  field("status").value = property.status || "active";
   field("isPublic").checked = property.isPublic !== false;
   for (const name of ["currency", "priceUnit"]) {
     const control = field(name);
@@ -11647,6 +11742,64 @@ async function updateLeadStatus(id, status) {
   } catch (error) {
     showToast(error.message, "error");
   }
+}
+
+function saleRemovalButton(source, id) {
+  if (!isFullAdministrator()) return "";
+  return `<button type="button" class="mini-button danger" data-remove-sale="${escapeHtml(id)}" data-sale-source="${source}">${state.lang === "en" ? "Delete request" : "Eliminar solicitud"}</button>`;
+}
+
+async function removeSaleRequest(button) {
+  if (!isFullAdministrator() || button.disabled) return;
+  const { saleSource, removeSale: id } = button.dataset;
+  const rows = saleSource === "requests" ? state.requests : state.guestSaleRequests;
+  const item = rows.find(row => row.id === id);
+  if (!item || !["requests", "guest-sale-requests"].includes(saleSource)) return;
+  const en = state.lang === "en";
+  const name = item.title || item.sellerName || id;
+  if (!await confirmAction(en
+    ? `Delete the request “${name}”? The contact and any listing already created will be kept. This cannot be undone.`
+    : `¿Eliminar la solicitud «${name}»? Se conservarán el contacto y la ficha que ya se haya creado. Esta acción no se puede deshacer.`,
+    en ? "Delete request" : "Eliminar solicitud")) return;
+  button.disabled = true;
+  try {
+    await api(`/api/admin/${saleSource}/${encodeURIComponent(id)}`, { method: "DELETE", retry: false });
+    await renderPanel();
+    showToast(en ? "Request deleted." : "Solicitud eliminada.");
+  } catch (error) { showToast(error.message, "error"); }
+  finally { button.disabled = false; }
+}
+
+async function deleteAllInquiries() {
+  const button = $("#deleteAllLeads");
+  if (!isFullAdministrator() || button.disabled) return;
+  const dialog = $("#removeInquiriesDialog");
+  const word = $("#removeInquiriesWord");
+  const confirm = $("#confirmRemoveInquiries");
+  const en = state.lang === "en";
+  button.disabled = true;
+  try {
+    const { count, token } = await api("/api/admin/leads/deletion-preview", { cache: "no-store" });
+    if (!count) { await renderPanel(); return; }
+    if (!button.isConnected || state.adminSection !== "leads") return;
+    $("#removeInquiriesInfo").textContent = en
+      ? `This permanently deletes all ${count} inquiries, including those outside the current filters. Contacts, sale requests and listings will stay intact.`
+      : `Se eliminarán definitivamente las ${count} asesorías, incluso las que no ves con los filtros actuales. Se mantienen los contactos, las solicitudes de venta y las publicaciones.`;
+    word.value = "";
+    confirm.disabled = true;
+    word.oninput = () => { confirm.disabled = word.value.trim() !== "ELIMINAR"; };
+    dialog.returnValue = "";
+    dialog.showModal();
+    await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+    if (dialog.returnValue !== "delete" || word.value.trim() !== "ELIMINAR") return;
+    const result = await api("/api/admin/leads", { method: "DELETE", body: { confirm: "ELIMINAR", token }, retry: false });
+    clearInquiryContactFilters();
+    state.leadFilter = "all";
+    state.adminLeadStatusFilter = state.adminLeadPriorityFilter = "all";
+    await renderPanel();
+    showToast(en ? `${result.deleted} inquiries deleted.` : `Asesorías eliminadas · ${result.deleted}`);
+  } catch (error) { showToast(error.message, "error"); }
+  finally { button.disabled = false; }
 }
 
 async function deleteLead(id) {
@@ -12499,7 +12652,7 @@ function bindEvents() {
     }
     if (discard && await confirmAction("¿Descartar este borrador? La publicación guardada no se modificará.", "Descartar borrador")) {
       const slot = discard.dataset.discardListingDraft;
-      clearListingDraft(slot);
+      await clearListingDraft(slot);
       if (listingDraftSlot() === slot) resetListingForm(false);
       await loadListingDraftShelf();
     }
@@ -12750,6 +12903,7 @@ function bindEvents() {
     saveSellerDraft();
     setFormMessage($("#sellerFormMessage"), t("imageRemoved"));
   });
+  $("#deleteAllLeads")?.addEventListener("click", deleteAllInquiries);
   $("#listingForm").addEventListener("submit", listingSubmit);
   $("#listingForm").addEventListener("keydown", preventImplicitListingSubmit);
   $("#listingPublishDialog")?.addEventListener("keydown", preventImplicitListingSubmit);
@@ -12982,6 +13136,7 @@ function bindEvents() {
     for (let group = event.target.closest("details"); group; group = group.parentElement.closest("details")) group.open = true;
   }, true);
   $("#listingForm").addEventListener("change", (event) => {
+    if (event.target.name === "status") configureListingFormMode();
     if (event.target.name === "operation") {
       const group = event.currentTarget.querySelector("[data-rent-period]");
       if (group) group.hidden = event.target.value !== "rent";
@@ -13222,10 +13377,29 @@ function bindEvents() {
     }
   });
   $("#resetCatalogForm")?.addEventListener("click", resetCatalogForm);
-  $("#resetListingForm").addEventListener("click", async () => {
-    if ($("#listingForm").dataset.saving === "true") return;
-    if ($("#listingForm").dataset.dirty === "true" && !(await confirmAction("Se descartarán los cambios de este borrador. ¿Continuar?", "Nueva publicación"))) return;
-    resetListingForm(true);
+  const clearEditor = async () => {
+    const form = $("#listingForm");
+    if (form.dataset.saving === "true" || form.dataset.savingDraft === "true") return;
+    const generation = form.dataset.draftGeneration;
+    const en = state.lang === "en";
+    const editing = Boolean(listingFormRecordId(form));
+    if (editing) {
+      if (form.dataset.dirty === "true" && !await saveListingProgress()) return;
+    } else if (!await confirmAction(en ? "Clear this draft, including photos, text and location? Other listings and drafts will stay intact." : "Se borrarán el texto, las fotos y la ubicación de este borrador. Las demás fichas y borradores se conservarán.", t("editorClear"))) return;
+    if (form.dataset.draftGeneration !== generation || form.dataset.saving === "true" || form.dataset.savingDraft === "true") return;
+    resetListingForm(!editing);
+    formField(form, "title").focus();
+  };
+  $("#resetListingForm").addEventListener("click", clearEditor);
+  $("#clearNewListing")?.addEventListener("click", clearEditor);
+  $("#editorDrafts")?.addEventListener("click", async () => {
+    const form = $("#listingForm");
+    if (form.dataset.dirty === "true" && !await saveListingProgress()) return;
+    const section = listingFormIsDevelopment(form) ? "developments" : "properties";
+    if (restoreListingReturnContext(section, { search: "", type: "", zone: "", operation: "", status: "draft", quality: "", missingCover: false })) {
+      await loadListingDraftShelf();
+      $("#listingDraftShelf")?.scrollIntoView({ block: "nearest" });
+    }
   });
   $("#deleteListingFromForm")?.addEventListener("click", (event) => {
     const id = event.currentTarget.dataset.deleteListing;
@@ -13407,6 +13581,12 @@ function bindEvents() {
     saveListingDraft();
   });
 
+  window.matchMedia("(max-width: 980px)").addEventListener("change", ({ matches }) => {
+    if (matches && state.session?.role === "admin") {
+      state.sidebarCollapsed = true;
+      updateAdminShell();
+    }
+  });
   $("#adminSidebarToggle")?.addEventListener("click", () => {
     state.sidebarCollapsed = !state.sidebarCollapsed;
     delete $("#adminMenu").dataset.mobileGroup;
@@ -13609,6 +13789,8 @@ function bindEvents() {
     const leadStatus = event.target.closest("[data-lead-status]");
     if (leadStatus) void updateLeadStatus(leadStatus.dataset.leadId, leadStatus.dataset.leadStatus);
 
+    const removeSale = event.target.closest("[data-remove-sale]");
+    if (removeSale) void removeSaleRequest(removeSale);
     const deleteLeadButton = event.target.closest("[data-delete-lead]");
     if (deleteLeadButton) void deleteLead(deleteLeadButton.dataset.deleteLead);
 
