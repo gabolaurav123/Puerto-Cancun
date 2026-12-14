@@ -38,7 +38,7 @@
   box-shadow: 0 4px 20px #00333b30;
   text-decoration: none;
 }
-body[data-owner-contact]:not(.panel-open, .modal-open):not(:has(dialog[open], #mainNav.open)) #ownerContactButton { display: inline-flex; }
+body[data-owner-contact]:not(.panel-open, .modal-open):not(:has(dialog[open], #mainNav.open, .catalog-project-detail)) #ownerContactButton { display: inline-flex; }
 .owner-contact-copy { display: grid; gap: 3px; }
 .owner-contact-copy strong { font-size: .78rem; line-height: 1.3; }
 .owner-contact-copy small { color: #f6d77b; font-size: .76rem; font-weight: 700; line-height: 1.25; }

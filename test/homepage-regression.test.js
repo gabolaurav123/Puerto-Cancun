@@ -51,7 +51,9 @@ test("el botón para propietarios se entrega traducido desde el inicio en todos 
     assert.ok(owner.includes(page.lang === "en" ? "Selling or renting out?" : "¿Quieres vender o rentar?"), page.path);
   }
   const home = getPageByPath("/");
-  for (const bodyPage of ["home", "property"]) assert.match(shell(home, bodyPage), /<body\b[^>]*\bdata-owner-contact\b/);
+  assert.match(shell(home, "home"), /<body\b[^>]*\bdata-owner-contact\b/);
+  // The floating seller prompt must not cover the detail contact actions or similar listings.
+  assert.doesNotMatch(shell(home, "property"), /<body\b[^>]*\bdata-owner-contact\b/);
   for (const bodyPage of ["seo", "panel", "not-found"]) assert.doesNotMatch(shell(getPageByPath("/contacto"), bodyPage), /<body\b[^>]*\bdata-owner-contact\b/);
 });
 
