@@ -155,6 +155,7 @@ const publicStaticFiles = new Set([
   "/catalog.css",
   "/catalog-assistant.js",
   "/admin-inventory-ui.js",
+  "/admin-inventory-map.js",
   "/portal-directory.js",
   "/admin-portal-directory.js",
   "/admin-easybroker.js",
@@ -4589,6 +4590,25 @@ app.get("/api/admin/properties", requireRole("admin"), async (_req, res, next) =
   try {
     const [result,stored] = await Promise.all([query(`SELECT ${PROPERTY_SUMMARY_COLUMNS} FROM properties p ORDER BY p.created_at DESC`), portalDirectoryStore.readStored({query})]);
     res.json(portalDirectoryModel.adminInventory(stored,result.rows.map(withPropertyMediaPlaceholders).map(toProperty)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// The private map is independent of the filters and pagination of the external list.
+// Do not load contacts, images or notes until an editor chooses a single record.
+app.get("/api/admin/external-properties/map", requireRole("admin"), async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    if (req.query.editId) {
+      const record = await getExternalPropertySummary(String(req.query.editId));
+      if (!record) return res.status(404).json({ error: "La ficha externa ya no está disponible." });
+      return res.json({ property: externalPropertyAdminView(record) });
+    }
+    const { rows } = await query(`SELECT id, reference_code AS "referenceCode", title_es AS "titleEs", title_en AS "titleEn",
+      type, operation, city, zone, neighborhood, latitude, longitude, location_precision AS "locationPrecision", status
+      FROM external_properties ORDER BY updated_at DESC, id`);
+    res.json({ points: rows });
   } catch (error) {
     next(error);
   }
@@ -12519,7 +12539,7 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
     html = html.replace(/(id="languageToggle"[^>]*>)[\s\S]*?<\/button>/, "$1Español</button>");
   }
   const assetVersion = encodeURIComponent(staticAssetVersion);
-  html = html.replace(/(admin-easybroker\.js|admin-portal-directory\.js|portal-directory\.js)\?v=[^"']+/g, `$1?v=${assetVersion}`);
+  html = html.replace(/(admin-inventory-map\.js|admin-easybroker\.js|admin-portal-directory\.js|portal-directory\.js)\?v=[^"']+/g, `$1?v=${assetVersion}`);
   html = html.replace(/(contextual-contact\.(?:js|css))\?v=[^"']+/g, `$1?v=${assetVersion}`);
   html = html.replace(/(advisor-widget\.(?:js|css))\?v=[^"']+/g, `$1?v=${assetVersion}`);
   html = html.replace(/(public-pricing\.js|presale-policy\.js)\?v=[^"']+/g, `$1?v=${assetVersion}`);

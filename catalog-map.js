@@ -681,5 +681,6 @@
     else for (const controller of [...active]) controller.destroy();
   }
 
-  return { mount, open: mount, hide, dispose, prepareItems, clusterItems, serializeBounds, openStreetMapEmbed, loadLeaflet, mountListingLocationMaps };
+  return { mount, open: mount, hide, dispose, prepareItems, clusterItems, serializeBounds, openStreetMapEmbed, loadLeaflet, mountListingLocationMaps,
+    pinSymbol, DEFAULT_TILES, ATTRIBUTION };
 });
