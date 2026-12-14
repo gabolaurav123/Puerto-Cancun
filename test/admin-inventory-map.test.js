@@ -36,6 +36,28 @@ test("inherited points stay labelled, missing pairs stay missing, coincident uni
   assert.deepEqual(groups.map(g=>g.map(x=>x.id)),[["p1","p2"]]);
   assert.equal(rows[1].latitude,null);
 });
+test("internal maps resolve the catalog's verified pins for matching developments and their linked units only", () => {
+  const data = require("../verified-development-location-data");
+  const projects = data.map(({ id, title }) => Object.freeze({
+    id, titleEs:title, publicationSection:"developments", latitude:null, longitude:null, locationPrecision:"approximate"
+  }));
+  const map = (items, section = "development-map") => records(items,section,false,entityOf,row=>"dev-"+row.id);
+  const points = map(projects);
+  assert.equal(points.length,data.length);
+  points.forEach((point, i) => {
+    assert.equal(point.precision,"verified");
+    assert.deepEqual(point.pin,{latitude:data[i].latitude,longitude:data[i].longitude});
+  });
+  const project = projects[0], saved = {latitude:21.1,longitude:-86.81};
+  assert.deepEqual(map([{...project,...saved,locationPrecision:"exact"}])[0].pin,saved);
+  assert.deepEqual(map([{...project,...saved}])[0].pin,points[0].pin);
+  assert.equal(map([{...project,titleEs:"Different project"}])[0].pin,null);
+  assert.equal(map([{...project,locationPrecision:"hidden"}])[0].pin,null);
+  assert.equal(map([project],"external-property-map")[0].pin,null);
+  const unit = map([project,{id:"unit",developmentId:"dev-"+project.id}],"property-map")[0];
+  assert.deepEqual(unit.pin,points[0].pin);
+  assert.equal(unit.precision,"parent");
+});
 test("external map omits partner contacts, uses the whole list and rejects invalid coordinates", () => {
   const external = Array.from({ length:245 }, (_,i)=>({ id:"e"+i,referenceCode:"Ref-"+i, internalNotes:"private",
     titleEs:"Casa", titleEn:"House", latitude:i===0?91:0, longitude:i===1?0:-86.8, externalContact:{name:"test"} }));
