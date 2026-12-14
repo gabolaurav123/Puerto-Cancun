@@ -2435,6 +2435,30 @@
             </details>
             <div class="listing-workspace" data-admin-listing-view="new-property new-development">
             <form id="listingForm" class="stacked-form">
+              <aside class="listing-side-panel listing-editor-tools">
+              <section id="listingConflict" class="form-section" aria-labelledby="listingConflictTitle" hidden>
+                <h3 id="listingConflictTitle">Cambios en otra sesión</h3>
+                <div id="listingConflictContent" role="status"></div>
+                <div class="form-actions"><button class="ghost-button" type="button" id="compareListingConflict"><i data-lucide="columns-2" aria-hidden="true"></i>Comparar con la versión actual</button><button class="ghost-button" type="button" id="listingConflictHistory"><i data-lucide="history" aria-hidden="true"></i>Ver historial</button></div>
+              </section>
+              <div class="listing-editor-secondary">
+                <button class="text-link" type="button" id="editorDrafts"><i data-lucide="folder-open" aria-hidden="true"></i><span data-i18n="editorOpenDrafts">Ver borradores</span></button>
+                <button class="text-link" type="button" id="previewListingEditor"><i data-lucide="eye" aria-hidden="true"></i><span data-i18n="editorPreviewChanges">Vista previa</span></button>
+                <button class="text-link" type="button" id="editorSharePdf" data-open-pdf-share="property" hidden><i data-lucide="file-text" aria-hidden="true"></i><span data-i18n="editorSavedPdf">PDF de la ficha guardada</span></button>
+              </div>
+              <article id="listingSavedQuality" hidden>
+                <span data-i18n="editorSavedQuality">Completitud de la ficha guardada</span>
+                <strong id="listingQualityPreview">—</strong>
+                <p id="listingQualityExplanation"></p>
+              </article>
+              <div class="listing-editor-maintenance">
+                <button class="ghost-button" type="button" id="resetListingForm" data-i18n="editorClear">Limpiar formulario</button>
+                <button class="danger-button" type="button" id="deleteListingFromForm" hidden>
+                  <i data-lucide="trash-2"></i>
+                  <span>Eliminar del inventario</span>
+                </button>
+              </div>
+              </aside>
               <div class="listing-editor-fields">
               <input type="hidden" name="id" />
               <input name="publicationSection" type="hidden" value="properties" />
@@ -2782,39 +2806,15 @@
               </div>
               </section>
               </div>
-              <aside class="listing-side-panel listing-editor-tools">
               <div class="listing-editor-commit">
                 <p id="listingVisibilityNote" class="listing-visibility-note"></p>
                 <div class="form-actions listing-save-actions">
-                  <button class="primary-button" type="submit" id="listingSubmitButton" data-i18n="editorPublishProperty">Publicar propiedad</button>
                   <button class="ghost-button" type="button" id="saveListingProgress"><i data-lucide="save" aria-hidden="true"></i><span data-i18n="editorSaveDraft">Guardar borrador</span></button>
+                  <button class="primary-button" type="submit" id="listingSubmitButton" data-i18n="editorPublishProperty" aria-describedby="listingVisibilityNote">Publicar propiedad</button>
                 </div>
                 <p id="listingDraftStatus" class="draft-save-status" role="status" aria-live="polite"></p>
                 <p class="form-message" id="listingFormMessage" role="status"></p>
               </div>
-              <section id="listingConflict" class="form-section" aria-labelledby="listingConflictTitle" hidden>
-                <h3 id="listingConflictTitle">Cambios en otra sesión</h3>
-                <div id="listingConflictContent" role="status"></div>
-                <div class="form-actions"><button class="ghost-button" type="button" id="compareListingConflict"><i data-lucide="columns-2" aria-hidden="true"></i>Comparar con la versión actual</button><button class="ghost-button" type="button" id="listingConflictHistory"><i data-lucide="history" aria-hidden="true"></i>Ver historial</button></div>
-              </section>
-              <div class="listing-editor-secondary">
-                <button class="text-link" type="button" id="editorDrafts"><i data-lucide="folder-open" aria-hidden="true"></i><span data-i18n="editorOpenDrafts">Ver borradores</span></button>
-                <button class="text-link" type="button" id="previewListingEditor"><i data-lucide="eye" aria-hidden="true"></i><span data-i18n="editorPreviewChanges">Vista previa</span></button>
-                <button class="text-link" type="button" id="editorSharePdf" data-open-pdf-share="property" hidden><i data-lucide="file-text" aria-hidden="true"></i><span data-i18n="editorSavedPdf">PDF de la ficha guardada</span></button>
-              </div>
-              <article id="listingSavedQuality" hidden>
-                <span data-i18n="editorSavedQuality">Completitud de la ficha guardada</span>
-                <strong id="listingQualityPreview">—</strong>
-                <p id="listingQualityExplanation"></p>
-              </article>
-              <div class="listing-editor-maintenance">
-                <button class="ghost-button" type="button" id="resetListingForm" data-i18n="editorClear">Limpiar formulario</button>
-                <button class="danger-button" type="button" id="deleteListingFromForm" hidden>
-                  <i data-lucide="trash-2"></i>
-                  <span>Eliminar del inventario</span>
-                </button>
-              </div>
-              </aside>
             </form>
             </div>
             <section id="listingDraftShelf" data-admin-listing-view="properties developments" hidden><h3>Borradores pendientes</h3><div id="listingDraftList"></div></section>

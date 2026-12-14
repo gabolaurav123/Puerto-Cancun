@@ -297,20 +297,40 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 .listing-inventory-heading h2 { margin: 0; }
 #adminListingsCard .listing-workspace { display: block; }
 #adminListingsCard .listing-workspace[hidden] { display: none; }
-#listingForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 18rem); gap: 1.5rem; align-items: start; }
+#listingForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 18rem); gap: 1rem 1.5rem; align-items: start; }
 .listing-editor-fields { min-width: 0; display: grid; gap: 1rem; }
 .listing-editor-fields .listing-back-link { justify-self: start; background: transparent; border: 0; padding: .25rem 0; display: inline-flex; align-items: center; gap: .4rem; }
 .listing-editor-fields .form-note { margin: 0; }
 .listing-editor-fields > .form-row { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
 #listingForm [data-property-development-link] small:empty { display: none; }
 #listingForm .checkbox-label input[type="checkbox"] { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; }
-#listingForm .listing-editor-tools { display: grid; gap: .85rem; position: sticky; top: 1rem; min-width: 0; }
-.listing-editor-commit { padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: #f6faf9; }
-#listingForm .listing-save-actions { position: static; display: grid; margin: 0; padding: 0; gap: .55rem; border: 0; background: transparent; }
-#listingForm .listing-editor-tools button { min-height: 44px; white-space: normal; }
-#listingForm .listing-editor-tools button span { color: inherit; text-transform: none; font: inherit; }
-#listingForm .listing-editor-tools :is(.draft-save-status,.form-message):empty { display: none; }
-#listingForm .listing-editor-tools :is(.draft-save-status,.form-message):not(:empty) { margin: .65rem 0 0; }
+#listingForm .listing-editor-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; min-width: 0; }
+@media (min-width: 1051px) {
+  #listingForm .listing-editor-tools { grid-column: 2; grid-row: 1; }
+}
+#listingForm .listing-editor-commit {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--teal, #055060);
+  border-radius: .5rem;
+  background: #f6faf9;
+}
+#listingForm .listing-visibility-note { margin: 0; font-weight: 700; color: var(--teal-dark, #054956); }
+#listingForm .listing-save-actions {
+  position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch;
+  margin: 0; padding: 0; gap: .65rem; border: 0; background: transparent;
+}
+#listingForm :is(.listing-editor-tools, .listing-save-actions) button { min-height: 44px; white-space: normal; }
+#listingForm .listing-save-actions button { width: 100%; min-width: 0; line-height: 1.35; }
+#listingForm :is(.listing-editor-tools, .listing-save-actions) button span { color: inherit; text-transform: none; font: inherit; }
+#listingForm .listing-editor-commit :is(.draft-save-status, .form-message) { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+#listingForm .listing-editor-commit .draft-save-status { color: var(--muted); font-size: .82rem; line-height: 1.5; }
+#listingForm .listing-editor-commit :is(.draft-save-status, .form-message):empty { display: none; }
 .listing-editor-secondary, .listing-editor-maintenance { display: flex; flex-wrap: wrap; gap: .25rem .7rem; }
 .listing-editor-secondary button { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .15rem; background: transparent; border: 0; text-align: start; }
 .listing-editor-secondary svg, .listing-back-link svg { flex-shrink: 0; width: 1rem; height: 1rem; }
@@ -318,18 +338,17 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 .listing-editor-maintenance:not(:has(button:not([hidden]))) { display: none; }
 @media (max-width: 1050px) {
   #listingForm { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-  #listingForm .listing-editor-tools { display: contents; }
-  .listing-editor-commit { order: 2; position: sticky; bottom: 0; z-index: 4; padding: .55rem .65rem max(.55rem, env(safe-area-inset-bottom)); background: white; }
-  #listingForm .listing-save-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
-  #listingForm .listing-save-actions button { min-width: 0; padding: .55rem .35rem; }
-  #listingForm :is(input, select, textarea, summary, .listing-editor-fields button) { scroll-margin-block: 5rem 10rem; }
-  #listingForm .listing-editor-commit:has(.form-message:not(:empty)) .draft-save-status { display: none; }
+  #listingForm .listing-editor-tools { position: static; gap: .6rem; }
+  #listingForm :is(input, select, textarea, summary, button) { scroll-margin-block: 5rem 1rem; }
 }
 @media (max-width: 700px) {
   #listingForm .listing-editor-fields > .form-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+  #listingForm .listing-editor-commit { grid-template-columns: minmax(0, 1fr); padding: .75rem .65rem max(.75rem, env(safe-area-inset-bottom)); }
+  #listingForm .listing-save-actions button { padding: .6rem .35rem; }
+  #listingForm .listing-save-actions svg { flex-shrink: 0; width: 1rem; }
 }
-@media (max-height: 570px) {
-  #listingForm .listing-editor-tools, .listing-editor-commit { position: static; }
+@media (max-width: 430px) {
+  #listingForm .listing-save-actions { grid-template-columns: minmax(0, 1fr); }
 }
 :is(#visitorInvitations, #publicSharesPanel) .portal-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
@@ -424,11 +443,6 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #listingForm .listing-options { margin: 0; padding: 0; background: white; }
 #listingForm .listing-options h3 { margin: 0; padding: .9rem 1rem; font-size: 1rem; line-height: 1.35; font-weight: 700; border-bottom: 1px solid var(--line); }
 #listingForm .listing-options .form-row { align-items: start; }
-#listingForm .listing-visibility-note { margin: 0 0 .7rem; font-weight: 700; color: var(--teal-dark, #054956); }
-#listingForm .listing-save-actions { grid-template-columns: minmax(0,1fr); }
-#listingForm .listing-save-actions button { width: 100%; line-height: 1.35; }
-#listingForm .listing-editor-tools { grid-template-columns: minmax(0,1fr); }
-#listingForm .listing-editor-commit { border-top: 3px solid var(--teal, #055060); }
 #listingForm .listing-editor-maintenance button { width: 100%; }
 #listingForm #clearNewListing { justify-self: start; padding: .25rem 0; color: #96312e; text-align: left; background: transparent; border: 0; text-decoration: underline; }
 #adminLeadsCard .panel-card-subhead { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
@@ -438,21 +452,15 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #adminMenu [data-admin-section] b[hidden] { display:none !important; }
 #removeInquiriesDialog button:disabled { opacity:.52; cursor:not-allowed; }
 #removeInquiriesDialog p { margin:0; line-height:1.55; }
-@media (min-width:1051px) {
-  #listingForm .listing-editor-tools { top: 6.5rem; max-height: calc(100dvh - 7.5rem); overflow-y:auto; }
-  #listingForm .listing-editor-commit { position:sticky; top:0; z-index:2; }
+@media (min-width:1051px) and (min-height:571px) {
+  #listingForm .listing-editor-tools { position:sticky; top: 6.5rem; max-height: calc(100dvh - 7.5rem); overflow-y:auto; }
 }
 @media (max-width:1050px) {
-  #listingForm .listing-save-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  #listingForm .listing-visibility-note { display:none; }
-  #listingForm .listing-editor-commit { box-shadow:0 -4px 16px #062f3712; }
   #listingForm .listing-editor-secondary { justify-content:space-between; }
   #listingForm .listing-editor-maintenance { gap:.6rem; }
-  #listingForm .listing-editor-tools .draft-save-status { font-size:.78rem; }
 }
 @media (max-height:570px) {
-  #listingForm .listing-editor-tools { max-height:none; }
-  #listingForm .listing-editor-commit { position:static; }
+  #listingForm .listing-editor-tools { position:static; }
 }
 
 @media (max-width:1050px) {
