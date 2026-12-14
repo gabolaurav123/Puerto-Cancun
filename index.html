@@ -1218,6 +1218,7 @@
           <p class="admin-module-intro" data-i18n="adminLeadsHint">Aquí llegan las consultas sobre compras, visitas y precios. Abre la solicitud para leer qué necesita la persona, responderle y registrar el siguiente paso.</p>
           <div class="panel-card-subhead">
             <span id="adminLeadSummary"></span>
+            <button type="button" class="mini-button danger" id="deleteAllLeads" hidden><i data-lucide="trash-2" aria-hidden="true"></i><span data-i18n="deleteAllInquiries">Eliminar todas las asesorías</span></button>
           </div>
           <div class="lead-filter-tabs">
             <button class="active" type="button" data-lead-filter="all" data-i18n="leadFilterAll">Todas</button>
@@ -2438,7 +2439,7 @@
               <input type="hidden" name="id" />
               <input name="publicationSection" type="hidden" value="properties" />
               <button class="text-link listing-back-link" type="button" id="listingReturnButton"><i data-lucide="arrow-left" aria-hidden="true"></i><span data-i18n="editorBackToInventory">Volver al inventario</span></button>
-              <p class="form-note" id="listingModeIntro" data-i18n="editorIntro">Completa los datos básicos. Al guardar podrás elegir si la ficha queda privada o se publica.</p>
+              <p class="form-note" id="listingModeIntro" data-i18n="editorIntro">Publica la ficha con al menos una foto o guarda un borrador privado para continuar después.</p>
               <section class="brochure-importer" id="developmentBrochureImporter" data-development-brochure hidden>
                 <div class="admin-module-heading">
                   <div>
@@ -2517,6 +2518,7 @@
               <label data-property-only class="checkbox-label"><input type="checkbox" name="priceOnRequest" /><span data-i18n="editorOnRequest">Precio a consultar</span></label>
               <details class="publication-group" ><summary><span data-i18n="editorPhotos">Fotos y descripción</span></summary>
               <div class="publication-group-body">
+              <button type="button" id="clearNewListing" class="text-link" data-i18n="editorClearAll">Borrar todo el contenido de esta ficha</button>
               <label class="file-field">
                 <span data-i18n="imageUpload">Imagenes de la propiedad</span>
                 <input name="imageFile" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" multiple />
@@ -2729,12 +2731,13 @@
               </button>
               </div>
               </details>
-              <details class="publication-group" ><summary><span data-i18n="editorOptions">Estado y opciones de publicación</span></summary>
+              <section class="publication-group listing-options" aria-labelledby="listingOptionsHeading">
+              <h3 id="listingOptionsHeading" data-i18n="editorOptions">Estado y opciones de publicación</h3>
               <div class="publication-group-body">
               <div class="form-row">
                 <label>
-                  <span data-i18n="listingStatus">Estado de publicacion</span>
-                  <select name="status">
+                  <span data-i18n="listingStatus">Estado de publicación</span>
+                  <select name="status" aria-describedby="listingStatusHelp">
                     <option value="draft" data-i18n="statusDraft" selected>Borrador</option>
                     <option value="pending" data-i18n="statusPending">Pendiente</option>
                     <option value="active" data-i18n="statusActive">Activa</option>
@@ -2743,6 +2746,7 @@
                     <option value="rented" data-i18n="statusRented">Rentada</option>
                     <option value="archived" data-i18n="statusArchived">Archivada</option>
                   </select>
+                  <small id="listingStatusHelp" data-i18n="editorStatusHelp">Al publicar se activa la ficha. Guardar un borrador no cambia la web.</small>
                 </label>
                 <label><span>Orden en destacadas</span><input name="homeOrder" type="number" min="0" max="9999" step="1" /><small>Menor número primero. Solo aparece si está destacada y publicada.</small></label>
               </div>
@@ -2776,12 +2780,13 @@
                 <span data-i18n="publicListing">Visible en web publica</span>
               </label>
               </div>
-              </details>
+              </section>
               </div>
               <aside class="listing-side-panel listing-editor-tools">
               <div class="listing-editor-commit">
+                <p id="listingVisibilityNote" class="listing-visibility-note"></p>
                 <div class="form-actions listing-save-actions">
-                  <button class="primary-button" type="submit" id="listingSubmitButton" data-i18n="editorReviewSave">Revisar y guardar</button>
+                  <button class="primary-button" type="submit" id="listingSubmitButton" data-i18n="editorPublishProperty">Publicar propiedad</button>
                   <button class="ghost-button" type="button" id="saveListingProgress"><i data-lucide="save" aria-hidden="true"></i><span data-i18n="editorSaveDraft">Guardar borrador</span></button>
                 </div>
                 <p id="listingDraftStatus" class="draft-save-status" role="status" aria-live="polite"></p>
@@ -2793,6 +2798,7 @@
                 <div class="form-actions"><button class="ghost-button" type="button" id="compareListingConflict"><i data-lucide="columns-2" aria-hidden="true"></i>Comparar con la versión actual</button><button class="ghost-button" type="button" id="listingConflictHistory"><i data-lucide="history" aria-hidden="true"></i>Ver historial</button></div>
               </section>
               <div class="listing-editor-secondary">
+                <button class="text-link" type="button" id="editorDrafts"><i data-lucide="folder-open" aria-hidden="true"></i><span data-i18n="editorOpenDrafts">Ver borradores</span></button>
                 <button class="text-link" type="button" id="previewListingEditor"><i data-lucide="eye" aria-hidden="true"></i><span data-i18n="editorPreviewChanges">Vista previa</span></button>
                 <button class="text-link" type="button" id="editorSharePdf" data-open-pdf-share="property" hidden><i data-lucide="file-text" aria-hidden="true"></i><span data-i18n="editorSavedPdf">PDF de la ficha guardada</span></button>
               </div>
@@ -2802,7 +2808,7 @@
                 <p id="listingQualityExplanation"></p>
               </article>
               <div class="listing-editor-maintenance">
-                <button class="ghost-button" type="button" id="resetListingForm" data-i18n="newListing">Nueva publicacion</button>
+                <button class="ghost-button" type="button" id="resetListingForm" data-i18n="editorClear">Limpiar formulario</button>
                 <button class="danger-button" type="button" id="deleteListingFromForm" hidden>
                   <i data-lucide="trash-2"></i>
                   <span>Eliminar del inventario</span>
@@ -3031,6 +3037,17 @@
       </section>
     </div>
 
+    <dialog id="removeInquiriesDialog" class="listing-publish-dialog" aria-labelledby="removeInquiriesTitle">
+      <form method="dialog" class="stacked-form">
+        <h2 id="removeInquiriesTitle" data-i18n="deleteAllInquiries">Eliminar todas las asesorías</h2>
+        <p id="removeInquiriesInfo"></p>
+        <label><span data-i18n="confirmRemoveInquiries">Escribe ELIMINAR para confirmar</span><input id="removeInquiriesWord" autocomplete="off" spellcheck="false" /></label>
+        <div class="form-actions">
+          <button class="ghost-button" type="submit" value="cancel" autofocus data-i18n="cancel">Cancelar</button>
+          <button class="danger-button" type="submit" value="delete" id="confirmRemoveInquiries" disabled data-i18n="deleteAllInquiries">Eliminar todas las asesorías</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="listingPublishDialog" class="listing-publish-dialog" aria-labelledby="listingPublishTitle">
       <form method="dialog">
         <h2 id="listingPublishTitle">Guardar publicación</h2>
@@ -3041,7 +3058,7 @@
           <label><input type="radio" name="visibility" id="listingPublishPrivate" value="private" checked /><span><strong data-i18n="editorPrivate">No, guardar en privado</strong><small data-i18n="editorPrivateHelp">Solo el equipo podrá verla en el inventario.</small></span></label>
         </fieldset>
         <label class="checkbox-row"><input type="checkbox" id="listingPublishFeatured" /><span data-i18n="editorFeature">Destacar cuando esté visible en la web</span></label>
-        <div class="form-actions"><button class="primary-button" type="submit" value="save" data-i18n="editorConfirmSave">Guardar</button><button class="ghost-button" type="submit" value="cancel" autofocus data-i18n="editorBackToFields">Volver al editor</button></div>
+        <div class="form-actions"><button class="primary-button" type="submit" id="listingConfirmSave" value="save">Confirmar publicación</button><button class="ghost-button" type="submit" value="cancel" autofocus data-i18n="editorBackToFields">Volver al editor</button></div>
       </form>
     </dialog>
     <dialog id="draftPreviewDialog" class="listing-publish-dialog" aria-labelledby="draftPreviewTitle"><h2 id="draftPreviewTitle" data-i18n="editorPreviewTitle">Vista previa del borrador</h2><div id="draftPreviewContent"></div><form method="dialog"><button class="ghost-button" data-i18n="editorClosePreview">Cerrar</button></form></dialog>

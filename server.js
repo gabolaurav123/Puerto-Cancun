@@ -8329,6 +8329,57 @@ app.patch("/api/admin/leads/:id", requireRole("admin"), async (req, res, next) =
   } finally { client?.release(); }
 });
 
+// A preview covers the entire inbox, not just the first page or the current filters.
+async function leadRemovalSnapshot(client, userId, lock = false) {
+  const result = await client.query("SELECT id, updated_at::text AS revision FROM lead_requests ORDER BY id" + (lock ? " FOR UPDATE" : ""));
+  const token = crypto.createHmac("sha256", sessionSecret).update(JSON.stringify([userId, result.rows])).digest("hex");
+  return { ids: result.rows.map(row => row.id), token };
+}
+
+app.get("/api/admin/leads/deletion-preview", requireRole("admin"), async (req, res, next) => {
+  try {
+    const { ids, token } = await leadRemovalSnapshot(pool, req.session.user.id);
+    res.set("Cache-Control", "private, no-store").json({ count: ids.length, token });
+  } catch (error) { next(error); }
+});
+
+app.delete("/api/admin/leads", requireRole("admin"), async (req, res, next) => {
+  if (req.body?.confirm !== "ELIMINAR" || !req.body.token) return res.status(400).json({ error: "Confirma la eliminación de las asesorías." });
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    const { ids, token } = await leadRemovalSnapshot(client, req.session.user.id, true);
+    if (!ids.length || token !== req.body.token) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "La bandeja cambió. Revisa las asesorías y confirma de nuevo." });
+    }
+    const { rowCount } = await client.query("DELETE FROM lead_requests WHERE id = ANY($1::text[])", [ids]);
+    await client.query("INSERT INTO activity_logs(id, user_id, action, entity_type, entity_id, new_value) VALUES ($1,$2,'delete_all_leads','lead_request','all',$3::jsonb)",
+      [uuid("log"), req.session.user.id, JSON.stringify({ count: rowCount })]);
+    await client.query("COMMIT");
+    res.json({ deleted: rowCount });
+  } catch (error) {
+    await client?.query("ROLLBACK").catch(() => null);
+    next(error);
+  } finally { client?.release(); }
+});
+
+// Only remove the submission. Contacts and inventory records created on approval are independent.
+for (const [resource, table, entity] of [["requests", "seller_requests", "seller_request"], ["guest-sale-requests", "guest_sale_requests", "guest_sale_request"]]) {
+  app.delete(`/api/admin/${resource}/:id`, requireRole("admin"), async (req, res, next) => {
+    try {
+      const result = await query(
+        `WITH removed AS (DELETE FROM ${table} WHERE id=$1 RETURNING id)
+         INSERT INTO activity_logs (id,user_id,action,entity_type,entity_id)
+         SELECT $2,$3,'delete_sale_request',$4,id FROM removed RETURNING entity_id`,
+        [req.params.id, uuid("log"), req.session.user.id, entity]);
+      if (!result.rowCount) return res.status(404).json({ error: "La solicitud ya no existe." });
+      res.json({ ok: true });
+    } catch (error) { next(error); }
+  });
+}
+
 app.delete("/api/admin/leads/:id", requireRole("admin"), async (req, res, next) => {
   try {
     await query("DELETE FROM lead_requests WHERE id = $1", [req.params.id]);
@@ -9431,8 +9482,11 @@ app.get("/api/admin/listing-drafts/:key", requireRole("admin"), async (req, res,
 app.put("/api/admin/listing-drafts/:key", requireRole("admin"), async (req, res, next) => {
   try {
     const draft = req.body;
-    if (!/^(new-(properties|developments)|edit-[a-zA-Z0-9-]+)$/.test(req.params.key) || !draft?.fields || !String(draft.fields.title || "").trim()) {
-      res.status(400).json({ error: "El borrador necesita un título." }); return;
+    // Keep legacy slots readable while giving each new listing an independent private draft.
+    if (!/^(new-(properties|developments)(-[a-zA-Z0-9-]{10,64})?|edit-[a-zA-Z0-9-]+)$/.test(req.params.key)
+      || !draft?.fields || typeof draft.fields.title !== "string"
+      || (req.params.key.startsWith("new-") && draft.fields.id)) {
+      res.status(400).json({ error: "Identificador o contenido de borrador no válido." }); return;
     }
     if (JSON.stringify({ ...draft, images: undefined }).length > 250000) { res.status(413).json({ error: "El texto del borrador es demasiado grande." }); return; }
     // Draft media is stored in the existing private draft document. This does not

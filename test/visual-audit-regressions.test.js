@@ -78,10 +78,10 @@ test('full SEO pages keep their heading below the menu and the count beside the 
       const menu = await page.locator('#mainHeader').boundingBox();
       assert.ok((await heading.boundingBox()).y >= menu.y + menu.height, `${pathname} at ${width}px`);
       if (pathname !== '/propiedades/casas-cancun') continue;
-      assert.equal(await heading.innerText(), 'Casas en Cancún');
+      assert.equal(await heading.innerText(), 'Casas');
       const directNav = page.locator(width <= 1180 ? '.public-quick-nav' : '.public-nav-primary');
       for (const [label, href] of [
-        ...(width <= 1180 ? [['Comunidades', '/zonas-cancun']] : [['Buscar', '/propiedades']]),
+        ...(width <= 1180 ? [['Zonas', '/zonas-cancun']] : [['Buscar', '/propiedades']]),
         ['Desarrollos', '/propiedades/desarrollos-cancun'],
         ['Destacadas', '/propiedades/destacadas-cancun'],
       ]) {

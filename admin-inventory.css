@@ -322,8 +322,8 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
   .listing-editor-commit { order: 2; position: sticky; bottom: 0; z-index: 4; padding: .55rem .65rem max(.55rem, env(safe-area-inset-bottom)); background: white; }
   #listingForm .listing-save-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   #listingForm .listing-save-actions button { min-width: 0; padding: .55rem .35rem; }
-  #listingForm :is(input, select, textarea) { scroll-margin-block: 1rem 6.5rem; }
-  #listingForm:has(:is(input, textarea):focus) .listing-editor-commit { position: static; }
+  #listingForm :is(input, select, textarea, summary, .listing-editor-fields button) { scroll-margin-block: 5rem 10rem; }
+  #listingForm .listing-editor-commit:has(.form-message:not(:empty)) .draft-save-status { display: none; }
 }
 @media (max-width: 700px) {
   #listingForm .listing-editor-fields > .form-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
@@ -418,4 +418,46 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
   #adminExternalPropertiesCard .external-filter-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #adminExternalPropertiesCard .external-form-section > .form-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
   #adminExternalPropertiesCard .external-form-section > .form-row > label:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* Publishing remains visible independently of the optional editor sections. */
+#listingForm .listing-options { margin: 0; padding: 0; background: white; }
+#listingForm .listing-options h3 { margin: 0; padding: .9rem 1rem; font-size: 1rem; line-height: 1.35; font-weight: 700; border-bottom: 1px solid var(--line); }
+#listingForm .listing-options .form-row { align-items: start; }
+#listingForm .listing-visibility-note { margin: 0 0 .7rem; font-weight: 700; color: var(--teal-dark, #054956); }
+#listingForm .listing-save-actions { grid-template-columns: minmax(0,1fr); }
+#listingForm .listing-save-actions button { width: 100%; line-height: 1.35; }
+#listingForm .listing-editor-tools { grid-template-columns: minmax(0,1fr); }
+#listingForm .listing-editor-commit { border-top: 3px solid var(--teal, #055060); }
+#listingForm .listing-editor-maintenance button { width: 100%; }
+#listingForm #clearNewListing { justify-self: start; padding: .25rem 0; color: #96312e; text-align: left; background: transparent; border: 0; text-decoration: underline; }
+#adminLeadsCard .panel-card-subhead { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+#adminLeadsCard #deleteAllLeads[hidden], #listingForm #clearNewListing[hidden] { display:none; }
+#adminLeadsCard #deleteAllLeads, .request-admin-entry [data-remove-sale] { display:inline-flex; gap:.4rem; align-items:center; min-height:40px; color:#962d23; background:white; border:1px solid #dfbdb9; }
+#deleteAllLeads svg { height:1rem; width:1rem; }
+#adminMenu [data-admin-section] b[hidden] { display:none !important; }
+#removeInquiriesDialog button:disabled { opacity:.52; cursor:not-allowed; }
+#removeInquiriesDialog p { margin:0; line-height:1.55; }
+@media (min-width:1051px) {
+  #listingForm .listing-editor-tools { top: 6.5rem; max-height: calc(100dvh - 7.5rem); overflow-y:auto; }
+  #listingForm .listing-editor-commit { position:sticky; top:0; z-index:2; }
+}
+@media (max-width:1050px) {
+  #listingForm .listing-save-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #listingForm .listing-visibility-note { display:none; }
+  #listingForm .listing-editor-commit { box-shadow:0 -4px 16px #062f3712; }
+  #listingForm .listing-editor-secondary { justify-content:space-between; }
+  #listingForm .listing-editor-maintenance { gap:.6rem; }
+  #listingForm .listing-editor-tools .draft-save-status { font-size:.78rem; }
+}
+@media (max-height:570px) {
+  #listingForm .listing-editor-tools { max-height:none; }
+  #listingForm .listing-editor-commit { position:static; }
+}
+
+@media (max-width:1050px) {
+  body.admin-session:has(.listing-workspace:not([hidden])) .toast-stack {
+    top:calc(4.5rem + env(safe-area-inset-top,0px)); bottom:auto; pointer-events:none;
+  }
+  body.admin-session:has(.listing-workspace:not([hidden])) .toast-stack .app-toast:not(:last-child):not(.error) { display:none; }
 }
