@@ -244,35 +244,36 @@
     return `<label class="pcc-check"><input type="checkbox" data-pcc-pending="${scope}" ${onlyPending ? "checked" : ""}>Solo pendientes y datos por revisar</label><p class="pcc-note" role="status">${matching.length} IDs \u00fanicos \u00b7 ${onlyPending ? "Faltantes, contradicciones o MLS compartidos" : "Conciliaci\u00f3n completa del alcance"}</p>${!rows.length ? '<p class="pcc-note">No hay registros en este conjunto.</p>' : `<div class="pcc-table-scroll" role="region" aria-label="Conciliaci\u00f3n por ID" tabindex="0"><table class="pcc-table pcc-reconciliation"><thead><tr>${["Publicaci\u00f3n / ID", "Entidad / estado", "Agrupación / ubicaci\u00f3n original", "Origen / inclusi\u00f3n", "Pendientes", "Acciones"].map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${escape(titleOf(r.property))}<code>${escape(r.id)}</code>${r.mls ? `<small>MLS ${escape(r.mls)}</small>` : ""}</th><td>${ENTITIES[r.entity]}<small>${escape(STATES[r.status] || r.status || "Estado no informado")}</small><small>${r.public ? "Visible en web" : "No visible en web"}</small></td><td>${escape(locationName(ctx,r.location.id))}<small>${escape([r.zone, r.city].filter(Boolean).join(" / ") || "Ubicaci\u00f3n no informada")}</small></td><td>${escape(r.source)}<small>ID \u00fanico de ${ENTITIES[r.entity].toLowerCase()}; ${escape(r.location.reason || "Ubicación por revisar")}</small></td><td>${escape(pendingText(r))}</td><td>${openButton(ctx, r, "Corregir", r.quality.missingFields[0]?.field || r.quality.issues[0]?.field)}${openButton(ctx, r, "Ver registro", "", "focus")}</td></tr>`).join("")}</tbody></table></div>`}<div class="pcc-pagination"><button type="button" class="pcc-icon-button" data-pcc-page="${scope}" data-pcc-step="-1" aria-label="P\u00e1gina anterior" title="P\u00e1gina anterior" ${page === 1 ? "disabled" : ""}>${icon("chevron-left")}</button><span>P\u00e1gina ${page} de ${pages}</span><button type="button" class="pcc-icon-button" data-pcc-page="${scope}" data-pcc-step="1" aria-label="P\u00e1gina siguiente" title="P\u00e1gina siguiente" ${page === pages ? "disabled" : ""}>${icon("chevron-right")}</button></div>`;
   }
 
-  function reference(entity, complete) {
-    const fields = entity === "developments" ? "Nombre, ubicación confirmada, portada, descripci\u00f3n comercial suficiente e informaci\u00f3n de comercializaci\u00f3n." : "T\u00edtulo, tipo, operaci\u00f3n, ubicación, portada, descripci\u00f3n, precio o consulta expl\u00edcita y superficie aplicable.";
-    return `<aside class="pcc-reference"><strong>Ejemplo de referencia</strong><p>${complete ? fields : "Una publicaci\u00f3n sin portada requiere agregar una imagen; un texto POR DEFINIR requiere una descripci\u00f3n documentada."}</p><small>Referencia editorial, no es una ficha del inventario. No tiene ID ni MLS y no cuenta en resultados.</small></aside>`;
-  }
-
-  function renderExamples(ctx, records, entity) {
-    return `<div class="pcc-examples">${[false, true].map((complete) => {
-      const cases = records.filter((r) => r.entity === entity && r.quality.complete === complete);
-      return `<section><h4>${complete ? "Completas" : "Incompletas"} <span>${cases.length}</span></h4>${cases.length ? `<ul>${cases.slice(0, 5).map((r) => `<li><div><strong>${escape(titleOf(r.property))}</strong><small>${escape(complete ? `${r.quality.fulfilled} de ${r.quality.required} requisitos; ${needsReview(r) ? "datos por revisar" : "sin faltantes editoriales"}` : r.quality.missing[0])}</small></div>${openButton(ctx, r, complete ? "Revisar" : "Corregir", r.quality.missingFields[0]?.field || "")}</li>`).join("")}</ul>${queryButton(ctx, "Ver todas", entity, { quality: complete ? "ready" : "incomplete" })}` : `<p class="pcc-note">No hay ${complete ? "completas" : "incompletas"} en este alcance.</p>${reference(entity, complete)}`}</section>`;
-    }).join("")}</div>`;
-  }
-
   function renderDashboardDetails(ctx) {
-    const records = ctx.snapshot.records;
-    return `<header class="pcc-heading"><h2>Inventario y pendientes</h2><small>Conteos de los registros cargados, sin filtros de listado</small></header><p class="pcc-note">Completitud editorial no significa verificaci\u00f3n jur\u00eddica ni disponibilidad confirmada. Publicadas, destacadas e incompletas pueden coincidir: no se suman entre s\u00ed.</p>${Object.entries(ENTITIES).map(([entity, label]) => {
-      const subset = records.filter((r) => r.entity === entity);
-      return `<details class="pcc-details" data-pcc-details="breakdown-${entity}"><summary>${label}: ${subset.length} IDs \u00fanicos</summary><div class="pcc-breakdown-actions">${queryButton(ctx, "Ver todos", entity)}${queryButton(ctx, `${subset.filter((r) => r.public).length} visibles en web`, entity, { publicOnly: true })}${queryButton(ctx, `${subset.filter((r) => r.status === "draft").length} borradores`, entity, { status: "draft" })}${queryButton(ctx, `${subset.filter((r) => r.status === "archived").length} archivadas`, entity, { status: "archived" })}${queryButton(ctx, `${subset.filter((r) => bool(r.property.featured)).length} destacadas`, entity, { featured: true })}</div>${renderLocations(ctx, subset, entity)}${entity === "properties" ? `<div class="pcc-breakdown-actions" aria-label="Desglose por tipo">${[...inventory().TYPES, ""].map((type) => {
-        const count = subset.filter((r) => type ? r.property.type === type : !inventory().TYPES.includes(r.property.type)).length;
-        return type ? queryButton(ctx, `${type}: ${count}`, entity, { type }) : queryButton(ctx, `Tipo por revisar: ${count}`, entity, { ids: subset.filter((r) => !inventory().TYPES.includes(r.property.type)).map((r) => r.id) });
-      }).join("")}</div>` : ""}</details><div class="pcc-alerts" aria-label="Pendientes de ${label.toLowerCase()}">${queryButton(ctx, `${subset.filter((r) => !r.quality.complete).length} incompletas`, entity, { quality: "incomplete" })}${queryButton(ctx, `${subset.filter(missingCover).length} sin portada`, entity, { missingCover: true })}${queryButton(ctx, `${subset.filter((r) => !r.location.id).length} sin ubicación`, entity, { location: "pending" })}${queryButton(ctx, `${subset.filter(needsReview).length} datos por revisar`, entity, { review: true })}</div><details class="pcc-details" data-pcc-details="examples-${entity}"><summary>${label}: casos orientativos</summary>${renderExamples(ctx, records, entity)}</details>`;
-    }).join("")}${renderAvailability(ctx)}<button type="button" class="pcc-action" data-admin-section-link="statistics">${icon("chart-column")}Estad\u00edsticas de inventario, demanda y operaci\u00f3n</button>${disclosure("reconcile-dashboard", "Consultar registros por ID")}`;
-  }
-
-  function renderAvailability(ctx) {
-    return `<section class="pcc-details"><h3>Revisi\u00f3n de disponibilidad</h3><p class="pcc-note">Solo inventario activo y visible en web. Editar una ficha no verifica su disponibilidad; vencer el plazo no la marca como vendida.</p>${!ctx.reviewPolicy ? `<p role="status">${ctx.policyStatus === "error" ? 'Plazos no disponibles. No se calculan vencimientos. <button type="button" class="pcc-action" data-pcc-policy-retry>Reintentar</button>' : "Consultando plazos de revisi\u00f3n..."}</p>` : ""}${Object.entries(ENTITIES).map(([entity, label]) => `<div class="pcc-breakdown-actions"><strong>${label}${ctx.reviewPolicy ? ` / ${ctx.reviewPolicy[entity]} d\u00edas` : ""}</strong>${[["never", "nunca revisadas"], ["overdue", "revisiones vencidas"], ["invalid", "fechas por revisar"]].filter(([status]) => status !== "overdue" || ctx.reviewPolicy).map(([status, text]) => {
-      const filters = { availability: status, reviewPolicy: ctx.reviewPolicy };
-      const rows = selectRecords(ctx.snapshot.records, { status: "all", ...filters }, entity);
-      return queryButton(ctx, `${rows.length} ${text}`, entity, filters);
-    }).join("")}</div>`).join("")}</section>`;
+    const en = ctx.state.lang === "en";
+    const groups = Object.keys(ENTITIES).map(entity => {
+      const homes = entity === "properties";
+      const label = homes ? (en ? "Properties" : "Propiedades") : (en ? "Developments" : "Desarrollos");
+      const rows = ctx.snapshot.records.filter(record => record.entity === entity);
+      const period = ctx.reviewPolicy?.[entity];
+      const checks = [
+        [en ? "without a cover photo" : "sin portada", { missingCover: true }],
+        [en ? "without a location" : "sin ubicación", { location: "pending" }],
+        [en ? "with details to check" : "con datos por revisar", { review: true }],
+        [en ? "never reviewed" : homes ? "nunca revisadas" : "nunca revisados", { availability: "never" }],
+        ...(period ? [[en ? "overdue for review" : "con revisión vencida", { availability: "overdue", reviewPolicy: ctx.reviewPolicy }]] : []),
+        [en ? "with dates to check" : "con fechas por revisar", { availability: "invalid" }],
+      ].map(([text, filters]) => {
+        const count = selectRecords(rows, { status: "all", ...filters }, entity).length;
+        return count ? queryButton(ctx, `${count} ${text}`, entity, filters, "", `${count} ${text} · ${label}`) : "";
+      }).join("");
+      const next = rows.find(record => !record.quality.complete && missingCover(record))
+        || rows.find(record => !record.quality.complete);
+      return `<section><h4>${label}</h4>
+        ${period ? `<p>${en ? "Check availability every" : "Revisar disponibilidad cada"} ${period} ${en ? "days" : "días"}</p>` : ""}
+        <div class="pcc-fix-links">${checks}</div>
+        ${next ? `<div class="pcc-next-edit"><div><strong>${escape(titleOf(next.property))}</strong><small>${escape(next.quality.missing[0] || "")}</small></div>${openButton(ctx, next, en ? "Edit" : "Corregir", next.quality.missingFields[0]?.field || "")}</div>` : !checks ? `<p>${en ? "Up to date" : "Al día"}</p>` : ""}
+      </section>`;
+    }).join("");
+    const policy = ctx.policyStatus === "error"
+      ? `<button type="button" class="pcc-action" data-pcc-policy-retry>${en ? "Retry loading review dates" : "Volver a consultar los plazos"}</button>` : "";
+    return `<div class="pcc-fix-groups">${groups}</div>${policy}
+      <button type="button" class="pcc-action" data-admin-section-link="statistics">${icon("chart-column")}${en ? "View statistics" : "Ver estadísticas"}</button>`;
   }
 
   function disclosure(name, label) {
@@ -284,7 +285,7 @@
 
   function renderStatistics(ctx) {
     const records = ctx.snapshot.records;
-    return `<header class="pcc-heading"><h3>Inventario</h3><small>IDs \u00fanicos cargados; todos los estados; sin filtros del listado</small></header>${renderLocations(ctx)}${disclosure("statistics-prices", "Precios comparables")}`;
+    return `<header class="pcc-heading"><h3>Inventario</h3><small>IDs \u00fanicos cargados; todos los estados; sin filtros del listado</small></header>${renderLocations(ctx)}${disclosure("statistics-prices", "Precios comparables")}${disclosure("reconcile-dashboard", "Consultar registros por ID")}`;
   }
 
   function renderControls(ctx) {
@@ -535,7 +536,7 @@
         button.dataset.pccMetricQuery = JSON.stringify(definition);
         if (button.querySelector("strong")) button.querySelector("strong").textContent = count;
         const label = button.querySelector("b")?.textContent || button.querySelector("span")?.textContent || definition.label;
-        const scope = button.querySelector("small")?.textContent || "";
+        const scope = button.closest(".inventory-snapshot")?.getAttribute("aria-label") || button.querySelector("small")?.textContent || "";
         button.setAttribute("aria-label", `${label}: ${count}. ${scope}. ${ctx.state.lang === "en" ? "View list" : "Ver lista"}`);
       });
       if (ctx.metricRoots.has(grid)) continue;
@@ -561,7 +562,7 @@
     ctx.snapshot = currentSnapshot(Array.isArray(state.properties) ? state.properties : [],state.adminPortalAreas);
     if (["properties", "developments"].includes(state.adminSection)) loadAvailabilityPolicy(ctx);
     const dashboard = section(ctx, "pccInventoryDashboard", document.getElementById("statsGrid"), "afterend", "dashboard");
-    if (dashboard && state.adminSection === "dashboard") updateHTML(dashboard, disclosure("dashboard-detail", state.lang === "en" ? "Inventory details" : "Más detalles del inventario"));
+    if (dashboard && state.adminSection === "dashboard") updateHTML(dashboard, disclosure("dashboard-detail", state.lang === "en" ? "Check cover photos, locations and availability" : "Revisar portadas, ubicación y disponibilidad"));
     const statistics = section(ctx, "pccInventoryStatistics", document.getElementById("adminOperationalStatsSection"), "beforebegin");
     if (statistics && state.adminSection === "statistics") updateHTML(statistics, renderStatistics(ctx));
     const catalog = section(ctx, "pccInventoryLocations", document.querySelector("#adminCatalogsCard .catalog-workspace") || document.querySelector("#adminCatalogsCard > div"), "afterend");

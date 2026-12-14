@@ -155,7 +155,7 @@ test('mobile catalog: filters, history, pagination, touch map and contextual inq
         await page.goto(base + path);
         await page.evaluate(async () => { const L = await PccCatalogMap.loadLeaflet(document); L.Map.addInitHook(function () { if (this.getContainer().closest('[data-catalog-map]')) window.qaCatalogMap = this; }); });
         await root.locator('[data-catalog-view=map]').click(); await page.waitForFunction(() => window.qaCatalogMap?.getZoom() >= 2);
-        await page.waitForFunction(() => document.querySelector('.catalog-map-status').textContent.includes(document.documentElement.lang.startsWith('en') ? 'tiles' : 'imagenes'));
+        await page.waitForFunction(() => document.querySelector('.catalog-map-status').textContent.includes(document.documentElement.lang.startsWith('en') ? 'tiles' : 'imágenes'));
         assert.ok(await root.locator('img.leaflet-tile').evaluateAll(images => images.every(image => image.dataset.fallbackApplied !== 'true')), 'a failed tile must never become a property photo');
         const canvas = root.locator('.catalog-map-canvas');
         await canvas.scrollIntoViewIfNeeded();

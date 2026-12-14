@@ -1,34 +1,47 @@
 /* Public listing composition. Contact behavior lives in the contact modules. */
 [data-gold-logo] { position:relative; isolation:isolate; border-radius:6px; }
 [data-gold-logo] .brand-mark { position:relative; }
-[data-gold-logo].is-gold-shining { animation:pcc-logo-gold 1250ms ease-in-out; }
+/* The two sweeps light up the actual wordmark and the transparent crest. */
+[data-gold-logo].is-gold-shining { animation:pcc-logo-gold 1850ms ease-in-out both; }
 [data-gold-logo].is-gold-shining .brand-mark::after,
-[data-gold-logo].is-gold-shining .brand-copy span {
-  background-image:linear-gradient(108deg,#ce9d36 20%,#f6d363 36%,#fff9d3 47%,#fff 49%,#e5b544 54%,#fbe6a0 59%,#d4a73b 70%);
-  background-size:310% 100%;
-  animation:pcc-logo-sweep 1150ms cubic-bezier(.33,.1,.26,1) both;
+[data-gold-logo].is-gold-shining .brand-copy {
+  background-image:linear-gradient(108deg,#c68b26 15%,#ffe27a 32%,#fff7bb 39%,#fff 44% 49%,#ffde60 54%,#e1a338 59%,#fff4ac 65%,#dda530 77%);
+  background-size:290% 100%;
+  animation:pcc-logo-sweep 1.5s ease-in-out both;
 }
 [data-gold-logo].is-gold-shining .brand-mark::after {
   content:""; position:absolute; inset:0; pointer-events:none;
   mask:url("/assets/puerto-cancun-logo-160.webp") center/contain no-repeat;
   mix-blend-mode:screen;
 }
-[data-gold-logo].is-gold-shining .brand-copy span {
-  background-clip:text; -webkit-background-clip:text; color:transparent; -webkit-text-fill-color:transparent;
-  animation-delay:140ms;
+[data-gold-logo].is-gold-shining .brand-copy {
+  background-clip:text; -webkit-background-clip:text; color:transparent;
+  text-shadow:0 1px 5px #f4bf4640; animation-delay:.16s;
 }
+[data-gold-logo].is-gold-shining::before {
+  content:""; pointer-events:none; position:absolute; inset:-12% -4%; z-index:-1;
+  background:radial-gradient(ellipse,#ffc33859 0%,#f1b32822 44%,transparent 71%);
+  animation:pcc-logo-aura 1.75s both;
+}
+[data-gold-logo].is-gold-shining .brand-mark::before,
 [data-gold-logo].is-gold-shining::after {
-  content:""; position:absolute; width:20px; height:20px; top:15%; right:1%;
-  clip-path:polygon(50% 0,58% 41%,100% 50%,58% 59%,50% 100%,42% 59%,0 50%,42% 41%);
-  background:radial-gradient(white,#f6d363); pointer-events:none;
-  animation:pcc-logo-glint 520ms 580ms ease-out both;
+  content:""; position:absolute; z-index:1; width:clamp(29px,3vw,42px); aspect-ratio:1;
+  clip-path:polygon(50% 0,54% 37%,72% 23%,62% 43%,100% 50%,62% 55%,74% 76%,54% 62%,50% 100%,45% 63%,25% 76%,38% 55%,0 50%,38% 44%,25% 24%,45% 38%);
+  background:radial-gradient(white 17%,#fff5bd 40%,#e9b344); pointer-events:none;
+  top:-8%; right:1%; animation:pcc-logo-glint 1s .13s ease-out both;
 }
-@keyframes pcc-logo-gold { 0%,100% { filter:none; } 46% { filter:brightness(1.22) saturate(1.45) drop-shadow(0 0 5px #e9bc4677); } }
-@keyframes pcc-logo-sweep { from { background-position:100% center; } to { background-position:0 center; } }
-@keyframes pcc-logo-glint { 0%,100% { transform:scale(0) rotate(-30deg); opacity:0; } 45% { transform:scale(1) rotate(0); opacity:1; } }
+[data-gold-logo].is-gold-shining::after { top:auto; right:-5%; bottom:0; animation-delay:.68s; }
+@keyframes pcc-logo-gold {
+  0%,100% { filter:none; }
+  30%,66% { filter:brightness(1.18) saturate(1.4) drop-shadow(0 0 5px #ffc63a9e); }
+}
+@keyframes pcc-logo-aura { 0%,100% { opacity:0; } 32%,62% { opacity:1; } }
+@keyframes pcc-logo-sweep { 0%,100% { background-position:100% center; } 59% { background-position:0 center; } }
+@keyframes pcc-logo-glint { 0% { transform:scale(0) rotate(-45deg); opacity:0; } 38%,53% { transform:scale(1) rotate(0); opacity:1; } 100% { transform:scale(0) rotate(45deg); opacity:0; } }
 @media(prefers-reduced-motion:reduce) {
-  [data-gold-logo].is-gold-shining, [data-gold-logo].is-gold-shining .brand-copy span { animation:none; }
-  [data-gold-logo].is-gold-shining :is(.brand-mark)::after, [data-gold-logo].is-gold-shining::after { display:none; }
+  [data-gold-logo].is-gold-shining, [data-gold-logo].is-gold-shining .brand-copy { animation:none; filter:brightness(1.12); }
+  [data-gold-logo].is-gold-shining :is(.brand-mark)::after, [data-gold-logo].is-gold-shining :is(.brand-mark)::before,
+  [data-gold-logo].is-gold-shining::before, [data-gold-logo].is-gold-shining::after { display:none; }
 }
 .catalog-assistance { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 18px; margin:12px 0; border:1px solid #c2d8d3; border-left:3px solid var(--gold); border-radius:6px; background:#fff; }
 .catalog-assistance strong { font-size:.98rem; color:var(--blue-900); }
@@ -781,3 +794,6 @@ body[data-page="blog-post"] .seo-page-hero .content-wrap, body[data-page="blog-p
   .seo-page .editorial-topics a { padding:7px 12px; font-size:.8rem; }
   .blog-post-public .blog-post-cover { aspect-ratio:16/10; }
 }
+
+/* Keep the whole map, its attribution and the missing listings link accessible. */
+body:has(.catalog-map-open .is-map-visible) #ownerContactButton:not(:focus-within) { visibility: hidden; }

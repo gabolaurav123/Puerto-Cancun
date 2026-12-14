@@ -153,7 +153,7 @@
       + (!owner && !known ? '<div class="inquiry-room-counts">'+row(tr("Recámaras (opcional)","Bedrooms (optional)"),"beds",'<select name="beds">'+option('',tr('Sin preferencia','No preference'))+[1,2,3,4,5,6].map(n=>option(n,n===6?'6+':n)).join('')+'</select>')+row(tr("Baños (opcional)","Bathrooms (optional)"),"baths",'<select name="baths">'+option('',tr('Sin preferencia','No preference'))+[1,2,3,4,5,6].map(n=>option(n,n===6?'6+':n)).join('')+'</select>')+'</div>' : '')
       + (owner || !known && !search ? row(tr("Superficie (m²)","Area (m²)"),"area",'<input name="area" type="number" min="0" step="any" inputmode="decimal">') + row(tr("Características","Features"),"features") : "")
       + (fixed==="rent"?row(tr("Mudanza estimada (opcional)","Estimated move date (optional)"),"moveDate",'<input name="moveDate" type="date">'):"")
-      + row(tr("Comentario (opcional)","Note (optional)"),"preferences",'<textarea name="preferences" rows="2" maxlength="1200"></textarea>')+'</div></details>';
+      + '</div></details>';
     dialog.querySelector(".inquiry-scroll").innerHTML='<form><section data-inquiry-fields>'
       + (summary.length?'<p class="inquiry-context"><strong>'+escape(summary[0])+'</strong>'+(summary.length>1?'<span>'+summary.slice(1).map(escape).join(" · ")+'</span>':"")+'</p>':"")
       + directOfficeLinks(current, config)
@@ -163,6 +163,7 @@
       + (search ? searchFields : owner?contextFields:contextFields?'<details class="inquiry-optional"><summary>'+tr("Zona y tipo (opcional)","Zone and type (optional)")+'</summary>'+contextFields+'</details>':"")
       + (known && !owner && !search ? questionChoices(Boolean(context.project)) : "")
       + (visit?row(tr("Fecha y hora preferidas (opcional, hora de Cancún)","Preferred date and time (optional, Cancun time)"),"visitPreferredAt",'<input name="visitPreferredAt" type="datetime-local">')+'<p>'+tr("El equipo coordinará contigo la disponibilidad; aún no es una visita confirmada.","Our team will coordinate availability with you; this is not a confirmed appointment.")+'</p>':"")
+      + row(tr("Comentario (opcional)","Note (optional)"),"preferences",'<textarea name="preferences" rows="2" maxlength="1200"></textarea>')
       + optional
       + '<p class="inquiry-data-use" id="inquiryDataUse">'+tr("Se abrirá WhatsApp con tu mensaje listo para enviar.","WhatsApp will open with your message ready to send.")+' <a href="'+tr("/aviso-de-privacidad","/en/privacy-notice")+'" target="_blank" rel="noopener">'+tr("Privacidad","Privacy")+'</a>.</p>'
       + '<label class="form-honeypot" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></label>'

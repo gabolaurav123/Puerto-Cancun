@@ -150,6 +150,14 @@ test("clusters son estables, conservan IDs y separan posiciones al acercar", () 
   assert.deepEqual(far.flat().map((p) => p.id).sort(), ["fixture-a", "fixture-b"]);
 });
 
+test("los puntos a ambos lados de una celda no se tapan y cada ficha aparece una vez", () => {
+  const records = [[53, 53], [54, 54], [55, 52], [109, 54], [140, 80], [151, 60]]
+    .map(([latitude, longitude], i) => item({ id: String(i), latitude, longitude }));
+  const clusters = clusterItems([...records, records[0]], ([x, y]) => ({ x, y }));
+  assert.deepEqual(clusters.map(group => group.map(row => row.id)), [["0", "1", "2"], ["3", "4", "5"]]);
+  assert.equal(clusterItems(records, ([x, y]) => ({ x: x * 60, y: y * 60 })).length, records.length);
+});
+
 test("cluster invalido falla explicitamente", () => {
   assert.throws(() => clusterItems([item()], () => ({ x: NaN, y: 0 })), RangeError);
   assert.throws(() => clusterItems([], () => ({}), 0), RangeError);
@@ -232,7 +240,7 @@ test("browser: mapa real, privacidad, teclado, bbox, filtros, fallos y ciclo de 
   assert.equal(await page.locator("[data-catalog-map]").isVisible(), false);
   assert.equal(await page.evaluate(() => PccCatalogMap.open(document.querySelector('[data-catalog-root]')) === ctrl), true);
   assert.equal(await page.locator(".leaflet-container").count(), 1);
-  assert.match(await page.locator(".pcc-catalog-map-summary").innerText(), /3 de 5.*2 sin.*1 aproximados/);
+  assert.match(await page.locator(".pcc-catalog-map-summary").innerText(), /3 de 5.*2 sin.*1 aproximado\b/);
   const before = await page.locator("[data-catalog-list]").innerHTML();
   const initialForm = await page.evaluate(() => [...new FormData(document.querySelector('form'))]);
   await page.locator(".pcc-catalog-map-pin", { hasText: "2" }).focus();
@@ -332,7 +340,7 @@ test("browser: mapa real, privacidad, teclado, bbox, filtros, fallos y ciclo de 
   await page.goto(url);
   await page.route("https://tile.openstreetmap.org/**", (route) => route.abort());
   assert.equal(await page.evaluate(() => start()), "ready");
-  await page.waitForFunction(() => document.querySelector('.catalog-map-status').textContent.includes('imagenes'));
+  await page.waitForFunction(() => document.querySelector('.catalog-map-status').textContent.includes('imágenes'));
   assert.equal(await page.locator("[data-catalog-list]").isVisible(), true);
   await page.unroute("https://tile.openstreetmap.org/**");
   assert.deepEqual(errors, []);

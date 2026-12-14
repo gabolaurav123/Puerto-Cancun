@@ -286,7 +286,7 @@ if (!process.argv.includes("--serve")) {
         assert.equal(await page.evaluate(() => document.activeElement.dataset.pccQuality), "incomplete");
         assert.equal(await page.locator('[data-pcc-listing-id="missing"] [data-pcc-field="images"]').isEnabled(), true);
         await page.evaluate(() => qa.setAdminSection("dashboard"));
-        await page.locator('#adminInsights [data-admin-metric="incomplete-developments"]').click();
+        await page.locator('#statsGrid [data-admin-metric="incomplete-developments"]').click();
         await page.locator('[data-pcc-listing-id="project"] [data-pcc-incomplete="developments"]').press("Space");
         assert.deepEqual(await rowIds(), ["project"]);
         assert.equal(await page.evaluate(() => qa.nativeMetricCalls), 0, "No legacy reset after inventory metrics");
@@ -444,9 +444,10 @@ if (process.argv.includes("--serve")) {
         check(detail.open && detail.querySelector("h2").textContent.includes("Precios"), "Report lost on refresh");
         detail.close();
       });
-      step("References do not create records and no input data was mutated", () => {
+      step("The dashboard only offers real records and does not mutate inventory", () => {
         check(JSON.stringify(window.qaState.properties) === original, "Inventory mutated");
-        check(document.querySelectorAll(".pcc-reference").length > 0, "Missing empty-category reference");
+        check(!document.querySelector("#pccInventoryDashboard .pcc-reference"), "Fictitious record on dashboard");
+        check(document.querySelectorAll("#pccInventoryDashboard .pcc-fix-groups section").length === 2, "Missing inventory category");
         check(ui.snapshot(window.qaState.properties).total === 5, "Reference counted");
       });
       step("Reconciliation pages and empty results update without duplicate handlers", () => {
