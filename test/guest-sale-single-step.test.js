@@ -78,6 +78,9 @@ test("guest handoff localizes the type and includes the reference and location o
 });
 
 test("guest listing keeps the essential form and a separate registration invitation", () => {
+  const visibleFields = modal.slice(0, modal.indexOf("<details"));
+  assert.match(visibleFields, /name="location"[^>]*>\s*<\/label>\s*<label><span data-i18n="guestInformation">[^<]+<\/span><textarea name="description"/);
+  assert.equal(modal.match(/name="description"/g)?.length, 1);
   assert.equal((modal.match(/type="submit"/g) || []).length, 1);
   assert.doesNotMatch(modal, /data-guest-sale-step|continueGuestSale|backGuestSale/);
   for (const name of ["title", "name", "description", "imageFile"]) assert.doesNotMatch(modal.match(new RegExp(`<(?:input|textarea)[^>]*name="${name}"[^>]*>`))[0], /required/);

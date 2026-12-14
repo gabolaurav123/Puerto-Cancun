@@ -24,10 +24,6 @@
 .modal-backdrop > :is(.modal-card,.auth-modal) { max-width:100%; min-width:0; overscroll-behavior:contain; border-radius:14px; }
 .modal-backdrop .modal-close { border-radius:50%; min-height:44px; min-width:44px; display:inline-grid; place-items:center; }
 .modal-backdrop :is(button,summary):focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
-@media(prefers-reduced-motion:no-preference) {
-  .modal-backdrop:not([hidden]) > :is(.modal-card,.auth-modal) { animation:dialog-enter .22s cubic-bezier(.2,.8,.3,1); }
-  @keyframes dialog-enter { from { opacity:0; translate:0 9px; } to { opacity:1; translate:0 0; } }
-}
 :is(#sellerOptionsModal,#guestSaleModal,#guestRegisterPromptModal) {
   padding:clamp(8px,2vw,22px);
   grid-template-rows:minmax(0,1fr);
@@ -117,5 +113,4 @@
   #guestSaleForm :is(input,textarea,select) { font-size:16px; }
   #guestSaleForm .map-actions { display:grid; grid-template-columns:1fr; }
   #guestSaleForm .map-picker-copy { display:grid; grid-template-columns:minmax(0,1fr); }
-  #authModal .auth-modal { border-radius:0; }
 }

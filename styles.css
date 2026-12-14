@@ -16222,3 +16222,172 @@ html.public-nav-scroll-lock { overflow-anchor: none; scroll-behavior: auto !impo
   #menuToggle[aria-expanded="true"] > :is(svg, i) { display: none; }
   #menuToggle[aria-expanded="true"] .menu-close-icon { display: block; font-size: 28px; line-height: 1; }
 }
+
+/* Shared dialogue surfaces. Preserve the independent scroll panes in the
+   advisor, inquiry, gallery and reporting tools. */
+body:has(.modal-backdrop:not([hidden]), dialog[open]) { overflow: hidden; }
+body .modal-backdrop {
+  inset: var(--dialog-offset, 0px) 0 auto;
+  height: var(--dialog-height, 100dvh);
+  grid-template-rows: minmax(0, 1fr);
+  padding: clamp(10px,2vw,22px);
+}
+body .modal-backdrop:not([hidden]), body dialog::backdrop {
+  background: rgba(1,24,30,.68);
+  backdrop-filter: blur(5px);
+}
+body .modal-backdrop > [role="dialog"], body dialog[open] {
+  --dialog-pad: clamp(17px,3vw,28px);
+  min-width: 0;
+  border-radius: 18px;
+  box-shadow: 0 24px 70px #02293340, 0 5px 22px #02293315;
+  overscroll-behavior: contain;
+  scroll-padding-block: 14px;
+  overflow-wrap: anywhere;
+}
+body .modal-backdrop > [role="dialog"] {
+  align-self: center;
+  position: relative;
+  background: var(--white);
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+}
+body .modal-backdrop > :is(.modal-card,.confirm-modal,.auth-modal,.quality-review-modal,.contact-intelligence-modal,.compare-modal),
+body dialog.listing-publish-dialog, body dialog.public-share-dialog {
+  padding: var(--dialog-pad,22px);
+  border-top: 3px solid var(--gold);
+}
+body .modal-backdrop > :is(.modal-card,.confirm-modal,.auth-modal,.quality-review-modal,.contact-intelligence-modal,.compare-modal) > h2,
+body dialog.listing-publish-dialog h2 {
+  margin: .2rem 0 .8rem;
+  font-size: clamp(1.35rem,3vw,1.75rem);
+  line-height: 1.2;
+  text-align: left;
+}
+body .modal-backdrop [role=dialog] > .modal-close {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  float: right;
+  margin: 0 0 .3rem .6rem;
+}
+body .modal-backdrop [role=dialog] > .modal-close + .eyebrow { margin-block: .5rem; }
+body .modal-backdrop [role=dialog] > .modal-close ~ :is(form, .compare-grid) { clear: both; }
+body .modal-backdrop > .confirm-modal { text-align: left; }
+body .modal-backdrop .confirm-icon { margin: 0 0 14px; width: 44px; height: 44px; }
+body :is([aria-modal="true"],dialog,.admin-notification-drawer) :is(input:not([type=checkbox],[type=radio]),textarea,select) {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 9px;
+}
+body :is(.modal-backdrop,dialog,.admin-notification-drawer) :is(.ghost-button,.danger-button,.primary-button,.mini-button,.outline-button,.share-channel-grid button,.modal-tabs button,.public-share-options > *) {
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  border-radius: 10px;
+  white-space: normal;
+  line-height: 1.4;
+  text-align: center;
+}
+body :is(.modal-backdrop,dialog,.admin-notification-drawer) :is(.form-actions,.stacked-form,.form-row,fieldset,label) { min-width: 0; }
+body :is(.modal-backdrop,dialog) :is(a,button,input,select,textarea,summary):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+body :is(.modal-backdrop,dialog,.admin-notification-drawer) :is(.modal-close,.public-share-close,#closeAdminNotifications),
+body dialog:is(.advisor-dialog,.contextual-inquiry) header button {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--blue-950);
+  padding: 0;
+  cursor: pointer;
+}
+body .modal-backdrop .auth-modal .modal-tabs { gap: 5px; padding: 5px; border: 0; background: #edf5f3; border-radius: 13px; }
+body .modal-backdrop .auth-modal .modal-tabs button { text-transform: none; font-weight: 700; }
+body .modal-backdrop .auth-modal .modal-tabs button:not(.active) { background: transparent; }
+body .modal-backdrop .auth-modal .modal-tabs button.active { box-shadow: 0 2px 6px #00303b26; }
+body .modal-backdrop .share-channel-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; }
+body .modal-backdrop .share-mode-toggle { border-radius: 12px; padding: 14px; }
+body .modal-backdrop .external-share-options label { padding: 12px; gap: .6rem; border-radius: 12px; }
+body .modal-backdrop .external-share-options label > span {
+  display: grid;
+  grid-template-columns: 20px minmax(0,1fr);
+  gap: .3rem .45rem;
+  min-width: 0;
+}
+.external-share-options label > span > :is(i,svg) { grid-column: 1; grid-row: 1; width: 19px; height: 19px; }
+.external-share-options label > span > :is(b,small) { grid-column: 2; line-height: 1.45; }
+.external-share-options label > span > small { font-size: .82rem; }
+body .modal-backdrop .external-share-options input { width: 18px; height: 18px; margin: .15rem 0; accent-color: var(--blue-900); }
+body dialog .public-share-options > * { min-height: 56px; }
+body .property-gallery-dialog, body .property-gallery-dialog button { border-radius: 14px; }
+body .property-gallery-dialog .property-gallery-close { border-radius: 50%; }
+body .admin-notification-drawer { padding: 0 clamp(16px,3vw,24px) 16px; border-radius: 18px 0 0 18px; overscroll-behavior: contain; }
+body .admin-notification-drawer .drawer-heading { position: sticky; top: 0; background: white; z-index: 1; padding-block: 1rem; border-bottom: 1px solid var(--line); }
+body .admin-notification-drawer .notification-item { border-radius: .8rem; overflow-wrap: anywhere; }
+body .modal-backdrop .response-modal { overflow: hidden; }
+body .modal-backdrop .response-modal-body { min-height: 0; }
+body .modal-backdrop .response-modal-header :is(h2,p) { overflow-wrap: anywhere; }
+body dialog.listing-publish-dialog { padding: clamp(16px,3.5vw,26px); max-height: calc(100dvh - 24px); }
+#listingPublishDialog #listingPublishName { margin: 0; color: var(--muted); font-size: .96rem; line-height: 1.45; }
+#listingPublishDialog .publication-visibility-options { margin: 1rem 0 .75rem; min-width: 0; }
+#listingPublishDialog .publication-visibility-options legend { font-size: .93rem; margin-bottom: .65rem; }
+#listingPublishDialog .publication-visibility-options label {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: .7rem;
+  border-radius: .75rem;
+  align-items: start;
+  padding: .8rem;
+  text-align: left;
+}
+#listingPublishDialog .publication-visibility-options label:has(:checked) { box-shadow: inset 3px 0 var(--blue-900); }
+#listingPublishDialog .publication-visibility-options label:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+#listingPublishDialog input { width: 19px; height: 19px; flex: none; margin: 2px 0 0; accent-color: var(--blue-900); }
+#listingPublishDialog .publication-visibility-options small { margin-top: .1rem; line-height: 1.4; font-size: .82rem; }
+#listingPublishDialog .checkbox-row { display: flex; align-items: center; min-height: 44px; gap: .7rem; font-size: .88rem; padding: .3rem; cursor: pointer; }
+body .listing-publish-dialog .form-actions { padding: 1rem 0 0; border-top: 1px solid var(--line); margin-top: .9rem; }
+body .listing-publish-dialog .form-actions > button { flex: 1 1 auto; }
+#draftPreviewDialog { padding-top: 0; }
+.draft-preview-header { position: sticky; top: 0; padding: 1rem 0; margin: 0 0 .8rem; background: white; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+body #draftPreviewDialog .draft-preview-header button { white-space: nowrap; flex: none; padding-inline: .8rem; }
+body #draftPreviewDialog .draft-preview-header h2 { margin: 0; font-size: clamp(1.1rem, 3vw, 1.4rem); }
+#draftPreviewContent h3 { margin: .7rem 0; }
+#draftPreviewContent p { margin-block: .7rem; font-size: .92rem; line-height: 1.55; }
+#draftPreviewContent .draft-preview-image { border-radius: .75rem; background: #edf5f3; }
+@media (max-width: 640px) {
+  body .modal-backdrop { padding: max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom)); }
+  body .modal-backdrop > [role="dialog"] { width: 100%; }
+  body.panel-open .modal-backdrop { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
+  body.panel-open .modal-backdrop > [role="dialog"], body #authModal .auth-modal { max-height: 100%; }
+  body #authModal { padding: 8px; }
+  body #authModal .auth-modal { height: auto; }
+  body :is(.modal-backdrop,dialog) :is(input:not([type=checkbox],[type=radio]),textarea,select) { font-size: 16px; }
+  body .modal-backdrop [role=dialog] .form-actions { display: flex; flex-flow: row wrap; gap: 9px; }
+  body .modal-backdrop [role=dialog] .form-actions > :is(a,button) { flex: 1 1 auto; }
+  body .modal-backdrop .share-channel-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+  body .modal-backdrop .share-channel-grid button { font-size: clamp(.7rem,3.2vw,.85rem); padding: .65rem .15rem; }
+  body .modal-backdrop .response-modal-body { grid-template-columns: minmax(0,1fr); }
+  body #listingPublishDialog .form-actions { display: grid; grid-template-columns: minmax(0,1fr); }
+  #listingPublishDialog .publication-visibility-options label { padding: .65rem; }
+  #listingPublishDialog .publication-visibility-options strong { font-size: .93rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body dialog[open]:not(.contextual-inquiry), .modal-backdrop:not([hidden]) > :is(.response-modal,.confirm-modal,.property-detail-modal,.modal-card,.auth-modal),
+  .admin-notification-drawer:not([hidden]), .property-gallery-modal:not([hidden]) .property-gallery-dialog {
+    animation: surface-in .21s cubic-bezier(.2,.75,.25,1) backwards;
+  }
+  @keyframes surface-in { from { opacity: .35; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  body .modal-backdrop > [role="dialog"], body dialog[open], .property-gallery-dialog { animation: none; }
+}

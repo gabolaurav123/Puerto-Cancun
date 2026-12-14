@@ -18,6 +18,13 @@ const keys = {
 const fallbackImage = "/assets/photo-unavailable.svg";
 
 const fallbackIcons = {
+  save: '<path d="M4 3h12l5 5v13H3V4Z M8 3v6h8V3M7 21v-8h10v8"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2"/>',
+  files: '<path d="M8 3h9l4 4v10H8ZM4 7v14h13M16 3v5h5"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 15-5-5L5 21"/>',
+  "layout-template": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M12 9v12"/>',
+  languages: '<path d="M3 5h12M9 3v2M5 9l7 7M13 5c-1 6-5 10-10 13M12 21l5-11 5 11M14 17h6"/>',
+  "refresh-cw": '<path d="M21 4v6h-6M3 20v-6h6M21 10a9 9 0 0 0-17-2M3 14a9 9 0 0 0 17 2"/>',
   send: '<path d="M3 10 21 3l-7 18-3-8-8-3Zm8 3L21 3"/>',
   "clipboard-check": '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 13l3 3 5-6"/>',
   "log-in": '<path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M3 12h13m-5-5 5 5-5 5"/>',
@@ -3780,22 +3787,25 @@ function mountAdminInventory() {
 function renderStats() {
   const records = typeof window !== "undefined" && window.PccAdminInventory
     ? window.PccAdminInventory.currentSnapshot(state.properties, state.adminPortalAreas).records : null;
-  const stats = ["properties", "developments"].flatMap((entity) => {
-    const rows = records?.filter((record) => record.entity === entity);
-    const en = state.lang === "en";
+  const en = state.lang === "en";
+  const grid = $("#statsGrid");
+  if (grid) grid.innerHTML = ["properties", "developments"].map(entity => {
+    const rows = records?.filter(record => record.entity === entity);
     const label = entity === "properties" ? (en ? "Properties" : "Propiedades") : (en ? "Developments" : "Desarrollos");
-    return [
-      [rows?.length, `${label} · Total`, entity, en ? "All statuses" : "Todos los estados"],
-      [rows?.filter((record) => record.quality.complete).length, `${label} · ${en ? "Complete" : entity === "properties" ? "Completas" : "Completos"}`, `complete-${entity}`, en ? "All editorial requirements met" : "Todos los requisitos editoriales"],
-      [rows?.filter((record) => !record.quality.complete).length, `${label} · ${en ? "Incomplete" : entity === "properties" ? "Incompletas" : "Incompletos"}`, `incomplete-${entity}`, en ? "One or more details missing" : "Uno o más requisitos pendientes"],
+    const metrics = [
+      [rows?.length, "Total", entity],
+      [rows?.filter(record => record.quality.complete).length, en ? "Complete" : entity === "properties" ? "Completas" : "Completos", `complete-${entity}`],
+      [rows?.filter(record => !record.quality.complete).length, en ? "To complete" : "Por completar", `incomplete-${entity}`],
     ];
-  });
+    return `<section class="inventory-snapshot" aria-label="${label}">
+      <h4><i data-lucide="${entity === "properties" ? "home" : "building-2"}" aria-hidden="true"></i>${label}</h4>
+      ${metrics.map(([count, text, metric]) => `<button type="button" data-admin-metric="${metric}"><strong>${count ?? "—"}</strong><span>${text}</span></button>`).join("")}
+    </section>`;
+  }).join("");
   const metricMarkup = ([value, label, target, scope]) => {
     const shown = value === null || value === undefined ? "Sin datos" : value;
     return `<button class="stat-card" type="button" data-admin-metric="${escapeHtml(target)}" aria-label="${escapeHtml(`${label}: ${shown}. ${scope}. Abrir detalle`)}"><strong>${escapeHtml(shown)}</strong><span>${escapeHtml(label)}</span><small>${escapeHtml(scope)}</small></button>`;
   };
-  const grid = $("#statsGrid");
-  if (grid) grid.innerHTML = stats.map(metricMarkup).join("");
   const operations = $("#adminOperationalStats");
   if (operations) operations.innerHTML = [
     [state.stats.pendingRequests, "Solicitudes pendientes", "pending-requests", "Estado pendiente; sin filtro temporal"],
@@ -3857,8 +3867,6 @@ function openAdminMetric(metric) {
 function renderAdminInsights() {
   const container = $("#adminInsights");
   if (!container) return;
-  const records = typeof window !== "undefined" && window.PccAdminInventory
-    ? window.PccAdminInventory.currentSnapshot(state.properties, state.adminPortalAreas).records : [];
   const pending = state.requests.filter((request) => request.status === "pending").length;
   const guestPending = (state.guestSaleRequests || []).filter(request => request.status === "pending").length;
   const newLeads = state.leads.filter((lead) => lead.status === "new").length;
@@ -3866,11 +3874,9 @@ function renderAdminInsights() {
   const overdueTasks = state.tasks.filter(task => taskMatchesDueFilter(task, "overdue")).length;
   const en = state.lang === "en";
   const priorityActions = [
-    [pending, en ? "Pending seller requests" : "Solicitudes de vendedores pendientes", "pending-requests", "message-circle"],
-    ...(guestPending ? [[guestPending, en ? "Pending guest sale requests" : "Solicitudes sin registro pendientes", "pending-guest-requests", "message-circle"]] : []),
+    [pending, en ? "Seller requests" : "Solicitudes de vendedores", "pending-requests", "message-circle"],
+    ...(guestPending ? [[guestPending, en ? "Guest requests" : "Solicitudes sin registro", "pending-guest-requests", "message-circle"]] : []),
     [newLeads, en ? "New client inquiries" : "Asesorías sin atender", "new-leads", "inbox"],
-    [records.filter((record) => record.entity === "properties" && !record.quality.complete).length, en ? "Incomplete properties" : "Propiedades incompletas", "incomplete-properties", "file-warning"],
-    [records.filter((record) => record.entity === "developments" && !record.quality.complete).length, en ? "Incomplete developments" : "Desarrollos incompletos", "incomplete-developments", "building-2"],
     [openTasks, en ? "Open tasks" : "Tareas abiertas", "tasks", "list-checks"],
   ].sort((a, b) => b[0] - a[0]);
   container.innerHTML = `
@@ -6522,6 +6528,7 @@ function populatePropertyPicker(searchSelector, datalistSelector, selectSelector
   const select = $(selectSelector);
   const matchesPanel = $(matchesSelector);
   if (!searchInput || !select) return;
+  const promotion = Boolean(select.closest("#adminMarketingCard"));
   const currentId = select.value;
   populateSelect(select, state.properties, propertySearchLabel, "id", emptyLabel);
   if (currentId) select.value = currentId;
@@ -6542,7 +6549,7 @@ function populatePropertyPicker(searchSelector, datalistSelector, selectSelector
   }
   const matchingProperties = () => {
     const normalized = normalizeSearchText(searchInput.value);
-    if (!normalized) return [];
+    if (!normalized) return promotion ? state.properties.slice(0, 5) : [];
     return state.properties
       .filter((property) => {
         const mls = normalizeSearchText(property.mls);
@@ -6557,9 +6564,9 @@ function populatePropertyPicker(searchSelector, datalistSelector, selectSelector
     matchesPanel.innerHTML = matches
       .map((property) => `<button type="button" data-property-picker-id="${escapeHtml(property.id)}"><strong>${escapeHtml(property.mls ? `MLS# ${property.mls}` : "Sin MLS")}</strong><span>${escapeHtml(property.titleEs || property.title || "Sin título")}</span><small>${escapeHtml(displayLocation(property))}</small></button>`)
       .join("");
-    matchesPanel.hidden = !searchInput.value.trim();
+    matchesPanel.hidden = !searchInput.value.trim() && (!promotion || !matches.length);
     if (!matches.length && searchInput.value.trim()) {
-      matchesPanel.innerHTML = `<p>No hay coincidencias por MLS o título.</p>`;
+      matchesPanel.innerHTML = state.lang === "en" ? "<p>No matching listings.</p>" : "<p>No se encontraron fichas.</p>";
     }
   };
   searchInput.oninput = () => {
@@ -6576,8 +6583,26 @@ function populatePropertyPicker(searchSelector, datalistSelector, selectSelector
     renderMatches();
   };
   searchInput.onfocus = renderMatches;
+  if (promotion && matchesPanel) {
+    searchInput.onkeydown = event => {
+      if (event.key === "Escape") matchesPanel.hidden = true;
+      if (event.key === "ArrowDown" && !matchesPanel.hidden) {
+        event.preventDefault();
+        matchesPanel.querySelector("button")?.focus();
+      }
+    };
+    matchesPanel.onkeydown = event => {
+      if (!["ArrowDown", "ArrowUp", "Escape"].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key === "Escape") { searchInput.focus(); matchesPanel.hidden = true; return; }
+      (event.key === "ArrowDown" ? event.target.nextElementSibling : event.target.previousElementSibling)?.focus();
+    };
+    matchesPanel.onfocusout = () => setTimeout(() => {
+      if (!matchesPanel.contains(document.activeElement) && document.activeElement !== searchInput) matchesPanel.hidden = true;
+    });
+  }
   searchInput.onblur = () => window.setTimeout(() => {
-    if (matchesPanel) matchesPanel.hidden = true;
+    if (matchesPanel && !matchesPanel.contains(document.activeElement) && document.activeElement !== searchInput) matchesPanel.hidden = true;
   }, 160);
   if (matchesPanel) {
     matchesPanel.onclick = (event) => {
@@ -6586,17 +6611,44 @@ function populatePropertyPicker(searchSelector, datalistSelector, selectSelector
       select.value = button.dataset.propertyPickerId;
       const selected = state.properties.find((property) => property.id === select.value);
       searchInput.value = selected ? propertySearchLabel(selected) : "";
-      matchesPanel.hidden = true;
       select.dispatchEvent(new Event("change", { bubbles: true }));
-      searchInput.focus();
+      searchInput.focus({ preventScroll: true });
+      matchesPanel.hidden = true;
     };
   }
   select.onchange = () => {
     const selected = state.properties.find((property) => property.id === select.value);
     if (selected) searchInput.value = propertySearchLabel(selected);
     else if (!searchInput.matches(":focus")) searchInput.value = "";
-    renderMarketingSelectionPreviews();
+    if (promotion) syncMarketingListing(select, selected);
   };
+}
+
+// Each listing keeps its own working copy while switching between the two tools.
+const marketingDrafts = new WeakMap();
+function syncMarketingListing(select, property) {
+  const card = $("#adminMarketingCard");
+  const id = property?.id || "";
+  const previousId = card.dataset.listing || "";
+  const sessionKey = state.session;
+  if (sessionKey && previousId !== id) {
+    let drafts = marketingDrafts.get(sessionKey);
+    if (!drafts) { drafts = new Map(); marketingDrafts.set(sessionKey, drafts); }
+    const caption = $("#instagramCaption"), prompt = $("#marketingCreativeForm [name=prompt]");
+    if (previousId) drafts.set(previousId, { caption: caption.value, prompt: prompt.value });
+    if (previousId || drafts.has(id)) {
+      caption.value = drafts.get(id)?.caption || "";
+      prompt.value = drafts.get(id)?.prompt || "";
+    }
+    card.dataset.listing = id;
+    $("#marketingCopyOutput").hidden = true;
+    $("#marketingCreativeOutput").hidden = true;
+    for (const el of card.querySelectorAll(".form-message")) el.textContent = "";
+  }
+  const other = select.id === "marketingPropertySelect" ? "instagram" : "marketing";
+  $("#" + other + "PropertySelect").value = id;
+  $("#" + other + "PropertySearch").value = property ? propertySearchLabel(property) : "";
+  renderMarketingSelectionPreviews();
 }
 
 function renderMarketingPropertyPreview(selectSelector, previewSelector) {
@@ -6609,10 +6661,11 @@ function renderMarketingPropertyPreview(selectSelector, previewSelector) {
     preview.innerHTML = "";
     return;
   }
+  const photo = primaryImage(property);
   preview.innerHTML = `
-    <img src="${escapeHtml(optimizedMediaUrl(primaryImage(property), 640))}" alt="${escapeHtml(localizedTitle(property))}" />
+    ${photo ? `<img src="${escapeHtml(optimizedMediaUrl(photo, 640))}" alt="" />` : ""}
     <div>
-      <span class="eyebrow">${escapeHtml(property.mls ? `MLS# ${property.mls}` : "PROPIEDAD SELECCIONADA")}</span>
+      <span class="eyebrow">${escapeHtml(property.mls ? `MLS# ${property.mls}` : (state.lang === "en" ? "SELECTED LISTING" : "FICHA SELECCIONADA"))}</span>
       <strong>${escapeHtml(localizedTitle(property))}</strong>
       <p>${escapeHtml(displayLocation(property))}</p>
       <b>${escapeHtml(formatPriceSummary(property))}</b>
@@ -6628,6 +6681,7 @@ function setMarketingView(view) {
   const selected = ["content", "images", "networks"].includes(view) ? view : "content";
   $$('[data-marketing-view]').forEach((button) => {
     const active = button.dataset.marketingView === selected;
+    button.tabIndex = active ? 0 : -1;
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
   });
@@ -6654,7 +6708,7 @@ function populatePdfOptions() {
 }
 
 function renderMarketing() {
-  const kpis = $("#adminMarketing");
+  const en = state.lang === "en";
   const mailingKpis = $("#adminMailing");
   const list = $("#campaignList");
   const emailCampaigns = state.campaigns.filter((campaign) => campaign.channel === "email");
@@ -6665,23 +6719,15 @@ function renderMarketing() {
     const connected = state.instagramStatus?.connected === true;
     instagramStatus.querySelector(".status").className = `status ${connected ? "approved" : "pending"}`;
     instagramStatus.querySelector(".status").textContent = connected
-      ? "Instagram conectado"
+      ? (en ? "Connected" : "Conectado")
       : state.instagramStatus?.accountConfigured
-        ? "Cuenta pendiente de token"
-        : "Instagram sin configurar";
+        ? (en ? "Authorization pending" : "Falta autorización")
+        : (en ? "Not configured" : "Sin configurar");
     if (connectInstagram) {
       connectInstagram.hidden = connected || !state.instagramStatus?.oauthUrl;
       connectInstagram.href = state.instagramStatus?.oauthUrl || "#";
     }
     if (openInstagramProfile) openInstagramProfile.href = state.instagramStatus?.profileUrl || "https://www.instagram.com/";
-  }
-  if (kpis) {
-    kpis.innerHTML = [
-      operationCard("Publicaciones activas", state.properties.filter((property) => property.status === "active").length, "Contenido disponible"),
-      operationCard("Propiedades destacadas", state.properties.filter((property) => property.featured).length, "Prioridad editorial"),
-      operationCard("Desarrollos", state.properties.filter((property) => property.publicationSection === "developments").length, "Inventario para contenido"),
-      operationCard("Instagram", state.instagramStatus?.connected ? "Conectado" : "Pendiente", "Estado del canal"),
-    ].join("");
   }
   if (mailingKpis) {
     mailingKpis.innerHTML = [
@@ -7190,9 +7236,11 @@ async function generateMarketingKit() {
   const form = $("#instagramPostForm");
   const button = $("#generateMarketingKit");
   if (!form?.propertyId.value) {
-    setFormMessage($("#instagramPostMessage"), "Selecciona una propiedad por título o MLS.", true);
+    $("#instagramPropertySearch").focus();
+    setFormMessage($("#instagramPostMessage"), state.lang === "en" ? "Choose a listing first." : "Elige una ficha para continuar.", true);
     return;
   }
+  const listingId = form.propertyId.value;
   setButtonLoading(button, true, "Generando paquete...");
   try {
     const data = await api("/api/admin/ai/generate", {
@@ -7209,6 +7257,7 @@ async function generateMarketingKit() {
       },
       timeoutMs: 60000,
     });
+    if (form.propertyId.value !== listingId) return;
     $("#marketingGeneratedCopy").value = typeof data.result === "string" ? data.result : [
       data.result.emailSubject ? `ASUNTO\n${data.result.emailSubject}` : "",
       data.result.emailBody ? `CORREO\n${data.result.emailBody}` : "",
@@ -7229,9 +7278,11 @@ async function marketingCreativeSubmit(event) {
   const form = event.currentTarget;
   const button = event.submitter || form.querySelector('[type="submit"]');
   if (!form.propertyId.value) {
-    setFormMessage($("#marketingCreativeMessage"), "Selecciona una propiedad por título o MLS.", true);
+    $("#marketingPropertySearch").focus();
+    setFormMessage($("#marketingCreativeMessage"), state.lang === "en" ? "Choose a listing first." : "Elige una ficha para continuar.", true);
     return;
   }
+  const listingId = form.propertyId.value;
   setButtonLoading(button, true, "Componiendo pieza...");
   try {
     const data = await api("/api/admin/ai/generate-image", {
@@ -7239,6 +7290,7 @@ async function marketingCreativeSubmit(event) {
       body: Object.fromEntries(new FormData(form).entries()),
       timeoutMs: 120000,
     });
+    if (form.propertyId.value !== listingId) return;
     const imageUrl = data.dataUrl || data.url;
     if (!imageUrl) throw new Error("No se recibió una imagen.");
     $("#marketingGeneratedImage").src = imageUrl;
@@ -9406,8 +9458,8 @@ let authReturnFocus = null;
 
 function containDialogFocus(event, dialog) {
   if (event.key !== "Tab") return;
-  const controls = [...dialog.querySelectorAll('a[href], button, input, select, textarea, [tabindex="0"]')]
-    .filter(element => !element.disabled && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden");
+  const controls = [...dialog.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex="0"]')]
+    .filter(element => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden");
   const first = controls[0];
   const last = controls.at(-1);
   if (first && event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
@@ -11009,7 +11061,8 @@ async function instagramPostSubmit(event) {
   const button = form.querySelector('[type="submit"]');
   const property = state.properties.find((item) => item.id === form.propertyId.value);
   if (!property) {
-    setFormMessage($("#instagramPostMessage"), "Selecciona una propiedad.", true);
+    $("#instagramPropertySearch").focus();
+    setFormMessage($("#instagramPostMessage"), state.lang === "en" ? "Choose a listing first." : "Elige una ficha para continuar.", true);
     return;
   }
   setButtonLoading(button, true, "Generando publicación...");
@@ -11025,6 +11078,7 @@ async function instagramPostSubmit(event) {
       },
       timeoutMs: 45000,
     });
+    if (form.propertyId.value !== property.id) return;
     form.caption.value = data.result?.caption || data.result?.social || String(data.result || "");
     setFormMessage(
       $("#instagramPostMessage"),
@@ -12394,7 +12448,36 @@ function initializePropertyGallery() {
   showImage(0);
 }
 
+// Existing backdrops keep their own close handlers. Use the same keyboard
+// boundaries as the login dialog, including when a nested dialog is open.
+function bindDialogSurfaces() {
+  const dialogs = $$(".modal-backdrop");
+  for (const backdrop of dialogs) {
+    const close = backdrop.querySelector(".modal-close, #cancelSellerReply");
+    if (!close || backdrop.querySelector(".seller-flow-controls, .auth-modal-controls")) continue;
+    backdrop.addEventListener("keydown", event => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close.click();
+      } else containDialogFocus(event, backdrop);
+    });
+  }
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const update = () => {
+    const style = document.documentElement.style;
+    style.setProperty("--dialog-height", viewport.height + "px");
+    style.setProperty("--dialog-offset", viewport.offsetTop + "px");
+  };
+  update();
+  viewport.addEventListener("resize", update, { passive: true });
+  viewport.addEventListener("scroll", update, { passive: true });
+}
+
 function bindEvents() {
+  bindDialogSurfaces();
   document.addEventListener("pcc:inventory-ready", updateCatalogExternalMatches);
   document.addEventListener("pcc:catalog:navigated", updateCatalogExternalMatches);
   const clearPrivateResults = () => document.querySelectorAll(".external-search-matches").forEach(panel => panel.remove());
@@ -13261,7 +13344,16 @@ function bindEvents() {
   $("#marketingCreativeForm")?.addEventListener("submit", marketingCreativeSubmit);
   $("#generateMarketingKit")?.addEventListener("click", () => void generateMarketingKit());
   $("#copyMarketingKit")?.addEventListener("click", () => navigator.clipboard.writeText($("#marketingGeneratedCopy")?.value || "").then(() => showToast("Textos copiados.")));
-  $$('[data-marketing-view]').forEach((button) => button.addEventListener("click", () => setMarketingView(button.dataset.marketingView)));
+  $$("[data-marketing-view]").forEach((button, index, tabs) => {
+    button.addEventListener("click", () => setMarketingView(button.dataset.marketingView));
+    button.addEventListener("keydown", event => {
+      const next = { Home: 0, End: tabs.length - 1, ArrowLeft: (index + tabs.length - 1) % tabs.length, ArrowRight: (index + 1) % tabs.length }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      setMarketingView(tabs[next].dataset.marketingView);
+      tabs[next].focus();
+    });
+  });
   $("#blogForm")?.addEventListener("submit", blogSubmit);
   formField($("#blogForm"), "coverFile")?.addEventListener("change", () => {
     const post = state.blogPosts.find((item) => item.id === formField($("#blogForm"), "id")?.value) || null;

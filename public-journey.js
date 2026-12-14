@@ -7,9 +7,11 @@
     cancelAnimationFrame(shineFrame);
     clearTimeout(shineTimer);
     logo.classList.remove("is-gold-shining");
+    // Flush the previous animation before re-triggering it on a second click.
+    if (logo.getAnimations) logo.getAnimations();
     shineFrame = requestAnimationFrame(() => {
       logo.classList.add("is-gold-shining");
-      shineTimer = setTimeout(() => logo.classList.remove("is-gold-shining"), 1300);
+      shineTimer = setTimeout(() => logo.classList.remove("is-gold-shining"), 1900);
     });
   }
   try {

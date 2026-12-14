@@ -124,3 +124,20 @@
 .contextual-inquiry .inquiry-questions > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .25rem .75rem; }
 .contextual-inquiry .inquiry-questions label { display: flex; flex-direction: row; gap: .5rem; align-items: center; min-height: 44px; cursor: pointer; }
 .contextual-inquiry .inquiry-questions input { width: 1.1rem; height: 1.1rem; flex: none; margin: 0; accent-color: var(--blue-900); }
+
+.contextual-inquiry[open] .inquiry-questions > div { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.contextual-inquiry .inquiry-questions label {
+  border: 1px solid #bed3d3; padding: 8px 9px; border-radius: .65rem; min-width: 0;
+  font-size: .81rem; overflow-wrap: anywhere;
+}
+.contextual-inquiry .inquiry-questions label:has(:checked) { background: #edf6f3; border-color: #006979; }
+.contextual-inquiry .inquiry-optional { background: #f4f8f7; border: 1px solid #cbdedf; border-radius: 10px; padding-inline: .8rem; }
+.contextual-inquiry .inquiry-optional > summary { display: flex; gap: .6rem; align-items: center; justify-content: space-between; list-style: none; }
+.contextual-inquiry .inquiry-optional > summary::-webkit-details-marker { display: none; }
+.contextual-inquiry .inquiry-optional > summary::after { content: "+"; font-size: 1.25rem; line-height: 1; }
+.contextual-inquiry .inquiry-optional[open] > summary::after { content: "−"; }
+.contextual-inquiry textarea[name=preferences] { min-height: 64px; }
+.contextual-inquiry .inquiry-scroll section { gap: 12px; }
+@media (max-width: 360px) {
+  .contextual-inquiry .inquiry-questions label { padding: .4rem; gap: .4rem; font-size: .78rem; }
+}

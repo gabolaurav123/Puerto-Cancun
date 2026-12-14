@@ -18,29 +18,73 @@
   const DEFAULT_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
   const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
   const STYLES = `
-    .pcc-catalog-map-mounted .catalog-map-canvas { width:100%;height:480px;min-height:320px;position:relative;z-index:0; }
-    .pcc-catalog-map-toolbar { display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px; }
-    .pcc-catalog-map-toolbar button { min-height:44px;max-width:100%;padding:8px 14px;border:1px solid #075562;border-radius:4px;background:#fff;color:#073540;font:inherit;white-space:normal; }
-    .pcc-catalog-map-toolbar button:disabled { opacity:.55; }
-    .pcc-catalog-map-toolbar button[aria-pressed=true] { background:#075562;color:#fff; }
-    .pcc-catalog-map-gesture-hint { margin:0 0 8px;font-size:.875rem;line-height:1.45; }
+    .pcc-catalog-map-mounted [data-catalog-map] { scroll-margin-top:calc(var(--public-header-height,116px) + 10px);min-width:0;align-self:start;border-radius:16px;background:#fff;border:1px solid #cbdedf;box-shadow:0 8px 26px #0735400d; }
+    .pcc-catalog-map-mounted [data-catalog-map] [hidden] { display:none; }
+    .pcc-catalog-map-mounted .catalog-map-canvas { width:100%;height:clamp(340px,56dvh,570px);min-height:320px;position:relative;z-index:0;border-inline:0; }
+    .pcc-catalog-map-toolbar { display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;padding:12px; }
+    .pcc-catalog-map-toolbar button { min-height:44px;min-width:0;flex:1 1 auto;padding:8px 12px;border:1px solid #aecbc9;border-radius:9px;background:#fff;color:#073540;font:700 .84rem/1.3 Montserrat,sans-serif;white-space:normal;cursor:pointer; }
+    .pcc-catalog-map-toolbar button:disabled { opacity:.55;cursor:default; }
+    .pcc-catalog-map-toolbar button[aria-pressed=true], .pcc-catalog-map-toolbar [data-catalog-search-area] { background:#075562;color:#fff;border-color:#075562; }
+    .pcc-catalog-map-toolbar button:hover:not(:disabled) { box-shadow:inset 0 0 0 2px #d9ae4d; }
+    .pcc-catalog-map-mounted .pcc-catalog-map-gesture-hint { margin:0;padding:0 14px 12px;font-size:.82rem;line-height:1.45; }
+    .pcc-catalog-map-legend { display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:12px 14px 0;font-size:.82rem;line-height:1.5; }
+    .pcc-catalog-map-legend span:last-child { flex:1 1 14rem; }
+    .pcc-symbol-key { display:inline-flex;align-items:center;gap:6px;font-weight:700; }
+    .pcc-symbol-key svg { border-radius:8px;background:#075562;color:white;padding:5px;width:27px;height:27px;box-sizing:border-box; }
+    .pcc-catalog-map-mounted .pcc-catalog-map-summary, .pcc-catalog-map-mounted .catalog-map-status { margin:0;padding:10px 14px 12px;font-size:.8rem;color:#3e6268;line-height:1.5; }
+    .pcc-catalog-map-mounted .catalog-map-status:empty { display:none; }
+    .pcc-catalog-map-toolbar .leaflet-control-zoom {
+      display:flex;align-items:stretch;float:none;position:static;margin:0;box-shadow:none;
+      border:1px solid #aecbc9;border-radius:9px;overflow:hidden;background:white;
+    }
+    .pcc-catalog-map-toolbar .leaflet-control-zoom a {
+      display:grid;place-items:center;flex:1;min-width:44px;width:auto;height:auto;min-height:44px;
+      padding:0;border:0;border-radius:0;background:white;color:#073540;font:600 22px/1 Arial,sans-serif;text-decoration:none;
+    }
+    .pcc-catalog-map-toolbar .leaflet-control-zoom a + a { border-left:1px solid #aecbc9; }
+    .pcc-catalog-map-toolbar .leaflet-control-zoom a:is(:hover,:focus-visible) { background:#edf5f3;outline-offset:-3px; }
+    .pcc-catalog-map-toolbar .leaflet-control-zoom a.leaflet-disabled { opacity:.5; }
+    .pcc-catalog-map-toolbar:has([data-catalog-map-gestures]:not([hidden])) { display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); }
+    .pcc-catalog-map-toolbar [data-catalog-map-gestures][aria-pressed=true] { background:#f1ce71;color:#073540;border-color:#c5a355; }
+    .pcc-catalog-map-mounted .pcc-catalog-map-gesture-hint:empty { display:none; }
+    .catalog-map-canvas .leaflet-control-attribution { font-size:10px;max-width:100%; }
+    @media(min-width:901px) and (min-height:820px) {
+      .catalog-map-open [data-catalog-map]:not(:has(details[open])) { position:sticky;top:calc(var(--public-header-height,110px) + 12px); }
+    }
+    @media(max-width:550px) {
+      .pcc-catalog-map-toolbar { gap:6px;padding:8px; }
+      .pcc-catalog-map-toolbar button { padding:6px;font-size:.78rem;flex:1 1 0; }
+      .pcc-catalog-map-toolbar [data-catalog-search-area] { flex-grow:1.35; }
+      .pcc-catalog-map-legend { gap:6px 10px; }
+      .pcc-catalog-map-legend span:last-child { flex-basis:8rem; }
+    }
     .pcc-catalog-map-mounted .catalog-map-canvas.is-page-scroll { touch-action:pan-y pinch-zoom; }
     .pcc-catalog-map-mounted .catalog-map-canvas.is-map-interactive { touch-action:none; }
     .pcc-catalog-map-mounted :focus-visible { outline:3px solid #ae8c42;outline-offset:3px; }
     .catalog-map-canvas .pcc-catalog-map-pin { box-sizing:border-box;background:#075562;color:#fff;border:2px solid white;border-radius:50%;font:700 16px/1 Arial,sans-serif;box-shadow:0 2px 6px #0006; }
     .catalog-map-canvas .pcc-catalog-map-pin > span { position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0;margin:0;color:#fff;font:inherit;letter-spacing:0;text-indent:0;white-space:nowrap; }
+    .catalog-map-canvas .pcc-catalog-map-pin.is-group { box-shadow:0 0 0 4px #07556238,0 3px 9px #002a3650; }
+    .catalog-map-canvas .pcc-catalog-map-pin.is-single { border-radius:14px; }
     .catalog-map-canvas .pcc-catalog-map-pin.is-approximate { border-style:dashed;background:#644b19; }
-    .pcc-catalog-map-popup { padding:0;list-style:none;max-height:240px;overflow:auto;overflow-wrap:anywhere; }
+    .catalog-map-canvas .pcc-catalog-map-pin:is(:hover,.is-linked,[aria-expanded=true]) { color:#073540;background:#f1ce71;box-shadow:0 0 0 4px #c2983540,0 3px 9px #002a3650; }
+    .catalog-map-canvas .pcc-catalog-map-pin > span { color:inherit; }
+    .pcc-result-balloon .leaflet-popup-content-wrapper { border-radius:14px; }
+    .pcc-result-balloon .leaflet-popup-content { margin:12px 12px 8px;font-family:Montserrat,sans-serif;color:#073540; }
+    .catalog-map-canvas .pcc-result-balloon a.leaflet-popup-close-button { display:grid;place-items:center;top:2px;right:2px;width:39px;height:39px;color:#073540;font-size:24px; }
+    .pcc-catalog-map-popup { padding:0;margin:0;list-style:none;max-height:min(245px,34svh);overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain; }
+    .pcc-catalog-map-popup .pcc-catalog-map-popup-title { padding-right:26px; }
+    .pcc-catalog-map-popup .pcc-catalog-map-price { margin:6px 0;font-weight:700; }
+    .pcc-catalog-map-popup small { margin-top:6px;font-size:11px;line-height:1.4; }
     .pcc-catalog-map-popup li { padding:8px 0;border-bottom:1px solid #cbdedf; }
     .pcc-catalog-map-popup a { display:flex;align-items:center;min-height:44px;padding:4px 0;font-weight:650; }
     .pcc-catalog-map-popup small { display:block; }
     .pcc-catalog-map-popup-title { display:block;font-weight:700;font-size:14px;line-height:1.4; }
     .pcc-catalog-map-popup-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px; }
-    .pcc-catalog-map-popup-actions a { justify-content:center;padding:8px;border:1px solid #075562;border-radius:4px;font-size:12px;line-height:1.4;text-align:center;text-decoration:none; }
+    .pcc-catalog-map-popup-actions a { justify-content:center;min-width:0;color:#075562;padding:7px 4px;border:1px solid #075562;border-radius:8px;font-size:12px;line-height:1.4;text-align:center;text-decoration:none; }
     .pcc-catalog-map-popup-actions a:first-child { color:#fff;background:#075562; }
     .pcc-catalog-map-popup-actions a:only-child { grid-column:1 / -1; }
-    .pcc-catalog-map-missing { margin:12px 0;overflow-wrap:anywhere; }
-    .pcc-catalog-map-missing summary { cursor:pointer;min-height:44px; }
+    .pcc-catalog-map-missing { margin:0 14px;overflow-wrap:anywhere;border-top:1px solid #cbdedf;font-size:.85rem; }
+    .pcc-catalog-map-missing summary { cursor:pointer;padding-block:12px;min-height:44px;font-weight:700; }
     .pcc-catalog-map-missing a { display:inline-block;padding:8px 0; }
     .pcc-catalog-map-missing > ul { max-height:320px;overflow-y:auto;padding-left:20px; }
     .pcc-catalog-map-missing li + li { margin-top:10px; }
@@ -57,7 +101,7 @@
       .pcc-catalog-map-mounted.catalog-map-open .catalog-results { display:flex;flex-direction:column;gap:16px; }
       .pcc-catalog-map-mounted.catalog-map-open [data-catalog-map] { order:0;min-width:0; }
       .pcc-catalog-map-mounted.catalog-map-open [data-catalog-list] { display:block;order:1;min-width:0; }
-      .pcc-catalog-map-mounted .catalog-map-canvas { height:clamp(200px,60svh,400px);min-height:200px; }
+      .pcc-catalog-map-mounted .catalog-map-canvas { height:clamp(240px,53svh,455px);min-height:240px; }
     }
   `;
 
@@ -129,20 +173,43 @@
     return { items: records.filter((item) => !item.reason), missing: records.filter((item) => item.reason), total: records.length, invalid };
   }
 
-  function clusterItems(items, project, cellSize = 50) {
+  // Keep the first real coordinate as the anchor. Check neighbouring buckets
+  // as well, so markers on opposite sides of a cell edge cannot overlap.
+  function clusterItems(items, project, cellSize = 54) {
     if (!(cellSize > 0) || !Number.isFinite(cellSize)) throw new RangeError("Invalid cell size");
-    const groups = new Map();
-    const seen = new Set();
+    const buckets = new Map(), groups = [], seen = new Set();
     for (const item of [...items].sort((a, b) => a.id.localeCompare(b.id))) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
-      const point = project([item.latitude, item.longitude]);
-      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new RangeError("Invalid projected point");
-      const key = `${Math.floor(point.x / cellSize)}:${Math.floor(point.y / cellSize)}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(item);
+      const { x, y } = project([item.latitude, item.longitude]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new RangeError("Invalid projected point");
+      const col = Math.floor(x / cellSize), row = Math.floor(y / cellSize);
+      let nearest, limit = cellSize ** 2;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const anchors = buckets.get(`${col + dx}:${row + dy}`) || [];
+          for (const anchor of anchors) {
+            const distance = (x - anchor.x) ** 2 + (y - anchor.y) ** 2;
+            if (distance < limit) { nearest = anchor; limit = distance; }
+          }
+        }
+      }
+      if (nearest) nearest.items.push(item);
+      else {
+        const key = `${col}:${row}`, itemsAtPoint = [item];
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push({ x, y, items: itemsAtPoint });
+        groups.push(itemsAtPoint);
+      }
     }
-    return [...groups.values()];
+    return groups;
+  }
+
+  function pinSymbol(kind) {
+    const path = kind === "property"
+      ? "M3 10 12 3l9 7v11h-6v-7H9v7H3Z"
+      : "M5 21V3h12v18M3 21h18M9 7h.5m3.5 0h.5M9 11h.5m3.5 0h.5M10 21v-6h3v6";
+    return `<svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   }
 
   function serializeBounds(value) {
@@ -210,7 +277,7 @@
     if (!holder) throw new Error("Missing data-catalog-map holder");
     const form = root.querySelector("form#catalogFilters, form[data-catalog-filters]");
     const created = [], listeners = [], markedCards = new Set();
-    let map, markers = [], observer, resize, destroyed = false, failedTiles = false;
+    let map, markers = [], observer, resize, viewport, destroyed = false, failedTiles = false;
     const touchDevice = win.matchMedia?.("(pointer: coarse)").matches || win.navigator.maxTouchPoints > 0;
     let gesturesEnabled = !touchDevice;
     const make = (tag, className, parent) => { const element = doc.createElement(tag); element.className = className; parent.append(element); created.push(element); return element; };
@@ -227,11 +294,16 @@
     holder.insertBefore(toolbar, canvas);
     const search = make("button", "", toolbar); search.type = "button"; search.disabled = true;
     search.setAttribute("data-catalog-search-area", ""); search.textContent = t("Buscar esta \u00e1rea", "Search this area");
+    const reset = make("button", "", toolbar);
+    reset.type = "button"; reset.disabled = true; reset.textContent = t("Recentrar", "Recenter");
+    reset.setAttribute("data-catalog-recenter", "");
     const gestures = make("button", "", toolbar); gestures.type = "button"; gestures.hidden = !touchDevice; gestures.disabled = true;
     gestures.setAttribute("data-catalog-map-gestures", "");
     const gestureHint = make("p", "pcc-catalog-map-gesture-hint", holder); gestureHint.hidden = !touchDevice;
     holder.insertBefore(gestureHint, canvas);
     const retry = make("button", "", toolbar); retry.type = "button"; retry.hidden = true; retry.textContent = t("Reintentar mapa", "Retry map");
+    const legend = make("div", "pcc-catalog-map-legend", holder);
+    legend.hidden = true;
     const summary = make("p", "pcc-catalog-map-summary", holder);
     const details = make("details", "pcc-catalog-map-missing", holder);
     const missingHeading = make("summary", "", details);
@@ -242,7 +314,9 @@
       gestures.disabled = !map;
       gestures.setAttribute("aria-pressed", String(gesturesEnabled));
       gestures.textContent = gesturesEnabled ? t("Desplazar página", "Scroll page") : t("Mover mapa", "Move map");
-      gestureHint.textContent = gesturesEnabled ? t("Arrastra para mover y pellizca para ampliar. Pulsa «Desplazar página» para salir.", "Drag to move and pinch to zoom. Select “Scroll page” to exit.") : t("Desliza para seguir por la página. Usa +/− o activa «Mover mapa» para explorar.", "Swipe to scroll the page. Use +/− or select “Move map” to explore.");
+      gestureHint.textContent = gesturesEnabled
+        ? t("Arrastra o pellizca. Pulsa «Desplazar página» para salir.", "Drag or pinch. Select “Scroll page” to exit.")
+        : "";
       canvas.classList.toggle("is-page-scroll", !gesturesEnabled);
       canvas.classList.toggle("is-map-interactive", gesturesEnabled);
       for (const handler of [map?.dragging, map?.touchZoom, map?.doubleClickZoom, map?.scrollWheelZoom]) {
@@ -253,7 +327,7 @@
 
     function removeMap() {
       map?.remove(); map = null; markers = [];
-      gestures.disabled = true;
+      gestures.disabled = true; reset.disabled = true; legend.hidden = true; reset.onclick = null;
       for (const [name, value] of Object.entries(canvasAttributes)) {
         if (value === null) canvas.removeAttribute(name);
         else canvas.setAttribute(name, value);
@@ -300,11 +374,37 @@
       markers.forEach((marker) => marker.remove()); markers = []; clearHighlight();
       for (const group of clusterItems(items, (point) => map.project(point, map.getZoom()))) {
         const ids = group.map((item) => item.id);
-        const label = group.length === 1 ? group[0].title : t(`${group.length} resultados en este grupo`, `${group.length} results in this group`);
-        const approximate = group.some((item) => item.precision === "approximate");
-        const diameter = Math.max(44, String(group.length).length * 11 + 12);
-        const marker = L.marker([group[0].latitude, group[0].longitude], { keyboard: true, title: label, alt: label, autoPanOnFocus: false, icon: L.divIcon({ className: `pcc-catalog-map-pin${approximate ? " is-approximate" : ""}`, html: `<span aria-hidden="true">${group.length}</span>`, iconSize: [diameter, diameter], iconAnchor: [diameter / 2, diameter / 2] }) });
+        const first = group[0], grouped = group.length > 1;
+        const zoomGroup = grouped && map.getZoom() < map.getMaxZoom() &&
+          group.some(item => item.latitude !== first.latitude || item.longitude !== first.longitude);
+        const approximate = group.every(item => item.precision === "approximate");
+        const label = !grouped ? first.title + (approximate ? t(" · Ubicación aproximada", " · Approximate location") : "")
+          : zoomGroup ? t(`Ampliar grupo de ${group.length} resultados`, `Zoom in on ${group.length} results`)
+          : t(`Ver ${group.length} resultados en este punto`, `View ${group.length} results here`);
+        const marker = L.marker([first.latitude, first.longitude], {
+          keyboard: true, title: label, alt: label, autoPanOnFocus: false,
+          icon: L.divIcon({
+            className: `pcc-catalog-map-pin ${grouped ? "is-group" : "is-single"}${approximate ? " is-approximate" : ""}`,
+            html: `<span aria-hidden="true">${grouped ? group.length : pinSymbol(first.kind)}</span>`,
+            iconSize: [44, 44], iconAnchor: [22, 22],
+          }),
+        });
         marker.catalogIds = ids;
+        if (zoomGroup) {
+          const expand = (keyboard = false) => {
+            const points = group.map(item => [item.latitude, item.longitude]);
+            map.fitBounds(points, { padding: [44, 44], maxZoom: map.getMaxZoom(), animate: false });
+            if (keyboard) markers.find(child => child.catalogIds.includes(first.id))?.getElement()?.focus({ preventScroll: true });
+          };
+          marker.on("click", () => expand()).addTo(map);
+          const icon = marker.getElement();
+          icon.setAttribute("aria-label", label); icon.setAttribute("role", "button");
+          icon.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); expand(true); }
+          });
+          markers.push(marker);
+          continue;
+        }
         const popup = doc.createElement("ul"); popup.className = "pcc-catalog-map-popup";
         popup.setAttribute("aria-label", label);
         for (const item of group) {
@@ -319,14 +419,22 @@
           const kindLabel = item.kind === "presale" ? t("Preventa", "Presale") : item.kind === "development" ? t("Desarrollo", "Development") : t("Propiedad", "Property");
           const precision = doc.createElement("small"); precision.textContent = kindLabel + " · " + (item.evidenceLabel || (item.precision === "exact" ? t("Ubicación exacta publicada", "Published exact location") : t("Ubicación aproximada", "Approximate location"))); row.append(precision);
         }
-        marker.bindPopup(popup, { autoPanPadding: [16, 16], maxWidth: Math.max(120, Math.min(280, canvas.clientWidth - 72)) }).addTo(map);
+        marker.bindPopup(popup, {
+          autoPanPadding: [10, 10], maxWidth: Math.max(130, Math.min(310, canvas.clientWidth - 56)),
+          closeButton: true, className: "pcc-result-balloon",
+        }).addTo(map);
         const icon = marker.getElement();
         icon?.setAttribute("aria-label", label); icon?.setAttribute("aria-expanded", "false"); icon?.setAttribute("role", "button");
         icon?.addEventListener("keydown", (event) => {
           if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); marker.openPopup(); popup.querySelector("a")?.focus(); }
         });
         popup.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); marker.closePopup(); icon?.focus(); } });
-        marker.on("popupopen", () => { icon?.setAttribute("aria-expanded", "true"); });
+        marker.on("popupopen", () => {
+          icon?.setAttribute("aria-expanded", "true");
+          if (!grouped) highlight(ids);
+          const close = marker.getPopup().getElement()?.querySelector(".leaflet-popup-close-button");
+          if (close) { close.setAttribute("aria-label", t("Cerrar", "Close")); close.title = t("Cerrar", "Close"); }
+        });
         marker.on("popupclose", () => { icon?.setAttribute("aria-expanded", "false"); clearHighlight(); });
         markers.push(marker);
         if (activeId && ids.includes(activeId)) { marker.openPopup(); [...popup.querySelectorAll("[data-catalog-map-id]")].find((element) => element.getAttribute("data-catalog-map-id") === activeId)?.focus(); }
@@ -346,9 +454,13 @@
         const total = suppliedTotal !== null && Number.isInteger(suppliedTotal) && suppliedTotal >= data.total ? suppliedTotal : data.total;
         const absent = Math.max(data.missing.length, total - data.items.length);
         const approximate = data.items.filter((item) => item.precision === "approximate").length;
-        const scope = suppliedTotal !== null ? t("resultados", "results") : t("registros recibidos", "received records");
-        summary.textContent = t(`${data.items.length} de ${total} ${scope} de tu búsqueda en el mapa. ${absent} sin ubicación pública. ${approximate} aproximados.`, `${data.items.length} of ${total} ${scope} from your search are on the map. ${absent} without a public location. ${approximate} approximate.`);
-        missingHeading.textContent = t(`${absent} resultados sin ubicación pública`, `${absent} results without a public location`);
+        const scope = suppliedTotal !== null ? (total === 1 ? t("resultado", "result") : t("resultados", "results")) : t("registros recibidos", "received records");
+        summary.textContent = [
+          t(`${data.items.length} de ${total} ${scope} en el mapa`, `${data.items.length} of ${total} ${scope} on the map`),
+          absent && t(`${absent} sin ubicación pública`, `${absent} without a public location`),
+          approximate && t(`${approximate} ${approximate === 1 ? "aproximado" : "aproximados"} (borde discontinuo)`, `${approximate} approximate (dashed border)`),
+        ].filter(Boolean).join(" · ");
+        missingHeading.textContent = t("Ver fichas sin ubicación pública", "View listings without a public location");
         details.hidden = !absent; missingList.replaceChildren();
         for (const item of data.missing) {
           const row = doc.createElement("li"); missingList.append(row);
@@ -367,19 +479,34 @@
           keyboard: true, zoomAnimation: false, minZoom: 2, maxZoom: 19,
         });
         updateGestures();
-        L.control.zoom({
+        const zoom = L.control.zoom({
           zoomInTitle: t("Acercar mapa", "Zoom in"),
           zoomOutTitle: t("Alejar mapa", "Zoom out"),
         }).addTo(map);
+        // Keep the zoom buttons out of the tappable map, including on narrow phones.
+        toolbar.append(zoom.getContainer());
         const tileUrl = root.getAttribute("data-catalog-tile-url") || DEFAULT_TILES;
         const attribution = tileUrl === DEFAULT_TILES ? ATTRIBUTION : root.getAttribute("data-catalog-tile-attribution");
         if (!/^https:\/\//.test(tileUrl) || !attribution) throw new Error("tile-configuration");
         const tiles = L.tileLayer(tileUrl, { maxZoom: 19, attribution });
-        tiles.on("tileerror", () => { failedTiles = true; status.textContent = t("No se cargaron algunas imagenes del mapa. Las fichas siguen disponibles en la lista.", "Some map tiles could not load. Listings remain available in the list."); });
+        tiles.on("tileerror", () => { failedTiles = true; status.textContent = t("No se cargaron algunas imágenes del mapa. Las fichas siguen disponibles en la lista.", "Some map tiles could not load. Listings remain available in the list."); });
         tiles.addTo(map);
-        if (existingBounds) {
-          const [w, s, e, n] = existingBounds.split(",").map(Number); map.fitBounds([[s, w], [n, e]], { animate: false });
-        } else map.fitBounds(data.items.map((item) => [item.latitude, item.longitude]), { padding: [30, 30], maxZoom: 14, animate: false });
+        const recenter = () => {
+          map.closePopup();
+          if (existingBounds) {
+            const [w, s, e, n] = existingBounds.split(",").map(Number);
+            map.fitBounds([[s, w], [n, e]], { animate: false });
+          } else map.fitBounds(data.items.map(item => [item.latitude, item.longitude]), { padding: [38, 38], maxZoom: 14, animate: false });
+        };
+        recenter();
+        reset.disabled = false; reset.onclick = recenter;
+        const kind = data.items[0]?.kind;
+        legend.hidden = !kind;
+        if (kind) {
+          const label = kind === "development" ? t("Desarrollo", "Development") : kind === "presale" ? t("Preventa", "Presale") : t("Propiedad", "Property");
+          legend.innerHTML = '<span class="pcc-symbol-key">' + pinSymbol(kind) + label + '</span><span>' +
+            t("Toca un icono para ver la ficha o un número para abrir el grupo.", "Tap an icon to view a listing or a number to explore a group.") + '</span>';
+        }
         map.on("zoomend", () => draw(data.items, L)); map.on("moveend", updateArea);
         draw(data.items, L); updateArea();
         if (!failedTiles) status.textContent = form ? "" : t("Formulario de filtros no disponible; busqueda por area desactivada.", "Filter form unavailable; area search disabled.");
@@ -409,7 +536,9 @@
       },
       destroy() {
         if (destroyed) return;
-        destroyed = true; observer?.disconnect(); resize?.disconnect(); listeners.forEach((remove) => remove());
+        destroyed = true; observer?.disconnect(); resize?.disconnect(); viewport?.disconnect();
+        holder.classList.remove("is-map-visible");
+        listeners.forEach((remove) => remove());
         removeMap(); clearHighlight(); created.forEach((element) => element.remove());
         holder.removeAttribute("aria-busy"); root.classList.remove("catalog-map-open", "pcc-catalog-map-mounted"); holder.hidden = true; instances.delete(root); active.delete(controller);
       },
@@ -431,11 +560,32 @@
       }
     });
     listen(retry, "click", () => { controller.ready = start(); });
-    const reveal = (event) => {
+    let linkedIcon;
+    const clearLinkedIcon = () => {
+      linkedIcon?.classList.remove("is-linked");
+      linkedIcon = null;
+    };
+    const reveal = event => {
+      if (holder.hidden) return;
       const card = event.target.closest?.("[data-category-property]");
-      if (card && root.contains(card)) markers.find((marker) => marker.catalogIds.includes(card.getAttribute("data-category-property")))?.openPopup();
+      if (!card || !root.contains(card)) return;
+      const marker = markers.find(pin => pin.catalogIds.includes(card.getAttribute("data-category-property")));
+      clearLinkedIcon();
+      if (!marker) return;
+      if (marker.getPopup()) marker.openPopup();
+      else {
+        linkedIcon = marker.getElement();
+        linkedIcon?.classList.add("is-linked");
+      }
     };
     listen(root, "focusin", reveal); listen(root, "mouseover", reveal);
+    listen(root, "focusout", clearLinkedIcon); listen(root, "mouseout", clearLinkedIcon);
+    if (win.IntersectionObserver) {
+      viewport = new win.IntersectionObserver(entries => {
+        if (!destroyed) holder.classList.toggle("is-map-visible", entries.at(-1).isIntersecting);
+      });
+      viewport.observe(holder);
+    }
     if (win.MutationObserver) {
       observer = new win.MutationObserver(() => { if (!root.isConnected) controller.destroy(); });
       observer.observe(doc.documentElement, { childList: true, subtree: true });

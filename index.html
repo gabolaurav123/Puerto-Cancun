@@ -1843,109 +1843,108 @@
         <article class="panel-card admin-marketing-card" id="adminMarketingCard" data-admin-section-panel="marketing">
           <div class="admin-module-heading">
             <div>
-              <h2>Contenido promocional</h2>
-              <p>Prepara textos, piezas visuales institucionales y conexiones de canales desde espacios separados.</p>
+              <h2 data-i18n="adminJumpMarketing">Contenido promocional</h2>
             </div>
           </div>
-          <div class="marketing-kpis" id="adminMarketing"></div>
           <div class="marketing-view-tabs" role="tablist" aria-label="Herramientas de marketing">
-            <button class="active" type="button" role="tab" aria-selected="true" aria-controls="marketingContentPanel" data-marketing-view="content">
-              <i data-lucide="file-text"></i><span>Contenido</span>
+            <button class="active" type="button" role="tab" id="marketingTab-content" tabindex="0" aria-selected="true" aria-controls="marketingContentPanel" data-marketing-view="content">
+              <i data-lucide="file-text"></i><span data-i18n="promoContent">Contenido</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="marketingImagesPanel" data-marketing-view="images">
-              <i data-lucide="image"></i><span>Imágenes</span>
+            <button type="button" role="tab" id="marketingTab-images" tabindex="-1" aria-selected="false" aria-controls="marketingImagesPanel" data-marketing-view="images">
+              <i data-lucide="image"></i><span data-i18n="promoImages">Imágenes</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="marketingNetworksPanel" data-marketing-view="networks">
-              <i data-lucide="share-2"></i><span>Redes</span>
+            <button type="button" role="tab" id="marketingTab-networks" tabindex="-1" aria-selected="false" aria-controls="marketingNetworksPanel" data-marketing-view="networks">
+              <i data-lucide="share-2"></i><span data-i18n="promoChannels">Redes</span>
             </button>
           </div>
-          <section class="marketing-section-panel instagram-workspace" id="marketingContentPanel" role="tabpanel" data-marketing-panel="content">
+          <section class="marketing-section-panel instagram-workspace" id="marketingContentPanel" role="tabpanel" aria-labelledby="marketingTab-content" data-marketing-panel="content">
             <div class="instagram-heading">
               <div>
-                <span class="eyebrow">REDACCIÓN ASISTIDA</span>
-                <h3>Contenido basado en una propiedad real</h3>
-                <p>Busca por título o MLS, confirma el inmueble y prepara textos que siempre requieren revisión humana.</p>
+                <h3 data-i18n="promoPost">Prepara tu publicación</h3>
+                <p data-i18n="promoPostTip">Elige una ficha y prepara un texto para Instagram o varias versiones para tus canales.</p>
               </div>
             </div>
             <form id="instagramPostForm" class="module-form-grid">
               <label class="span-2 property-picker-field">
-                <span>Buscar propiedad</span>
-                <input id="instagramPropertySearch" type="search" placeholder="Escribe el título o MLS" autocomplete="off" />
+                <span data-i18n="promoListing">Propiedad o desarrollo</span>
+                <input id="instagramPropertySearch" type="search" data-i18n-placeholder="promoSearch" placeholder="Busca por título, zona o MLS" autocomplete="off" />
                 <datalist id="instagramPropertySuggestions"></datalist>
                 <div class="property-search-matches" id="instagramPropertyMatches" hidden></div>
-                <select name="propertyId" id="instagramPropertySelect" hidden required><option value="">Selecciona una propiedad</option></select>
+                <select name="propertyId" id="instagramPropertySelect" hidden><option value="">Selecciona una propiedad</option></select>
               </label>
               <div class="marketing-property-preview span-2" id="instagramPropertyPreview" hidden></div>
-              <label><span>Objetivo</span><select name="objective"><option value="leads">Generar consultas</option><option value="sale">Promover venta</option><option value="rent">Promover renta</option><option value="investment">Destacar inversión</option></select></label>
-              <label><span>Tono</span><select name="tone"><option value="premium">Premium y claro</option><option value="friendly">Cercano</option><option value="investment">Enfoque inversionista</option></select></label>
-              <label><span>Hashtags</span><input name="hashtags" value="#PuertoCancun #BienesRaicesCancun #RealEstateMexico" /></label>
-              <label class="span-2"><span>Texto para Instagram</span><textarea name="caption" rows="9" placeholder="Aquí aparecerá el borrador generado..."></textarea></label>
+              <label><span data-i18n="promoObjective">Objetivo</span><select name="objective"><option value="leads" data-i18n="promoLeads">Generar consultas</option><option value="sale" data-i18n="promoSell">Promover venta</option><option value="rent" data-i18n="promoRent">Promover renta</option><option value="investment" data-i18n="promoInvestment">Destacar inversión</option></select></label>
+              <label><span data-i18n="promoTone">Tono</span><select name="tone"><option value="premium" data-i18n="promoPremium">Premium y claro</option><option value="friendly" data-i18n="promoFriendly">Cercano</option><option value="investment" data-i18n="promoInvestor">Enfoque inversionista</option></select></label>
+              <label class="span-2"><span>Hashtags</span><input name="hashtags" value="#PuertoCancun #BienesRaicesCancun #RealEstateMexico" /></label>
               <div class="form-actions span-2">
-                <button class="primary-button" type="submit"><i data-lucide="sparkles"></i> Generar con ChatGPT</button>
-                <button class="ghost-button" type="button" id="copyInstagramPost">Copiar texto</button>
-                <button class="ghost-button" type="button" id="generateMarketingKit"><i data-lucide="files"></i> Crear paquete multicanal</button>
+                <button class="primary-button" type="submit"><i data-lucide="sparkles"></i><span data-i18n="promoGenerate">Generar texto</span></button>
+                <button class="ghost-button" type="button" id="generateMarketingKit"><i data-lucide="files"></i><span data-i18n="promoKit">Crear paquete multicanal</span></button>
               </div>
-              <p class="form-message span-2" id="instagramPostMessage"></p>
+              <p class="form-message span-2" id="instagramPostMessage" role="status"></p>
+              <div class="marketing-caption span-2">
+                <div><label for="instagramCaption" data-i18n="promoCaption">Texto para Instagram</label>
+                  <button class="ghost-button" type="button" id="copyInstagramPost"><i data-lucide="copy"></i><span data-i18n="promoCopy">Copiar texto</span></button>
+                </div>
+                <textarea id="instagramCaption" name="caption" rows="5" data-i18n-placeholder="promoEdit" placeholder="Escribe tu texto o edita el borrador generado"></textarea>
+              </div>
             </form>
             <div class="marketing-copy-output" id="marketingCopyOutput" hidden>
-              <label><span>Paquete de textos</span><textarea id="marketingGeneratedCopy" rows="12" aria-label="Texto de campaña generado"></textarea></label>
-              <button class="ghost-button" type="button" id="copyMarketingKit"><i data-lucide="copy"></i> Copiar textos</button>
+              <label><span data-i18n="promoKitLabel">Paquete de textos</span><textarea id="marketingGeneratedCopy" rows="12" aria-label="Texto de campaña generado"></textarea></label>
+              <button class="ghost-button" type="button" id="copyMarketingKit"><i data-lucide="copy"></i><span data-i18n="promoCopyKit">Copiar textos</span></button>
             </div>
           </section>
-          <section class="marketing-section-panel creative-studio" id="marketingImagesPanel" role="tabpanel" data-marketing-panel="images" hidden>
+          <section class="marketing-section-panel creative-studio" id="marketingImagesPanel" role="tabpanel" aria-labelledby="marketingTab-images" data-marketing-panel="images" hidden>
             <div class="instagram-heading">
               <div>
-                <span class="eyebrow">ESTUDIO DE IMAGEN</span>
-                <h3>Crear una pieza institucional</h3>
-                <p>La composición utiliza la portada publicada; no inventa otra casa ni altera la propiedad.</p>
+                <h3 data-i18n="promoImage">Diseña una imagen para redes</h3>
+                <p data-i18n="promoImageTip">Usa la foto de portada de la ficha y elige el formato de la imagen.</p>
               </div>
             </div>
             <form id="marketingCreativeForm" class="module-form-grid">
               <label class="span-2 property-picker-field">
-                <span>Buscar propiedad</span>
-                <input id="marketingPropertySearch" type="search" placeholder="Escribe el título o MLS" autocomplete="off" />
+                <span data-i18n="promoListing">Propiedad o desarrollo</span>
+                <input id="marketingPropertySearch" type="search" data-i18n-placeholder="promoSearch" placeholder="Busca por título, zona o MLS" autocomplete="off" />
                 <datalist id="marketingPropertySuggestions"></datalist>
                 <div class="property-search-matches" id="marketingPropertyMatches" hidden></div>
-                <select name="propertyId" id="marketingPropertySelect" hidden required><option value="">Selecciona una propiedad</option></select>
+                <select name="propertyId" id="marketingPropertySelect" hidden><option value="">Selecciona una propiedad</option></select>
               </label>
               <div class="marketing-property-preview span-2" id="marketingPropertyPreview" hidden></div>
-              <label><span>Formato visual</span><select name="format"><option value="square">Cuadrado 1:1</option><option value="portrait">Vertical 4:5</option><option value="landscape">Horizontal 16:9</option></select></label>
-              <label><span>Objetivo</span><select name="objective"><option value="leads">Generar consultas</option><option value="sale">Venta</option><option value="investment">Inversión</option><option value="awareness">Reconocimiento</option></select></label>
-              <label class="span-2"><span>Titular adicional (opcional)</span><input name="prompt" maxlength="90" placeholder="Ejemplo: Residencia frente al mar lista para habitar" /></label>
+              <label><span data-i18n="promoFormat">Formato visual</span><select name="format"><option value="square" data-i18n="promoSquare">Cuadrado 1:1</option><option value="portrait" data-i18n="promoPortrait">Vertical 4:5</option><option value="landscape" data-i18n="promoLandscape">Horizontal 16:9</option></select></label>
+              <label><span data-i18n="promoObjective">Objetivo</span><select name="objective"><option value="leads" data-i18n="promoLeads">Generar consultas</option><option value="sale" data-i18n="promoSale">Venta</option><option value="investment" data-i18n="promoInvest">Inversión</option><option value="awareness" data-i18n="promoBrand">Reconocimiento</option></select></label>
+              <label class="span-2"><span data-i18n="promoHeadline">Titular adicional (opcional)</span><input name="prompt" maxlength="90" data-i18n-placeholder="promoExample" placeholder="Ejemplo: Residencia frente al mar lista para habitar" /></label>
               <div class="form-actions span-2">
-                <button class="primary-button" type="submit"><i data-lucide="layout-template"></i> Crear pieza con foto real</button>
+                <button class="primary-button" type="submit"><i data-lucide="layout-template"></i><span data-i18n="promoCreate">Crear imagen</span></button>
               </div>
-              <p class="form-message span-2" id="marketingCreativeMessage"></p>
+              <p class="form-message span-2" id="marketingCreativeMessage" role="status"></p>
             </form>
             <div class="creative-output" id="marketingCreativeOutput" hidden>
               <img id="marketingGeneratedImage" alt="Propuesta visual generada" />
               <div class="creative-output-copy">
-                <span class="eyebrow">LISTA PARA REVISIÓN</span>
-                <h3>Pieza de Puerto Cancún Center</h3>
-                <p>Incluye fotografía real, identidad, datos de la propiedad y teléfono comercial.</p>
-                <a class="primary-button" id="downloadMarketingImage" download="puerto-cancun-marketing.png" hidden><i data-lucide="download"></i> Descargar imagen</a>
+                <span class="eyebrow" data-i18n="promoReview">LISTA PARA REVISIÓN</span>
+                <h3 data-i18n="promoGraphic">Pieza de Puerto Cancún Center</h3>
+                <p data-i18n="promoIncludes">Incluye fotografía real, identidad, datos de la propiedad y teléfono comercial.</p>
+                <a class="primary-button" id="downloadMarketingImage" download="puerto-cancun-marketing.png" hidden><i data-lucide="download"></i><span data-i18n="promoDownload">Descargar imagen</span></a>
               </div>
             </div>
           </section>
-          <section class="marketing-section-panel marketing-networks-panel" id="marketingNetworksPanel" role="tabpanel" data-marketing-panel="networks" hidden>
+          <section class="marketing-section-panel marketing-networks-panel" id="marketingNetworksPanel" role="tabpanel" aria-labelledby="marketingTab-networks" data-marketing-panel="networks" hidden>
             <div class="instagram-heading">
               <div>
-                <span class="eyebrow">CANALES</span>
-                <h3>Conexiones y publicación</h3>
-                <p>Revisa cada integración por separado. La plataforma nunca publica una pieza sin una acción del administrador.</p>
+                <h3 data-i18n="promoShare">Elige dónde compartir</h3>
+                <p data-i18n="promoShareTip">Revisa el contenido y compártelo desde el canal elegido. Nada se publica automáticamente.</p>
               </div>
             </div>
             <div class="marketing-network-grid">
               <article class="marketing-network-card" id="instagramConnectionStatus">
                 <i data-lucide="share-2"></i>
-                <div><h4>Instagram</h4><span class="status pending">Sin configurar</span><p>Conecta la cuenta o abre el perfil para publicar manualmente.</p></div>
+                <div><h4>Instagram</h4><span class="status pending">Sin configurar</span><p data-i18n="promoManual">Conecta la cuenta o abre el perfil para publicar manualmente.</p></div>
                 <div class="form-actions">
-                  <a class="ghost-button" id="connectInstagram" href="#" target="_blank" rel="noopener" hidden>Conectar</a>
-                  <a class="ghost-button" id="openInstagramProfile" href="https://www.instagram.com/" target="_blank" rel="noopener">Abrir perfil</a>
+                  <a class="ghost-button" id="connectInstagram" href="#" target="_blank" rel="noopener" hidden data-i18n="promoConnect">Conectar</a>
+                  <a class="ghost-button" id="openInstagramProfile" href="https://www.instagram.com/" target="_blank" rel="noopener" data-i18n="promoOpen">Abrir perfil</a>
                 </div>
               </article>
-              <article class="marketing-network-card"><i data-lucide="message-circle"></i><div><h4>WhatsApp</h4><span class="status approved">Disponible</span><p>Los contactos y conversaciones se administran desde el módulo WhatsApp.</p></div></article>
-              <article class="marketing-network-card"><i data-lucide="mail"></i><div><h4>Correo</h4><span class="status pending">Revisar proveedor</span><p>Los envíos segmentados se preparan y supervisan desde Mailing.</p></div></article>
+              <article class="marketing-network-card"><i data-lucide="message-circle"></i><div><h4>WhatsApp</h4><span class="status approved" data-i18n="promoAvailable">Disponible</span><p data-i18n="promoConversations">Revisa tus contactos y conversaciones.</p></div><div class="form-actions"><button type="button" class="ghost-button" data-admin-section-link="whatsapp" data-i18n="promoOpenWhatsApp">Abrir WhatsApp</button></div></article>
+              <article class="marketing-network-card"><i data-lucide="mail"></i><div><h4 data-i18n="promoEmail">Correo</h4><span class="status pending" data-i18n="promoProvider">Revisar proveedor</span><p data-i18n="promoEmailTip">Prepara una campaña y elige a los destinatarios.</p></div><div class="form-actions"><button type="button" class="ghost-button" data-admin-section-link="mailing" data-i18n="promoMailing">Ir a Mailing</button></div></article>
             </div>
           </section>
         </article>
@@ -2435,34 +2434,32 @@
             </details>
             <div class="listing-workspace" data-admin-listing-view="new-property new-development">
             <form id="listingForm" class="stacked-form">
-              <aside class="listing-side-panel listing-editor-tools">
+              <aside class="listing-editor-tools">
               <section id="listingConflict" class="form-section" aria-labelledby="listingConflictTitle" hidden>
                 <h3 id="listingConflictTitle">Cambios en otra sesión</h3>
                 <div id="listingConflictContent" role="status"></div>
                 <div class="form-actions"><button class="ghost-button" type="button" id="compareListingConflict"><i data-lucide="columns-2" aria-hidden="true"></i>Comparar con la versión actual</button><button class="ghost-button" type="button" id="listingConflictHistory"><i data-lucide="history" aria-hidden="true"></i>Ver historial</button></div>
               </section>
               <div class="listing-editor-secondary">
-                <button class="text-link" type="button" id="editorDrafts"><i data-lucide="folder-open" aria-hidden="true"></i><span data-i18n="editorOpenDrafts">Ver borradores</span></button>
-                <button class="text-link" type="button" id="previewListingEditor"><i data-lucide="eye" aria-hidden="true"></i><span data-i18n="editorPreviewChanges">Vista previa</span></button>
-                <button class="text-link" type="button" id="editorSharePdf" data-open-pdf-share="property" hidden><i data-lucide="file-text" aria-hidden="true"></i><span data-i18n="editorSavedPdf">PDF de la ficha guardada</span></button>
-              </div>
-              <article id="listingSavedQuality" hidden>
-                <span data-i18n="editorSavedQuality">Completitud de la ficha guardada</span>
-                <strong id="listingQualityPreview">—</strong>
-                <p id="listingQualityExplanation"></p>
-              </article>
-              <div class="listing-editor-maintenance">
+                <button class="listing-back-link" type="button" id="listingReturnButton"><i data-lucide="arrow-left" aria-hidden="true"></i><span data-i18n="editorBackToInventory">Volver al inventario</span></button>
+                <button class="ghost-button" type="button" id="editorDrafts"><i data-lucide="folder-open" aria-hidden="true"></i><span data-i18n="editorOpenDrafts">Ver borradores</span></button>
+                <button class="ghost-button" type="button" id="previewListingEditor"><i data-lucide="eye" aria-hidden="true"></i><span data-i18n="editorPreviewChanges">Vista previa</span></button>
+                <button class="ghost-button" type="button" id="editorSharePdf" data-open-pdf-share="property" hidden><i data-lucide="file-text" aria-hidden="true"></i><span data-i18n="editorSavedPdf">PDF de la ficha guardada</span></button>
                 <button class="ghost-button" type="button" id="resetListingForm" data-i18n="editorClear">Limpiar formulario</button>
                 <button class="danger-button" type="button" id="deleteListingFromForm" hidden>
                   <i data-lucide="trash-2"></i>
                   <span>Eliminar del inventario</span>
                 </button>
               </div>
+              <article id="listingSavedQuality" hidden>
+                <span data-i18n="editorSavedQuality">Completitud de la ficha guardada</span>
+                <strong id="listingQualityPreview">—</strong>
+                <p id="listingQualityExplanation"></p>
+              </article>
               </aside>
               <div class="listing-editor-fields">
               <input type="hidden" name="id" />
               <input name="publicationSection" type="hidden" value="properties" />
-              <button class="text-link listing-back-link" type="button" id="listingReturnButton"><i data-lucide="arrow-left" aria-hidden="true"></i><span data-i18n="editorBackToInventory">Volver al inventario</span></button>
               <p class="form-note" id="listingModeIntro" data-i18n="editorIntro">Publica la ficha con al menos una foto o guarda un borrador privado para continuar después.</p>
               <section class="brochure-importer" id="developmentBrochureImporter" data-development-brochure hidden>
                 <div class="admin-module-heading">
@@ -2540,7 +2537,7 @@
                 </label>
               </div>
               <label data-property-only class="checkbox-label"><input type="checkbox" name="priceOnRequest" /><span data-i18n="editorOnRequest">Precio a consultar</span></label>
-              <details class="publication-group" ><summary><span data-i18n="editorPhotos">Fotos y descripción</span></summary>
+              <details class="publication-group" ><summary><i data-lucide="images" aria-hidden="true"></i><span data-i18n="editorPhotos">Fotos y descripción</span></summary>
               <div class="publication-group-body">
               <button type="button" id="clearNewListing" class="text-link" data-i18n="editorClearAll">Borrar todo el contenido de esta ficha</button>
               <label class="file-field">
@@ -2603,7 +2600,7 @@
               </section>
               </div>
               </details>
-              <details class="publication-group" ><summary><span data-i18n="editorMap">Ubicación y mapa</span></summary>
+              <details class="publication-group" ><summary><i data-lucide="map-pin" aria-hidden="true"></i><span data-i18n="editorMap">Ubicación y mapa</span></summary>
               <div class="publication-group-body">
               <p class="form-note" data-i18n="listingOptionalLocation">La ubicación es opcional y no impide publicar. Si vinculas un desarrollo, se completan los datos disponibles.</p>
               <div class="form-row">
@@ -2685,7 +2682,7 @@
               </div>
               </div>
               </details>
-              <details class="publication-group" ><summary><span data-i18n="editorFeatures">Características y amenidades</span></summary>
+              <details class="publication-group" ><summary><i data-lucide="list-checks" aria-hidden="true"></i><span data-i18n="editorFeatures">Características y amenidades</span></summary>
               <div class="publication-group-body">
               <div class="form-row listing-metrics-row" data-property-only>
                 <label>
@@ -2718,7 +2715,7 @@
               </label>
               </div>
               </details>
-              <details class="publication-group" data-development-units hidden><summary><span data-i18n="editorUnits">Unidades vinculadas</span></summary>
+              <details class="publication-group" data-development-units hidden><summary><i data-lucide="building-2" aria-hidden="true"></i><span data-i18n="editorUnits">Unidades vinculadas</span></summary>
               <div class="publication-group-body">
               <section class="development-property-linker" data-development-property-linker hidden>
                 <div class="admin-module-heading">
@@ -2736,7 +2733,7 @@
               </section>
               </div>
               </details>
-              <details class="publication-group" ><summary><span data-i18n="editorEnglish">Versión en inglés</span></summary>
+              <details class="publication-group" ><summary><i data-lucide="languages" aria-hidden="true"></i><span data-i18n="editorEnglish">Versión en inglés</span></summary>
               <div class="publication-group-body">
               <label>
                 <span data-i18n="propertyTitleEn">Título de la propiedad en inglés</span>
@@ -2973,7 +2970,7 @@
     <aside class="admin-notification-drawer" id="adminNotificationDrawer" hidden>
       <div class="drawer-heading">
         <div><span class="eyebrow">CENTRO DE ALERTAS</span><h2>Notificaciones</h2></div>
-        <button class="icon-button" type="button" id="closeAdminNotifications"><i data-lucide="x"></i></button>
+        <button class="icon-button" type="button" id="closeAdminNotifications" aria-label="Cerrar"><i data-lucide="x"></i></button>
       </div>
       <div id="adminNotifications" class="notification-list"></div>
     </aside>
@@ -3061,7 +3058,13 @@
         <div class="form-actions"><button class="primary-button" type="submit" id="listingConfirmSave" value="save">Confirmar publicación</button><button class="ghost-button" type="submit" value="cancel" autofocus data-i18n="editorBackToFields">Volver al editor</button></div>
       </form>
     </dialog>
-    <dialog id="draftPreviewDialog" class="listing-publish-dialog" aria-labelledby="draftPreviewTitle"><h2 id="draftPreviewTitle" data-i18n="editorPreviewTitle">Vista previa del borrador</h2><div id="draftPreviewContent"></div><form method="dialog"><button class="ghost-button" data-i18n="editorClosePreview">Cerrar</button></form></dialog>
+    <dialog id="draftPreviewDialog" class="listing-publish-dialog" aria-labelledby="draftPreviewTitle">
+      <form method="dialog" class="draft-preview-header">
+        <h2 id="draftPreviewTitle" data-i18n="editorPreviewTitle">Vista previa del borrador</h2>
+        <button class="ghost-button" data-i18n="editorClosePreview">Cerrar</button>
+      </form>
+      <div id="draftPreviewContent"></div>
+    </dialog>
     <!-- PRIVATE_PANEL_END -->
 
     <div class="toast-stack" id="toastStack" aria-live="polite"></div>
@@ -3113,7 +3116,7 @@
           <section>
             <span class="eyebrow" data-i18n="guestSaleEyebrow">ANUNCIO SIN REGISTRO</span>
             <h2 id="guestSaleTitle" data-i18n="guestSaleTitle">Envíanos los datos esenciales</h2>
-            <p data-i18n="guestSaleIntro">1. Elige venta o renta y la zona. 2. Añade fotos si las tienes. 3. Continúa por WhatsApp para anunciar.</p>
+            <p data-i18n="guestSaleIntro">Elige venta o renta, indica la zona y continúa por WhatsApp.</p>
             <input class="honeypot-field" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
             <input name="formStartedAt" type="hidden" />
             <label><span data-i18n="sellerOperation">¿Qué quieres anunciar?</span><select name="operation" required><option value="sale" data-i18n="sellerOperationSale">Una propiedad en venta</option><option value="rent" data-i18n="sellerOperationRent">Una propiedad en renta</option></select></label>
@@ -3128,6 +3131,7 @@
               </select>
             </label>
             <label><span data-i18n="guestLocation">Zona o localidad</span><input name="location" maxlength="260" data-i18n-placeholder="guestLocationPlaceholder" placeholder="Zona, colonia o localidad" required /></label>
+            <label><span data-i18n="guestInformation">Información (opcional)</span><textarea name="description" rows="3" maxlength="4000" data-i18n-placeholder="guestDescriptionPlaceholder" placeholder="Por ejemplo, superficie, recámaras o precio que tienes en mente"></textarea></label>
             <input name="state" type="hidden" />
             <input name="city" type="hidden" />
             <input name="zone" type="hidden" />
@@ -3160,13 +3164,12 @@
             <label data-guest-contact-field="email" hidden><span data-i18n="email">Dirección de correo</span><input name="email" type="email" autocomplete="email" disabled /></label>
             <p class="guest-whatsapp-hint" data-guest-contact-field="whatsapp" data-i18n="guestWhatsAppHint">No necesitamos tu número: al continuar abrirás WhatsApp con los datos de tu propiedad.</p>
             <details data-guest-optional-details>
-              <summary><i data-lucide="images"></i><span data-i18n="guestOptionalDetails">Añadir información o fotos (opcional)</span></summary>
-              <label><span data-i18n="guestOptionalTitle">Título de la propiedad (opcional)</span><input name="title" maxlength="180" /></label>
-              <label><span data-i18n="guestOptionalName">Tu nombre (opcional)</span><input name="name" maxlength="110" autocomplete="name" /></label>
-              <label><span data-i18n="optionalDescription">Descripción opcional</span><textarea name="description" rows="3" maxlength="4000" data-i18n-placeholder="guestDescriptionPlaceholder" placeholder="Agrega solo la información que ya tengas disponible"></textarea></label>
+              <summary><i data-lucide="images"></i><span data-i18n="guestOptionalDetails">Fotos y datos adicionales (opcional)</span></summary>
               <label class="file-field"><span data-i18n="guestImages">Imágenes de la propiedad (opcionales)</span><input name="imageFile" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" multiple /><small data-i18n="guestImagesHelp">Hasta 3 fotos para empezar. Con una cuenta puedes preparar una galería más completa.</small></label>
               <div class="image-preview" id="guestSaleImagePreview" hidden><div class="image-preview-header"><span data-i18n="selectedImage">Imágenes seleccionadas</span><button class="text-button danger" type="button" id="clearGuestSaleImages" data-i18n="removeImage">Quitar imágenes</button></div><div class="image-preview-grid"></div></div>
-            </details>
+            <label><span data-i18n="guestOptionalTitle">Título de la propiedad (opcional)</span><input name="title" maxlength="180" /></label>
+              <label><span data-i18n="guestOptionalName">Tu nombre (opcional)</span><input name="name" maxlength="110" autocomplete="name" /></label>
+              </details>
             <p class="guest-privacy-note" data-i18n="guestPrivacyNotice">Usaremos estos datos para revisar tu anuncio. Al continuar solicitas que te respondamos por el medio elegido.</p>
             <div class="form-actions"><button class="primary-button" type="submit"><i data-lucide="send"></i><span data-i18n="guestSubmitRequest">Continuar</span></button><button class="ghost-button" type="button" data-close-guest-sale data-i18n="cancel">Cancelar</button></div>
             <p class="form-message" id="guestSaleMessage" aria-live="polite"></p>
