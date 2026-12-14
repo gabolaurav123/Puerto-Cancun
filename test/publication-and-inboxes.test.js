@@ -105,6 +105,20 @@ test("an unavailable thumbnail retries the original and a second photo, without 
   assert.equal(changed.src, "new.jpg");
 });
 
+test("the editor ends with one set of draft and publish actions after all fields, outside the sidebar", () => {
+  const html = fs.readFileSync(require.resolve("../index.html"), "utf8");
+  const form = html.match(/<form id="listingForm"[^]*?<\/form>/)[0];
+  const footer = form.match(/<div class="listing-editor-commit">[^]*?<\/div>\s*<\/form>$/)[0];
+  const before = form.slice(0, -footer.length);
+  assert.match(before, /id="listingOptionsHeading"/);
+  assert.match(before, /<\/aside>/);
+  for (const id of ["listingSubmitButton", "saveListingProgress"]) {
+    assert.equal(form.split('id="' + id + '"').length, 2);
+    assert.ok(footer.includes('id="' + id + '"'));
+  }
+  assert.match(footer, /type="submit" id="listingSubmitButton"/);
+});
+
 test("publish is directly available and the confirmation can still save privately or cancel", async () => {
   const fields = { title: {value: "Casa"}, status: {value: "draft"}, isPublic: {checked:false}, featured: {checked:false} };
   let closed;
