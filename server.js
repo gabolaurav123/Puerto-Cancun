@@ -19,7 +19,8 @@ const { Pool } = require("pg");
 const { createExchangeRateService } = require("./exchange-rate");
 const { render: renderExchangeRate } = require("./exchange-rate-view");
 const { ensureDailyBlogSchema, createDailyBlogService, renderBlogParagraph, renderBlogSources } = require("./daily-blog");
-const { blogListQuery, paginateBlogRows, renderBlogList, blogArchiveHref, blogHasEnglishSql } = require("./blog-list-view");
+const { publicBlogSource } = require("./local-news");
+const { editorialCover, editorialCredit, blogListQuery, paginateBlogRows, renderBlogList, blogArchiveHref, blogHasEnglishSql } = require("./blog-list-view");
 const { applyDevelopmentCoverBatch } = require("./development-cover-publish");
 const { buildLocationSeedOptions, reconcileLocationSeedOptions } = require("./location-catalog");
 const packageMetadata = require("./package.json");
@@ -2056,13 +2057,14 @@ async function hasPublishedBlogPosts(lang = "es") {
   const language = lang === "en" ? "en" : "es";
   if (publishedBlogCache[language].expiresAt > Date.now()) return publishedBlogCache[language].value;
   try {
+    const values = [language];
     const result = await query(
       `SELECT EXISTS (
-         SELECT 1 FROM blog_posts
+         SELECT 1 FROM ${publicBlogSource(values)}
          WHERE status = 'published'
            AND ($1::text = 'es' OR ${blogHasEnglishSql})
        ) AS available`,
-      [language]
+      values
     );
     publishedBlogCache[language] = { expiresAt: Date.now() + 60_000, value: Boolean(result.rows[0]?.available) };
   } catch (error) {
@@ -3814,10 +3816,18 @@ app.get("/api/config", async (_req, res) => {
   });
 });
 
+async function publishedBlogPost(slug) {
+  const params = [String(slug || "").slice(0, 120)];
+  const result = await query(
+    `SELECT * FROM ${publicBlogSource(params, params[0])} WHERE slug = $1 AND status = 'published' LIMIT 1`, params
+  );
+  return result.rows[0] ? toBlogPost(result.rows[0]) : null;
+}
+
 app.get("/api/blog", async (req, res, next) => {
   try {
     const lang = req.query.lang === "en" ? "en" : "es";
-    const listingQuery = blogListQuery({ lang, topic: req.query.topic, page: req.query.page, limit: req.query.limit || 24 });
+    const listingQuery = blogListQuery({ lang, topic: req.query.topic, page: req.query.page, limit: req.query.limit || 24 }, true);
     const result = await query(listingQuery.text, listingQuery.values);
     const listing = paginateBlogRows(result.rows, listingQuery.pagination);
     res.json({ posts: listing.rows.map(row => toBlogPost(row, false)), pagination: listing.pagination });
@@ -3828,17 +3838,12 @@ app.get("/api/blog", async (req, res, next) => {
 
 app.get("/api/blog/:slug", async (req, res, next) => {
   try {
-    const result = await query(
-      `SELECT * FROM blog_posts
-       WHERE slug = $1 AND status = 'published'
-       LIMIT 1`,
-      [String(req.params.slug || "").slice(0, 120)]
-    );
-    if (!result.rows[0]) {
+    const post = await publishedBlogPost(req.params.slug);
+    if (!post) {
       res.status(404).json({ error: "Articulo no encontrado." });
       return;
     }
-    res.json({ post: toBlogPost(result.rows[0]) });
+    res.json({ post });
   } catch (error) {
     next(error);
   }
@@ -12614,7 +12619,7 @@ async function renderPublicHtml(requestPath, noindex = false, params = {}) {
     if (!page.category.featured && area && typeof area === "string") pageContent += require("./exploration-view").featuredSection(directory, properties, page.lang, "area", area);
   }
   if (["/blog", "/en/blog"].includes(page.path)) {
-    const listingQuery = blogListQuery({ lang: page.lang, topic: params.topic, page: params.page, limit: 24 });
+    const listingQuery = blogListQuery({ lang: page.lang, topic: params.topic, page: params.page, limit: 24 }, true);
     const result = await query(listingQuery.text, listingQuery.values);
     const listing = paginateBlogRows(result.rows, listingQuery.pagination);
     if (!listing.rows.length) noindex = true;
@@ -12708,7 +12713,8 @@ if (indexNowKey) {
 
 app.get("/sitemap.xml", async (_req, res, next) => {
   try {
-    const blog = await query(`SELECT slug, updated_at, ${blogHasEnglishSql} AS has_english FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC`);
+    const params = [];
+    const blog = await query(`SELECT slug, updated_at, ${blogHasEnglishSql} AS has_english FROM ${publicBlogSource(params)} WHERE status = 'published' ORDER BY published_at DESC`, params);
     res.type("application/xml").send(
       sitemapXml(siteUrl, await getPublicProperties(), { includeBlog: blog.rows.length > 0, includeEnglishBlog: blog.rows.some(row => row.has_english), blogPosts: blog.rows.map(row => ({ slug: row.slug, updatedAt: row.updated_at, hasEnglish: row.has_english })) })
     );
@@ -12752,11 +12758,7 @@ app.get(["/blog", "/en/blog"], async (req, res, next) => {
 
 app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
   try {
-    const result = await query(
-      "SELECT * FROM blog_posts WHERE slug = $1 AND status = 'published' LIMIT 1",
-      [req.params.slug]
-    );
-    const post = result.rows[0] ? toBlogPost(result.rows[0]) : null;
+    const post = await publishedBlogPost(req.params.slug);
     if (!post) {
       res.status(404).send(await renderNotFoundHtml(req.path));
       return;
@@ -12769,6 +12771,7 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
       return;
     }
     const indexPage = getPageByPath(lang === "en" ? "/en/blog" : "/blog");
+    const image = editorialCover(post, 1440);
     const title = lang === "en" ? post.titleEn : post.titleEs;
     const excerpt = lang === "en" ? post.excerptEn : post.excerptEs;
     const content = lang === "en" ? post.contentEn : post.contentEs;
@@ -12782,11 +12785,11 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
       description: (lang === "es" && post.seoDescription) || excerpt || String(content).replace(/\s+/g, " ").slice(0, 190),
       h1: title,
       article: {
-        "@type": post.automationDate ? "NewsArticle" : "BlogPosting",
+        "@type": post.automationDate || post.id.startsWith("news-") ? "NewsArticle" : "BlogPosting",
         author: { "@type": /^Puerto Canc[uú]n Center$/i.test(post.authorName) ? "Organization" : "Person", name: post.authorName },
         datePublished: post.publishedAt || post.createdAt,
         dateModified: post.updatedAt || post.publishedAt,
-        image: post.coverImage ? absoluteUrl(post.coverImage, siteUrl) : undefined,
+        image: absoluteUrl(image, siteUrl),
       },
       intro: excerpt || "",
       cta: lang === "en" ? "Back to the blog" : "Volver al blog",
@@ -12806,12 +12809,12 @@ app.get(["/blog/:slug", "/en/blog/:slug"], async (req, res, next) => {
       return block;
     }).join("");
     const remainingImages = contentImages.slice(imageIndex).map((image, index) => `<figure class="blog-content-figure"><img src="${escapeHtml(image)}?w=1440" alt="${escapeHtml(`${title} - ${lang === "en" ? "article image" : "imagen del artículo"} ${imageIndex + index + 1}`)}" loading="lazy" /></figure>`).join("");
-    const article = `<article class="blog-post-public"><img class="blog-post-cover" src="${escapeHtml(require("./blog-list-view").editorialCover(post))}" alt="" width="720" height="450" /><div class="blog-post-body"><span class="seo-eyebrow">${escapeHtml(post.authorName || "Puerto Cancun Center")} · ${escapeHtml(new Date(post.publishedAt || post.updatedAt).toLocaleDateString(lang === "en" ? "en-US" : "es-MX", { timeZone: "America/Cancun", year: "numeric", month: "long", day: "numeric" }))}</span>${paragraphs}${remainingImages}${renderBlogSources(post.sources, lang)}<a class="primary-button" href="${lang === "en" ? "/en/contact" : "/contacto"}">${lang === "en" ? "Talk to an advisor" : "Hablar con un asesor"}</a></div></article>`;
+    const article = `<article class="blog-post-public"><img class="blog-post-cover" src="${escapeHtml(image)}" alt="" width="720" height="450" fetchpriority="high" /><div class="blog-post-body">${editorialCredit(image,lang)}<span class="seo-eyebrow">${escapeHtml(post.authorName || "Puerto Cancun Center")} · ${escapeHtml(new Date(post.publishedAt || post.updatedAt).toLocaleDateString(lang === "en" ? "en-US" : "es-MX", { timeZone: "America/Cancun", year: "numeric", month: "long", day: "numeric" }))}</span>${paragraphs}${remainingImages}${renderBlogSources(post.sources, lang)}<a class="primary-button" href="${lang === "en" ? "/en/contact" : "/contacto"}">${lang === "en" ? "Talk to an advisor" : "Hablar con un asesor"}</a></div></article>`;
     const pageContent = baseHtml.replace(/<section class="public-blog-grid" id="publicBlogList">[\s\S]*?<\/section>/, article);
     const seo = {
       ...renderSeoHead(page, siteUrl),
       spanishOnly: !hasEnglish,
-      image: post.coverImage ? absoluteUrl(post.coverImage, siteUrl) : absoluteUrl("/assets/og-puerto-cancun-center.webp", siteUrl),
+      image: absoluteUrl(image, siteUrl),
     };
     res.set("Cache-Control", "public, max-age=0, must-revalidate");
     res.send(decoratePublicHtml({ page, seo, pageContent, bodyPage: "blog-post" }));

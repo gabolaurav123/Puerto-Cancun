@@ -216,6 +216,7 @@ i[data-lucide] svg {
   margin: 0 auto;
 }
 
+body[data-page="blog-post"] .home-only,
 body[data-page="seo"] .home-only,
 body[data-page="property"] .home-only {
   display: none !important;
@@ -3111,11 +3112,16 @@ textarea:focus {
 }
 
 .contact-method-options label {
+  position: relative;
   cursor: pointer;
 }
 
 .contact-method-options input {
   position: absolute;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  inset: 50% auto auto 50%;
   opacity: 0;
   pointer-events: none;
 }
@@ -3130,6 +3136,7 @@ textarea:focus {
   background: var(--white);
 }
 
+.contact-method-options input:focus-visible + span { outline:3px solid var(--blue-700); outline-offset:3px; }
 .contact-method-options input:checked + span {
   border-color: var(--gold);
   box-shadow: inset 0 0 0 2px var(--gold);
@@ -12183,177 +12190,101 @@ body:has(.listing-publish-dialog[open]) { overflow: hidden; }
   margin-top: 16px;
 }
 
+/* Responsive loan planner. Monetary units are scoped to the simulation. */
+.seo-page:has(.mortgage-calculator) .seo-page-hero { min-height:0; padding-block:clamp(22px,3vw,42px); }
+.seo-page:has(.mortgage-calculator) .seo-page-content { padding-top:24px; }
 .mortgage-calculator {
-  display: grid;
-  grid-template-columns: minmax(260px, 0.72fr) minmax(360px, 1.28fr);
-  gap: 30px;
-  align-items: start;
+  display:grid;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+  align-items:start;
+  gap:18px;
+  scroll-margin-top:calc(var(--public-header-height,115px) + 14px);
+}
+.mortgage-calculator > :is(form,details,div) {
+  min-width:0;
+  background:white;
+  border:1px solid var(--line);
+  border-radius:14px;
+  box-shadow:0 6px 24px rgba(0,47,56,.05);
+  padding:clamp(16px,2vw,26px);
+}
+.mortgage-calculator form, .loan-costs > div {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  align-items:end;
+}
+.loan-costs > div { margin-top:14px; }
+.loan-wide { grid-column:1/-1; min-width:0; }
+.loan-title, .loan-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.mortgage-calculator .loan-title h2 { font-size:clamp(1.35rem,2.4vw,1.8rem); margin:0; }
+.mortgage-calculator :is(label,.loan-down-field) { display:grid; min-width:0; gap:6px; font-size:.87rem; font-weight:700; line-height:1.4; }
+.mortgage-calculator :is(input[type=number],select) { min-height:46px; min-width:0; width:100%; padding:8px 10px; border:1px solid #abc8c8; border-radius:8px; color:var(--blue-950); background-color:white; font-size:1rem; }
+.mortgage-calculator select { width:auto; }
+#mortgageAmortization #loanPeriod { width:auto; max-width:50%; }
+#mortgageAmortization #loanCsv { padding-inline:0; }
+#mortgageResults:has(> .loan-error) { padding:16px; }
+#mortgageResults .loan-error { color:var(--blue-950); margin:0; font-weight:600; }
+.mortgage-calculator .loan-down { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; }
+.mortgage-calculator b[data-loan-unit] { font-size:.75rem; color:var(--blue-900); }
+.loan-select { display:flex; position:relative; margin:0; padding:3px; border:1px solid var(--line); border-radius:10px; background:#edf5f5; }
+.loan-select input,.loan-select legend { position:absolute; pointer-events:none; clip-path:inset(50%); width:1px; height:1px; padding:0; overflow:hidden; white-space:nowrap; }
+.loan-select span { display:grid; min-height:40px; padding-inline:14px; place-items:center; cursor:pointer; border-radius:7px; }
+.loan-select input:checked + span { background:var(--blue-900); color:white; }
+.loan-select input:focus-visible + span { outline:3px solid var(--gold); }
+.mortgage-calculator summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; gap:12px; font-weight:700; color:var(--blue-900); cursor:pointer; font-size:.93rem; }
+.mortgage-calculator summary::-webkit-details-marker { display:none; }
+.mortgage-calculator summary::after { content:""; width:8px; height:8px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); margin:0 6px 4px; }
+.mortgage-calculator details[open] > summary::after { transform:rotate(225deg); margin-block:4px 0; }
+.mortgage-calculator .loan-rate { padding:0 12px; border-radius:9px; background:#edf5f5; }
+.mortgage-calculator .loan-rate summary { font-size:.82rem; }
+.loan-rate small { display:block; padding:9px 0; line-height:1.5; }
+.loan-extra label { grid-template-columns:minmax(0,1fr) minmax(90px,45%); align-items:center; }
+.loan-costs { border-block:1px solid var(--line); padding-block:4px; }
+.loan-costs[open] { padding-bottom:14px; }
+.mortgage-calculator .loan-actions button { display:flex; gap:6px; align-items:center; min-height:44px; }
+.mortgage-calculator .loan-actions button:disabled { opacity:.45; cursor:default; }
+.mortgage-calculator #mortgageResults { padding:0; overflow:hidden; scroll-margin-top:calc(var(--public-header-height,110px) + 12px); }
+.loan-highlight { background:var(--blue-950); padding:clamp(18px,2vw,24px); color:white; display:grid; gap:6px; }
+.loan-highlight strong { display:block; font-size:clamp(1.4rem,2.5vw,2.1rem); font-variant-numeric:tabular-nums; color:var(--gold); line-height:1.25; overflow-wrap:anywhere; }
+.loan-highlight small { font-size:.85rem; }
+#mortgageResults .loan-savings b { white-space:nowrap; }
+.mortgage-table-summary { margin:0; padding:8px clamp(14px,2vw,24px); }
+.mortgage-table-summary div { display:flex; justify-content:space-between; gap:4px 10px; flex-wrap:wrap; padding:12px 0; font-size:.9rem; }
+.mortgage-table-summary div + div { border-top:1px solid var(--line); }
+.mortgage-table-summary dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#mortgageResults details { margin:0 clamp(14px,2vw,24px); padding:5px 0; border-top:1px solid var(--line); }
+#mortgageResults details dl { padding:0; }
+#mortgageResults .loan-savings { margin:0 14px 14px; padding:12px; background:#edf5f5; font-size:.93rem; color:var(--blue-950); border-left:3px solid var(--gold); }
+#mortgageAmortization { padding-block:10px; }
+#mortgageAmortization > summary { font-size:1.05rem; }
+#mortgageAmortization .loan-actions { margin:12px 0 6px; font-size:.85rem; }
+.mortgage-table-wrap { max-width:100%; overflow-x:auto; }
+.mortgage-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:.92rem; }
+.mortgage-table caption { text-align:left; padding:6px 0 10px; font-size:.79rem; }
+.mortgage-table th, .mortgage-table td { padding:10px 8px; text-align:right; }
+.mortgage-table thead th { position:sticky; top:0; color:white; background:var(--blue-900); }
+.mortgage-table tr > :first-child { text-align:left; }
+.mortgage-table tbody tr:nth-child(even) { background:#edf5f5; }
+@media(max-width:900px) {
+  .mortgage-calculator { grid-template-columns:minmax(0,1fr); gap:12px; }
+}
+@media(max-width:580px) {
+  .mortgage-calculator > :is(form, details, div) { padding:12px; }
+  .mortgage-calculator form, .loan-costs > div { gap:12px; }
+  .mortgage-calculator form > label:has([name=price]), .mortgage-calculator .loan-down-field { grid-column:1/-1; }
+  .mortgage-calculator .loan-down-field { grid-template-columns:minmax(0,1fr); }
+  .mortgage-calculator .loan-actions button { padding:8px; font-size:.8rem; }
+  .mortgage-calculator .loan-actions select { font-size:.88rem; }
+  .mortgage-calculator .loan-select span { padding-inline:9px; }
+  .mortgage-table :is(th,td) { padding:10px 3px; font-size:clamp(.7rem,3vw,.87rem); }
+  .mortgage-table-summary div { font-size:.84rem; }
 }
 
-.mortgage-calculator form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding: 24px;
-  border: 1px solid #cbdedb;
-  background: #fff;
-}
-
-.mortgage-calculator form label {
-  display: grid;
-  gap: 7px;
-  font-weight: 700;
-}
-
-.mortgage-results {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 22px;
-}
-
-.mortgage-results article,
 .buyer-requirement-card {
   padding: 18px;
   border: 1px solid #cbdedb;
   background: #fff;
-}
-
-.mortgage-results article {
-  display: grid;
-  gap: 8px;
-}
-
-.mortgage-results strong {
-  color: var(--blue-900);
-  font-family: "Playfair Display", Georgia, serif;
-  font-size: 1.35rem;
-}
-
-.mortgage-amortization {
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin-top: 18px;
-  padding: 28px;
-  border: 1px solid #c7dad7;
-  border-top: 4px solid var(--gold);
-  background: var(--white);
-  box-shadow: 0 16px 38px rgba(4, 55, 66, 0.09);
-}
-
-.mortgage-amortization-heading {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(420px, 1.2fr);
-  gap: 28px;
-  align-items: end;
-  margin-bottom: 22px;
-}
-
-.mortgage-amortization-heading h3 {
-  margin: 5px 0 6px;
-  color: var(--blue-950);
-  font-family: "Playfair Display", Georgia, serif;
-  font-size: clamp(1.65rem, 3vw, 2.35rem);
-  line-height: 1.08;
-}
-
-.mortgage-amortization-heading p {
-  max-width: 620px;
-  margin: 0;
-  color: var(--muted);
-}
-
-.mortgage-table-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.mortgage-table-summary div {
-  min-width: 0;
-  padding: 14px;
-  border-right: 1px solid var(--line);
-}
-
-.mortgage-table-summary div:last-child {
-  border-right: 0;
-}
-
-.mortgage-table-summary dt {
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.mortgage-table-summary dd {
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
-  color: var(--blue-950);
-  font-weight: 800;
-}
-
-.mortgage-table-wrap {
-  max-height: 520px;
-  overflow: auto;
-  border: 1px solid var(--line);
-}
-
-.mortgage-table {
-  width: 100%;
-  min-width: 680px;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.mortgage-table th,
-.mortgage-table td {
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.mortgage-table thead th {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  background: var(--blue-950);
-  color: var(--white);
-  font-size: 0.76rem;
-  text-transform: uppercase;
-}
-
-.mortgage-table thead th:first-child,
-.mortgage-table tbody th {
-  text-align: left;
-}
-
-.mortgage-table tbody tr:nth-child(even) {
-  background: #f2f8f6;
-}
-
-.mortgage-table tbody tr:hover {
-  background: #e7f3f0;
-}
-
-.mortgage-table tbody th {
-  width: 90px;
-  color: var(--blue-900);
-  font-size: 1.05rem;
-}
-
-.mortgage-table tbody th span {
-  display: none;
-}
-
-.mortgage-table tbody td:last-child {
-  color: var(--blue-950);
-  font-weight: 800;
 }
 
 .mortgage-disclaimer {
@@ -12463,19 +12394,10 @@ body[data-page="home"] .hero-actions { gap:10px; margin-top:18px; flex-wrap:wrap
     border-left: 0;
   }
 
-  .mortgage-calculator {
-    grid-template-columns: 1fr;
-  }
-
-  .mortgage-amortization-heading {
-    grid-template-columns: 1fr;
-  }
-
   .marketing-network-grid {
     grid-template-columns: 1fr;
   }
 
-  .mortgage-results,
   .public-blog-grid,
   .buyer-requirements-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -12530,8 +12452,6 @@ body[data-page="home"] .hero-actions { gap:10px; margin-top:18px; flex-wrap:wrap
     flex-direction: column;
   }
 
-  .mortgage-calculator form,
-  .mortgage-results,
   .public-blog-grid,
   .buyer-requirements-grid {
     grid-template-columns: 1fr;
@@ -12547,8 +12467,7 @@ body[data-page="home"] .hero-actions { gap:10px; margin-top:18px; flex-wrap:wrap
 
   .instagram-workspace,
   .creative-studio,
-  .marketing-networks-panel,
-  .mortgage-amortization {
+  .marketing-networks-panel {
     padding: 18px;
   }
 
@@ -12560,85 +12479,6 @@ body[data-page="home"] .hero-actions { gap:10px; margin-top:18px; flex-wrap:wrap
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 9;
-  }
-
-  .mortgage-table-summary {
-    grid-template-columns: 1fr;
-  }
-
-  .mortgage-table-summary div {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .mortgage-table-summary div:last-child {
-    border-bottom: 0;
-  }
-
-  .mortgage-table-wrap {
-    max-height: none;
-    overflow: visible;
-    border: 0;
-  }
-
-  .mortgage-table,
-  .mortgage-table tbody {
-    display: grid;
-    min-width: 0;
-    gap: 10px;
-  }
-
-  .mortgage-table thead {
-    display: none;
-  }
-
-  .mortgage-table tbody tr {
-    display: grid;
-    grid-template-columns: 70px minmax(0, 1fr);
-    border: 1px solid var(--line);
-    background: var(--white);
-  }
-
-  .mortgage-table tbody tr:nth-child(even) {
-    background: #f2f8f6;
-  }
-
-  .mortgage-table tbody th {
-    grid-row: 1 / 4;
-    display: grid;
-    place-content: center;
-    width: auto;
-    padding: 12px;
-    border-right: 1px solid var(--line);
-    border-bottom: 0;
-    background: var(--blue-950);
-    color: var(--white);
-    text-align: center;
-  }
-
-  .mortgage-table tbody th span {
-    display: block;
-    color: var(--gold-light);
-    font-family: "Montserrat", Arial, sans-serif;
-    font-size: 0.62rem;
-    text-transform: uppercase;
-  }
-
-  .mortgage-table tbody td {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 12px;
-    white-space: normal;
-  }
-
-  .mortgage-table tbody td::before {
-    content: attr(data-label);
-    color: var(--muted);
-    font-size: 0.68rem;
-    font-weight: 800;
-    text-transform: uppercase;
   }
 
   .blog-post-body {
@@ -13453,6 +13293,7 @@ body[data-page="home"] .hero h1 {
 }
 
 /* Secondary public pages */
+body[data-page="blog-post"]:has(.seo-page-hero) .main-header,
 body[data-page="seo"]:has(.seo-page-hero) .main-header {
   position: sticky;
 }
@@ -14612,9 +14453,7 @@ body[data-page="seo"] .seo-page-hero p:not(.seo-eyebrow) { margin: 0 0 12px; }
   .admin-listing-toolbar,
   .catalog-toolbar,
   .listing-metrics-row,
-  .keyword-input-row,
-  .mortgage-calculator form,
-  .mortgage-results {
+  .keyword-input-row {
     grid-template-columns: 1fr;
   }
 

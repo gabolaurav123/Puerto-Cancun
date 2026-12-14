@@ -18,3 +18,104 @@
   .guest-register-actions { grid-template-columns:1fr; }
   .guest-sale-modal { max-height:calc(100dvh - 24px); overflow-y:auto; }
 }
+
+/* The selling flow keeps its own toolbar and a single scrolling surface. */
+.modal-backdrop { grid-template-columns:minmax(0,1fr); min-height:0; }
+.modal-backdrop > :is(.modal-card,.auth-modal) { max-width:100%; min-width:0; overscroll-behavior:contain; border-radius:14px; }
+.modal-backdrop .modal-close { border-radius:50%; min-height:44px; min-width:44px; display:inline-grid; place-items:center; }
+.modal-backdrop :is(button,summary):focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
+@media(prefers-reduced-motion:no-preference) {
+  .modal-backdrop:not([hidden]) > :is(.modal-card,.auth-modal) { animation:dialog-enter .22s cubic-bezier(.2,.8,.3,1); }
+  @keyframes dialog-enter { from { opacity:0; translate:0 9px; } to { opacity:1; translate:0 0; } }
+}
+:is(#sellerOptionsModal,#guestSaleModal,#guestRegisterPromptModal) {
+  padding:clamp(8px,2vw,22px);
+  grid-template-rows:minmax(0,1fr);
+  align-items:center;
+}
+:is(#sellerOptionsModal,#guestSaleModal,#guestRegisterPromptModal) .modal-card {
+  --inset:clamp(18px,3vw,32px);
+  padding:var(--inset);
+  width:min(720px,100%);
+  min-height:0;
+  max-height:100%;
+  overflow-y:auto;
+  border-top:4px solid var(--gold);
+  background:white;
+  scroll-padding-block:68px 16px;
+}
+#guestRegisterPromptModal .modal-card { max-width:min(520px,100%); }
+:is(.seller-options-modal,.guest-sale-modal,.guest-register-prompt) .eyebrow { font-size:.74rem; font-weight:800; letter-spacing:.075em; color:var(--blue-900); }
+:is(#sellerOptionsModal,#guestSaleModal,#guestRegisterPromptModal) h2 {
+  font:700 clamp(1.6rem,3vw,2.12rem)/1.14 "Playfair Display",Georgia,serif;
+  margin:7px 0 10px;
+  text-wrap:pretty;
+}
+#sellerOptionsModal h2 { margin-right:32px; }
+.seller-options-modal > p, #guestSaleForm section > p { margin:0; font-size:.91rem; color:var(--blue-950); line-height:1.5; }
+.seller-options-modal .seller-option-grid { grid-template-columns:minmax(0,1fr); gap:11px; margin-top:20px; }
+.seller-options-modal .seller-option-card {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) 14px;
+  align-items:center;
+  padding:15px 18px;
+  gap:4px 16px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  min-height:0;
+}
+.seller-options-modal .seller-option-card.featured { border:1px solid var(--gold); background:#f5faf8; }
+.seller-options-modal .seller-option-card:is(:hover,:focus-visible) { border-color:var(--blue-700); box-shadow:0 5px 14px #032f3812; transform:none; }
+.seller-options-modal .seller-option-card > :is(svg,i) { grid-area:1/1/3/2; padding:10px; width:46px; height:46px; border-radius:50%; background:#e5f2f1; color:var(--blue-900); }
+.seller-options-modal .seller-option-card > strong { grid-column:2; font:750 1rem/1.35 Montserrat, sans-serif; }
+.seller-options-modal .seller-option-card > span { grid-column:2; color:var(--blue-900); line-height:1.45; font-size:.86rem; }
+.seller-options-modal .seller-option-card::after { content:""; grid-area:1/3/3/4; width:9px; height:9px; border:solid var(--blue-900); border-width:2px 2px 0 0; transform:rotate(45deg); }
+.seller-option-card .seller-option-benefits { margin-top:4px; gap:3px; }
+.seller-flow-controls { position:sticky; top:calc(-1 * var(--inset)); margin:calc(-1 * var(--inset)) calc(-1 * var(--inset)) 16px; padding:8px var(--inset); background:white; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; z-index:6; }
+.seller-flow-controls .modal-close { position:static; float:none; margin:0; }
+.seller-back { background:none; border:0; color:var(--blue-900); min-height:44px; display:inline-flex; gap:8px; align-items:center; padding:0; font-weight:750; font-size:.93rem; cursor:pointer; margin-right:auto; }
+.seller-back:hover { text-decoration:underline; text-underline-offset:4px; }
+#guestSaleForm, #guestSaleForm > section { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; }
+#guestSaleForm > section { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#guestSaleForm > section > * { min-width:0; grid-column:1/-1; }
+#guestSaleForm > section > label:has(select) { grid-column:span 1; }
+#guestSaleForm :is(select,input,textarea,.map-picker,.map-picker-copy,iframe,.map-actions,button) { min-width:0; max-width:100%; }
+#guestSaleForm :is(input:not([type=radio]),select,textarea) { border-radius:8px; }
+#guestSaleForm > section > h2 { margin:0; }
+#guestSaleForm > section > h3 { margin:3px 0 0; font:700 .97rem/1.4 Montserrat,sans-serif; }
+#guestSaleForm .contact-method-options { margin:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+#guestSaleForm .contact-method-options label span { border-radius:9px; padding:9px 5px; min-height:48px; }
+#guestSaleForm details { border-radius:10px; border:1px solid #abc8c8; }
+#guestSaleForm summary { list-style:none; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:12px 14px; min-height:52px; color:var(--blue-950); background:#edf5f5; border-radius:10px; font-size:.93rem; font-weight:700; cursor:pointer; }
+#guestSaleForm summary::-webkit-details-marker { display:none; }
+#guestSaleForm summary::after { content:"+"; font-size:1.35rem; }
+#guestSaleForm details[open] > summary::after { content:"−"; }
+#guestSaleForm details > :is(label,div) { margin:12px; }
+#guestSaleForm .guest-map-picker { grid-template-columns:minmax(0,1fr); padding:0; }
+#guestSaleForm .map-actions { flex-wrap:wrap; gap:8px; }
+#guestSaleForm .guest-map-picker :is(.map-picker-copy,.map-location-search,.map-help) { padding-inline:8px; }
+#guestSaleForm .guest-map-picker .map-help { font-size:.85rem; line-height:1.45; padding-block:8px; }
+#guestSaleForm :is(.map-actions,.map-picker-copy) button { white-space:normal; line-height:1.4; }
+#guestSaleForm .guest-privacy-note { font-size:.8rem; }
+#guestSaleForm .form-actions { margin:0; gap:10px; }
+#guestSaleForm .form-actions button { flex:1; border-radius:9px; }
+#guestSaleMessage:empty { display:none; }
+@media(max-width:600px) {
+  #guestSaleForm > section { grid-template-columns:minmax(0,1fr); gap:10px; }
+  #sellerOptionsModal h2, #guestSaleModal h2, #authModal #authTitle { font-size:1.4rem; line-height:1.18; }
+  #sellerOptionsModal .seller-option-grid { gap:8px; margin-top:13px; }
+  #sellerOptionsModal .seller-option-card { padding:10px; }
+  #sellerOptionsModal .seller-option-card > span, #sellerOptionsModal > section > p { font-size:.83rem; line-height:1.4; }
+  #guestSaleForm section > p { font-size:.84rem; }
+  #guestSaleForm .guest-whatsapp-hint { padding:9px 10px; }
+  #guestSaleForm .form-actions button { padding-inline:8px; }
+  .seller-options-modal .seller-option-card { padding:12px 10px; gap:5px 10px; }
+  .seller-options-modal .seller-option-card > :is(svg,i) { grid-area:1/1; width:32px; height:32px; padding:6px; }
+  .seller-options-modal .seller-option-card > span { grid-column:1/-1; }
+  .seller-options-modal .seller-option-card::after { grid-area:1/3; }
+  .seller-options-modal .seller-option-card > strong { font-size:.94rem; }
+  #guestSaleForm :is(input,textarea,select) { font-size:16px; }
+  #guestSaleForm .map-actions { display:grid; grid-template-columns:1fr; }
+  #guestSaleForm .map-picker-copy { display:grid; grid-template-columns:minmax(0,1fr); }
+  #authModal .auth-modal { border-radius:0; }
+}

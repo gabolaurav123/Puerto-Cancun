@@ -506,7 +506,7 @@ function pageShell(page, content, customHeading) {
     <article class="seo-page" lang="${page.lang === "en" ? "en" : "es-MX"}">
       ${customHeading ?? `<section class="seo-page-hero">
         <div class="content-wrap">
-          ${Breadcrumbs([
+          ${page.article ? "" : Breadcrumbs([
             { name: homeLabel, url: page.lang === "en" ? "/en/" : "/" },
             { name: page.h1, url: page.path },
           ])}
@@ -878,63 +878,74 @@ const legalPages = [
 ];
 
 function mortgageCalculatorMarkup(english = false) {
-  const copy = english
-    ? {
-        eyebrow: "REFERENCE ESTIMATE",
-        title: "Configure the complete purchase scenario",
-        note: "This result includes acquisition costs and insurance estimates. It is informational and is not a bank, insurer or notary quote.",
-        price: "Property price (USD)",
-        down: "Down payment (%)",
-        rate: "Annual rate (%)",
-        years: "Term (years)",
-        notary: "Notary and taxes (%)",
-        commission: "Origination commission (%)",
-        insurance: "Annual insurance (USD)",
-        appraisal: "Appraisal and closing costs (USD)",
-        calculate: "Calculate complete scenario",
-      }
-    : {
-        eyebrow: "ESTIMACIÓN REFERENCIAL",
-        title: "Configura el escenario completo de compra",
-        note: "El resultado incluye gastos de adquisición y seguros estimados. Es informativo y no sustituye cotizaciones bancarias, notariales ni de aseguradoras.",
-        price: "Precio de la propiedad (USD)",
-        down: "Enganche (%)",
-        rate: "Tasa anual (%)",
-        years: "Plazo (años)",
-        notary: "Gastos notariales e impuestos (%)",
-        commission: "Comisión de apertura (%)",
-        insurance: "Seguros anuales (USD)",
-        appraisal: "Avalúo y gastos de cierre (USD)",
-        calculate: "Calcular escenario completo",
-      };
+  const t = (es, en) => english ? en : es;
+  const field = (key, label, value, attrs = "") =>
+    `<label><span>${label}</span><input type="number" name="${key}" min="0" value="${value}" inputmode="decimal" step="any" ${attrs} /></label>`;
   return `<section class="mortgage-calculator" id="mortgage-calculator">
-    <div><span class="seo-eyebrow">${copy.eyebrow}</span><h2>${copy.title}</h2><p>${copy.note}</p></div>
     <form id="mortgageCalculatorForm">
-      <input name="currency" type="hidden" value="USD" />
-      <label><span>${copy.price}</span><input name="price" type="number" min="0" step="1000" value="500000" required /></label>
-      <label><span>${copy.down}</span><input name="downPayment" type="number" min="0" max="95" step="1" value="20" required /></label>
-      <label><span>${copy.rate}</span><input name="annualRate" type="number" min="0.1" max="40" step="0.1" value="10.5" required /></label>
-      <label><span>${copy.years}</span><input name="years" type="number" min="1" max="30" value="20" required /></label>
-      <label><span>${copy.notary}</span><input name="notaryPercent" type="number" min="0" max="20" step="0.1" value="5" /></label>
-      <label><span>${copy.commission}</span><input name="commissionPercent" type="number" min="0" max="10" step="0.1" value="1" /></label>
-      <label><span>${copy.insurance}</span><input name="annualInsurance" type="number" min="0" step="100" value="1800" /></label>
-      <label><span>${copy.appraisal}</span><input name="closingCosts" type="number" min="0" step="100" value="800" /></label>
-      <button class="primary-button" type="submit">${copy.calculate}</button>
+      <div class="loan-wide loan-title">
+        <h2>${t("Tu crédito", "Your loan")}</h2>
+        <fieldset class="loan-select"><legend class="visually-hidden">${t("Moneda", "Currency")}</legend>
+          <label><input type="radio" name="currency" value="USD" checked /><span>USD</span></label>
+          <label><input type="radio" name="currency" value="MXN" /><span>MXN</span></label>
+        </fieldset>
+      </div>
+      <details class="loan-wide loan-rate"><summary id="loanExchangeNote">${t("Tipo de cambio", "Exchange rate")}</summary>
+        <label>${t("Pesos mexicanos por 1 USD", "Mexican pesos per USD")}<input type="number" name="fx" inputmode="decimal" min="0.0001" max="1000" step="any" /></label>
+        <small id="loanRateSource"></small>
+      </details>
+      ${field("price",t("Precio del inmueble", "Property price")+' <b data-loan-unit></b>',500000,'required max="1000000000000"')}
+      <div class="loan-down-field"><label for="loanDownAmount">${t("Enganche", "Down payment")}</label>
+        <span class="loan-down"><input id="loanDownAmount" name="downPayment" type="number" min="0" step="any" inputmode="decimal" value="20" required />
+        <select name="downMode" aria-label="${t("Unidad del enganche","Down payment unit")}"><option value="percent">%</option><option value="amount" data-loan-unit>USD</option></select></span>
+      </div>
+      ${field("annualRate",t("Tasa fija anual (%)","Fixed annual rate (%)"),10.5,'required max="100"')}
+      <label><span>${t("Plazo en años","Term in years")}</span><input name="years" type="number" inputmode="numeric" min="1" max="40" step="1" value="20" required /></label>
+      <div class="loan-wide loan-extra">
+        ${field("extra",t("Abono mensual extra a capital","Extra monthly principal")+' <b data-loan-unit></b>',0)}
+      </div>
+      <details class="loan-wide loan-costs"><summary>${t("Seguros y gastos de compra", "Insurance and purchase costs")}</summary>
+        <div>
+          ${field("notaryPercent",t("Notaría e impuestos (% del precio)", "Notary and tax (% of price)"),5,'max="100"')}
+          ${field("commissionPercent",t("Apertura (% del crédito)", "Origination (% of loan)"),1,'max="100"')}
+          ${field("annualInsurance",t("Seguro anual", "Annual insurance")+' <b data-loan-unit></b>',1800)}
+          ${field("closingCosts",t("Avalúo y cierre", "Appraisal and closing")+' <b data-loan-unit></b>',800)}
+        </div>
+      </details>
+      <div class="loan-wide loan-actions">
+        <button class="primary-button" type="submit">${t("Ver resultado", "View estimate")}</button>
+        <button class="text-button" type="reset">${t("Restablecer", "Reset")}</button>
+      </div>
     </form>
-    <div class="mortgage-results" id="mortgageResults" aria-live="polite"></div>
-    <div class="mortgage-amortization" id="mortgageAmortization" aria-live="polite"></div>
+    <div id="mortgageResults" tabindex="-1" aria-live="polite"></div>
+    <details id="mortgageAmortization" class="loan-wide" hidden>
+      <summary>${t("Tabla de amortización", "Amortization schedule")}</summary>
+      <div class="loan-actions">
+        <select aria-label="${t("Periodo", "Period")}" id="loanPeriod">
+          <option value="year">${t("Por año", "Yearly")}</option><option value="month">${t("Por mes","Monthly")}</option>
+        </select>
+        <button type="button" class="text-button" id="loanCsv"><i data-lucide="download"></i>${t("Descargar CSV","Download CSV")}</button>
+      </div>
+      <div id="loanRows"></div>
+      <div class="loan-actions">
+        <button type="button" class="ghost-button" id="loanPrevious">${t("Anterior","Previous")}</button>
+        <output id="loanPage"></output>
+        <button type="button" class="ghost-button" id="loanNext">${t("Siguiente","Next")}</button>
+      </div>
+    </details>
+    <p class="loan-wide mortgage-disclaimer">${t("Simulación con tasa anual nominal fija y pagos mensuales. Ajusta los seguros, impuestos y comisiones a tu cotización. El cálculo supone que puedes abonar a capital sin penalización.", "Illustration using a fixed nominal annual rate and monthly payments. Adjust insurance, taxes and fees to your quote. The estimate assumes no prepayment penalty.")}</p>
   </section>`;
 }
 
 const featurePages = [
   {
-    path: "/calculadora-hipotecaria", alternate: "/en/mortgage-calculator", lang: "es", title: "Calculadora hipotecaria en Mexico | Puerto Cancun Center", description: "Calcula una mensualidad hipotecaria referencial para una propiedad en Cancun y solicita apoyo de un asesor.", h1: "Calculadora hipotecaria", eyebrow: "Planeación de compra", intro: "Estima pago inicial, monto financiado, mensualidad e intereses antes de solicitar opciones de propiedad.", cta: "Calcular mensualidad", ctaHref: "#mortgage-calculator",
+    path: "/calculadora-hipotecaria", alternate: "/en/mortgage-calculator", lang: "es", title: "Calculadora hipotecaria en Mexico | Puerto Cancun Center", description: "Calcula una mensualidad hipotecaria referencial para una propiedad en Cancun y solicita apoyo de un asesor.", h1: "Calculadora hipotecaria", eyebrow: "Planeación de compra", intro: "Estima pago inicial, monto financiado, mensualidad e intereses antes de solicitar opciones de propiedad.", cta: "Calcular mensualidad", ctaHref: "#mortgage-calculator", hideHeroCta: true,
     render() {
       return pageShell(this, mortgageCalculatorMarkup(false));
     },
   },
   {
-    path: "/en/mortgage-calculator", alternate: "/calculadora-hipotecaria", lang: "en", title: "Mexico mortgage calculator | Puerto Cancun Center", description: "Estimate a reference mortgage payment for a Cancun property.", h1: "Mortgage calculator", eyebrow: "Purchase planning", intro: "Estimate the down payment, financed amount, monthly payment and interest before requesting property options.", cta: "Calculate payment", ctaHref: "#mortgage-calculator",
+    path: "/en/mortgage-calculator", alternate: "/calculadora-hipotecaria", lang: "en", title: "Mexico mortgage calculator | Puerto Cancun Center", description: "Estimate a reference mortgage payment for a Cancun property.", h1: "Mortgage calculator", eyebrow: "Purchase planning", intro: "Estimate the down payment, financed amount, monthly payment and interest before requesting property options.", cta: "Calculate payment", ctaHref: "#mortgage-calculator", hideHeroCta: true,
     render() {
       return pageShell(this, mortgageCalculatorMarkup(true));
     },
