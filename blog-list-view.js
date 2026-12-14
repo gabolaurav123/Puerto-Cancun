@@ -12,9 +12,40 @@ function blogTopic(post) {
   if (/compr|buy/i.test(post.slug)) return "buy";
   return "news";
 }
-function editorialCover(post) {
-  return /^\/media\/blog\//.test(post.coverImage || "") ? post.coverImage + "?w=720" : "/assets/editorial-" + blogTopic(post) + ".svg";
+const airport = "/assets/blog-aeropuerto.webp";
+const aerial = "/assets/blog-cancun-aerea.webp";
+const coast = "/assets/cancun-hotel-zone-hero-1280.webp";
+const avenue = "/assets/blog-avenida-tulum.webp";
+const boulevard = "/assets/blog-kukulcan.webp";
+
+function editorialCover(post, width = 720) {
+  if (/^\/media\/blog\//.test(post.coverImage || "")) return post.coverImage + "?w=" + width;
+  const title = post.titleEs || post.titleEn;
+  if (!title) return "/assets/editorial-" + blogTopic(post) + ".svg";
+  if (/vuelos?|aeropuert|aérea|airports?|flights?/i.test(title)) return airport;
+  if (/semáforos|movilidad|infraestructura/i.test(title)) return avenue;
+  if (/kukulcán|mobi|tramo elevado/i.test(title)) return boulevard;
+  if (/playa|sargazo|ruta mar|aguas abiertas|beach/i.test(title)) return coast;
+  if (blogTopic(post) === "sell") return "/assets/type-houses-cancun-720.webp";
+  if (blogTopic(post) === "buy") return "/assets/type-apartments-cancun-720.webp";
+  return /movilidad|inversión|obras|semáforos|distribuidor|zona|centro/i.test(title) ? aerial : coast;
 }
+
+const creditsByCover = new Map([
+  [airport, ["Canc%C3%BAn_International_Airport_2024a.jpg", "Terminal 3, Cancún", "Antony-22", 2024]],
+  [aerial, ["Canc%C3%BAn_aerial_2024.jpg", "Cancún", "Antony-22", 2024]],
+  [boulevard, ["Entre_dos_bellezas._Bulevar_Kukulc%C3%A1n%2C_Canc%C3%BAn_Quintana_Roo.jpg", "Bulevar Kukulcán", "Boshito rohe", 2009]],
+  [avenue, ["Avenida_Tulum%2C_Cancun%2C_Quintana_Roo%2C_Mexico_2021.jpg", "Avenida Tulum", "Sharon Hahn Darlin", 2021]],
+]);
+
+function editorialCredit(image, lang) {
+  if (!creditsByCover.has(image)) return "";
+  const [file, label, author, year] = creditsByCover.get(image);
+  const license = image === avenue ? "by/2.0" : "by-sa/4.0";
+  const labelLicense = image === avenue ? "CC BY 2.0" : "CC BY-SA 4.0";
+  return `<span class="editorial-credit"><a href="https://commons.wikimedia.org/wiki/File:${file}">${label}</a> · ${author}, ${year} · <a href="https://creativecommons.org/licenses/${license}/">${labelLicense}</a> · ${lang === "en" ? "Resized WebP" : "WebP reducido"}</span>`;
+}
+
 function normalizeBlogPagination({ page = 1, limit = 24 } = {}) {
   const pageNumber = /^\d+$/.test(String(page)) ? Number(page) : 1;
   const pageSize = /^\d+$/.test(String(limit)) ? Number(limit) : 24;
@@ -37,18 +68,20 @@ function blogArchiveHref(lang, options = {}) {
   return base + (params.size ? `?${params}` : "");
 }
 
-function blogListQuery({ lang = "es", ...options } = {}) {
+function blogListQuery({ lang = "es", ...options } = {}, withFeatures = false) {
   const pagination = normalizeBlogPagination(options);
   const topic = normalizeTopic(options.topic);
   const topicFilter = topic ? "AND (CASE WHEN automation_date IS NOT NULL THEN 'news' WHEN slug ~* 'zona|barrio|comunidad|area-guide' THEN 'areas' WHEN slug ~* 'vend|sell' THEN 'sell' WHEN slug ~* 'compr|buy' THEN 'buy' ELSE 'news' END) = $4" : "";
+  const values = [pagination.limit + 1, lang === "en" ? "en" : "es", pagination.offset, ...(topic ? [topic] : [])];
+  const archive = withFeatures ? require("./local-news").publicBlogSource(values) : "blog_posts";
   return {
     text: `SELECT id, slug, title_es, title_en, excerpt_es, excerpt_en, cover_image, status,
       author_name, seo_title, seo_description, source_links, automation_date, published_at, created_at, updated_at
-      FROM blog_posts WHERE status = 'published'
+      FROM ${archive} WHERE status = 'published'
       AND ($2::text = 'es' OR ${blogHasEnglishSql})
       ${topicFilter}
       ORDER BY published_at DESC NULLS LAST, updated_at DESC, id DESC LIMIT $1 OFFSET $3`,
-    values: [pagination.limit + 1, lang === "en" ? "en" : "es", pagination.offset, ...(topic ? [topic] : [])],
+    values,
     pagination: { ...pagination, topic },
   };
 }
@@ -68,7 +101,10 @@ function renderBlogList(posts, lang = "es", pagination = {}) {
   const archiveContext = url(page).slice(base.length);
   const filters = [["", english ? "All articles" : "Todos"], ...Object.entries(topics).map(([key,labels]) => [key,labels[Number(english)]])];
   const tabs = `<nav class="editorial-topics" aria-label="${english ? "Article categories" : "Categorías de artículos"}">${filters.map(([key,label]) => `<a href="${escapeHtml(url(1,key))}" ${key === topic ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
+  const credits = new Set();
   const cards = posts.map(post => {
+    const credit = editorialCredit(editorialCover(post), lang);
+    if (credit) credits.add(credit);
     const title = english ? post.titleEn : post.titleEs;
     const excerpt = english ? post.excerptEn : post.excerptEs;
     const href = escapeHtml(`${base}/${encodeURIComponent(post.slug)}${archiveContext}`);
@@ -81,7 +117,7 @@ function renderBlogList(posts, lang = "es", pagination = {}) {
   const previous = page > 1 ? `<a class="ghost-button" rel="prev" href="${escapeHtml(url(page - 1))}">${english ? "Newer articles" : "Artículos más recientes"}</a>` : "";
   const next = pagination.hasNext ? `<a class="ghost-button" rel="next" href="${escapeHtml(url(page + 1))}">${english ? "Older articles" : "Artículos anteriores"}</a>` : "";
   const navigation = previous || next ? `<nav class="blog-pagination" aria-label="${english ? "Article archive" : "Archivo de artículos"}">${previous}<span>${english ? "Page" : "Página"} ${page}</span>${next}</nav>` : "";
-  return `${tabs}<section class="public-blog-grid" id="publicBlogList" data-server-rendered="true">${cards || empty}</section>${navigation}`;
+  return `${tabs}<section class="public-blog-grid" id="publicBlogList" data-server-rendered="true">${cards || empty}</section>${navigation}${credits.size ? `<footer class="blog-credits">${[...credits].join("")}</footer>` : ""}`;
 }
 
-module.exports = { editorialCover, blogArchiveHref, blogHasEnglishSql, blogListQuery, normalizeBlogPagination, paginateBlogRows, renderBlogList };
+module.exports = { editorialCover, editorialCredit, blogArchiveHref, blogHasEnglishSql, blogListQuery, normalizeBlogPagination, paginateBlogRows, renderBlogList };

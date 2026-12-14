@@ -1,12 +1,15 @@
 (function () {
   "use strict";
   const logo = document.querySelector("[data-gold-logo]");
+  let shineFrame, shineTimer;
   function shine() {
     if (!logo) return;
+    cancelAnimationFrame(shineFrame);
+    clearTimeout(shineTimer);
     logo.classList.remove("is-gold-shining");
-    requestAnimationFrame(() => {
+    shineFrame = requestAnimationFrame(() => {
       logo.classList.add("is-gold-shining");
-      setTimeout(() => logo.classList.remove("is-gold-shining"), 1000);
+      shineTimer = setTimeout(() => logo.classList.remove("is-gold-shining"), 1300);
     });
   }
   try {

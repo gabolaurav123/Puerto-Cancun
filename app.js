@@ -18,6 +18,11 @@ const keys = {
 const fallbackImage = "/assets/photo-unavailable.svg";
 
 const fallbackIcons = {
+  send: '<path d="M3 10 21 3l-7 18-3-8-8-3Zm8 3L21 3"/>',
+  "clipboard-check": '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 13l3 3 5-6"/>',
+  "log-in": '<path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M3 12h13m-5-5 5 5-5 5"/>',
+  images: '<rect x="6" y="3" width="16" height="15" rx="2"/><path d="M2 7v12a2 2 0 0 0 2 2h14M6 15l4-4 4 4 4-5 4 4"/><circle cx="11" cy="7" r="1"/>',
+  download: '<path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/>',
   star: '<path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L3 9.6l6.2-.9z"/>',
   "message-circle-more": '<path d="M21 11.5a9 9 0 0 1-9 9 10 10 0 0 1-4.1-.9L3 21l1.4-4.7A9 9 0 1 1 21 11.5Z"/><path d="M8 11.5h.01m4 0h.01m4 0h.01"/>',
   pencil: '<path d="m4 15 11-11 5 5L9 20l-6 1zM13 6l5 5"/>',
@@ -616,27 +621,14 @@ function mapQueryFromForm(form) {
   const latitude = formField(form, "latitude")?.value;
   const longitude = formField(form, "longitude")?.value;
   if (latitude && longitude) return `${latitude},${longitude}`;
-  const parts = [
-    formField(form, "address")?.value,
-    formField(form, "location")?.value,
-    formField(form, "neighborhood")?.value,
-    formField(form, "zone")?.value,
-    formField(form, "city")?.value,
-    formField(form, "state")?.value,
-  ].filter(Boolean);
-  return parts.join(", ") || "Cancun, Quintana Roo";
+  return mapAddressQueryFromForm(form) || "Cancun, Quintana Roo";
 }
 
 function mapAddressQueryFromForm(form) {
   if (!form) return "";
-  return [
-    formField(form, "address")?.value,
-    formField(form, "location")?.value,
-    formField(form, "neighborhood")?.value,
-    formField(form, "zone")?.value,
-    formField(form, "city")?.value,
-    formField(form, "state")?.value,
-  ].filter(Boolean).join(", ");
+  const parts = ["address", "location", "neighborhood", "zone", "city", "state"]
+    .map(name => formField(form, name)?.value?.trim()).filter(Boolean);
+  return [...new Set(parts)].join(", ");
 }
 
 function setMapStatus(picker, message, isError = false) {
@@ -1109,7 +1101,7 @@ function bindMapPickers() {
       const field = form?.elements[name];
       const schedule = () => {
         if (name === "location" && formField(form, "address")?.type === "hidden") formField(form, "address").value = field.value;
-        scheduleMapAddressGeocode(picker);
+        if (!picker.closest("[data-guest-optional-map]:not([open])")) scheduleMapAddressGeocode(picker);
       };
       field?.addEventListener("input", schedule);
       field?.addEventListener("change", schedule);
@@ -2813,9 +2805,10 @@ function sellerPanelUrl(user = state.session) {
 }
 
 async function openSellerAccess(tab = "register") {
+  if (!$("#sellerOptionsModal") || $("#sellerOptionsModal").hidden) sellerOptionsReturnFocus = document.activeElement?.closest("[hidden]") ? guestSaleReturnFocus : document.activeElement;
   rememberSellerContext(true);
   closeSellerOptions();
-  if (!state.session) { openAuth(tab); return; }
+  if (!state.session) { openAuth(tab, true); return; }
   await showPanel();
   if (state.session?.role === "seller") setSellerSection("sale");
 }
@@ -2843,9 +2836,34 @@ function applySellerContext(form) {
 }
 
 let sellerOptionsReturnFocus = null;
-function openSellerOptions(event) {
+let resumeGuestSale = false;
+
+async function backToSellerOptions() {
+  const guest = !$("#guestSaleModal").hidden;
+  if (guest) {
+    if ($("#guestSaleForm").dataset.submitting === "true") return;
+    resumeGuestSale = !$("#guestSaleForm").dataset.submitted;
+    closeGuestSale();
+  } else {
+    const fromDraft = $("#authModal").dataset.guestDraft;
+    closeAuth();
+    if (fromDraft) {
+      delete $("#authModal").dataset.guestDraft;
+      const draft = await readPersistentDraft("pcc.guest-publishing-draft.v1");
+      if (draft?.savedAt === fromDraft) await deletePersistentDraft("pcc.guest-publishing-draft.v1");
+      resumeGuestSale = true;
+    }
+  }
+  openSellerOptions(null, true);
+  if (guest) $("#sellerOptionsModal [data-open-guest-sale]")?.focus({ preventScroll:true });
+}
+
+function openSellerOptions(event, returning = false) {
   event?.preventDefault?.();
-  sellerOptionsReturnFocus = $("#mainNav")?.classList.contains("open") ? $("#menuToggle") : event?.currentTarget || document.activeElement;
+  if (!returning) {
+    resumeGuestSale = false;
+    sellerOptionsReturnFocus = $("#mainNav")?.classList.contains("open") ? $("#menuToggle") : event?.currentTarget || document.activeElement;
+  }
   rememberSellerContext(true);
   closeMobileNav();
   if (state.session?.role === "seller") { void showPanel().then(() => setSellerSection("sale")); return; }
@@ -2896,8 +2914,11 @@ let guestSaleReturnFocus = null;
 function openGuestSale(trigger = document.activeElement) {
   guestSaleReturnFocus = trigger?.closest("#sellerOptionsModal") ? sellerOptionsReturnFocus : trigger;
   closeSellerOptions();
-  resetGuestSaleForm();
+  if (!trigger?.closest("#sellerOptionsModal") || !resumeGuestSale) resetGuestSaleForm();
+  sellerOptionsReturnFocus = guestSaleReturnFocus;
+  resumeGuestSale = false;
   $("#guestSaleModal").hidden = false;
+  $("#guestSaleModal .guest-sale-modal").scrollTop = 0;
   document.body.classList.add("modal-open");
   $("#guestSaleForm [name=operation]")?.focus({ preventScroll: true });
   refreshIcons();
@@ -2953,6 +2974,7 @@ async function registerGuestProperty() {
   await writePersistentDraft("pcc.guest-publishing-draft.v1", draft);
   closeGuestSale();
   await openSellerAccess("register");
+  $("#authModal").dataset.guestDraft = draft.savedAt;
   if (fields.email && $("#registerForm") && !$("#registerForm").email.value) $("#registerForm").email.value = fields.email;
 }
 
@@ -3031,6 +3053,10 @@ function openGuestWhatsApp(url) {
 }
 
 async function openDetailedSale() {
+  if (resumeGuestSale && !state.session && $("#guestSaleForm [name=location]")?.value.trim()) {
+    await registerGuestProperty();
+    return;
+  }
   closeSellerOptions();
   rememberSellerContext(true);
   if (state.session?.role === "seller") {
@@ -3042,7 +3068,7 @@ async function openDetailedSale() {
     showToast(state.lang === "en" ? "Seller accounts use the guided listing form." : "El formulario acompañado está disponible para cuentas de vendedor.");
     return;
   }
-  openAuth("register");
+  openAuth("register", true);
 }
 
 function tourRequestSubmit(event) {
@@ -9392,11 +9418,15 @@ function containDialogFocus(event, dialog) {
     first.focus();
   }
 }
-function openAuth(tab = "login") {
+function openAuth(tab = "login", fromSeller = false) {
+  const back = $("#authModal [data-back-seller-options]");
+  if (back) back.hidden = !fromSeller;
+  delete $("#authModal").dataset.guestDraft;
   rememberSellerContext();
   authReturnFocus = $("#mainNav").classList.contains("open") ? $("#menuToggle") : document.activeElement;
   closeMobileNav();
   $("#authModal").hidden = false;
+  $("#authModal .auth-modal").scrollTop = 0;
   document.body.classList.add("modal-open");
   switchAuthTab(tab);
   $("#authClose").focus({ preventScroll: true });
@@ -12660,6 +12690,7 @@ function bindEvents() {
   $("#forgotForm")?.addEventListener("submit", forgotPasswordSubmit);
   $("#resetPasswordForm")?.addEventListener("submit", resetPasswordSubmit);
 
+  $$('[data-back-seller-options]').forEach(element => element.addEventListener("click", backToSellerOptions));
   $$('[data-open-seller-options]').forEach((element) => element.addEventListener("click", openSellerOptions));
   $$('[data-open-guest-sale]').forEach((element) => element.addEventListener("click", (event) => {
     event.preventDefault();
@@ -13929,71 +13960,184 @@ function bindEvents() {
   $("#whatsappButton")?.addEventListener("click", openGeneralWhatsApp);
 }
 
+// Fixed nominal rate, monthly payments. Keep full precision until display or CSV.
+function projectMortgage({ price, downPayment, downMode, annualRate, years, extra, annualInsurance, notaryPercent, commissionPercent, closingCosts }) {
+  const down = downMode === "amount" ? downPayment : price * downPayment / 100;
+  const principal = price - down;
+  const months = years * 12;
+  const rate = annualRate / 1200;
+  const payment = rate ? principal * rate / -Math.expm1(-months * Math.log1p(rate)) : principal / months;
+  const notary = price * notaryPercent / 100;
+  const commission = principal * commissionPercent / 100;
+  const initial = down + notary + commission + closingCosts;
+  const insurance = annualInsurance / 12;
+  const schedule = [], annual = [];
+  let balance = principal, interest = 0;
+  for (let index = 0; index < months && balance > 0; index++) {
+    const charge = rate * balance;
+    const paid = payment + extra - charge;
+    const capital = index === months - 1 || paid >= balance - 1e-7 ? balance : paid;
+    balance -= capital;
+    interest += charge;
+    schedule.push({ period: index + 1, capital, interest: charge, balance });
+    if (index % 12 === 0) annual.push({ period: annual.length + 1, capital: 0, interest: 0 });
+    const row = annual.at(-1);
+    row.capital += capital;
+    row.interest += charge;
+    row.balance = balance;
+  }
+  return { down, principal, initial, notary, commission, payment, insurance, interest, annual, schedule,
+    monthsSaved: months - schedule.length, saved: Math.max(0, payment * months - principal - interest),
+    firstPayment: schedule[0].capital + schedule[0].interest + insurance,
+    total: initial + principal + interest + insurance * schedule.length };
+}
+
 function initializeMortgageCalculator() {
   const form = $("#mortgageCalculatorForm");
+  if (!form) return;
+  const t = (es, en) => state.lang === "en" ? en : es;
   const output = $("#mortgageResults");
-  const tableOutput = $("#mortgageAmortization");
-  if (!form || !output) return;
-  const calculate = () => {
-    const price = Math.max(0, Number(form.price.value || 0));
-    const downPercent = Math.min(95, Math.max(0, Number(form.downPayment.value || 0)));
-    const annualRate = Math.max(0, Number(form.annualRate.value || 0)) / 100;
-    const years = Math.max(1, Number(form.years.value || 1));
-    const notaryPercent = Math.max(0, Number(form.notaryPercent?.value || 0));
-    const commissionPercent = Math.max(0, Number(form.commissionPercent?.value || 0));
-    const annualInsurance = Math.max(0, Number(form.annualInsurance?.value || 0));
-    const closingCosts = Math.max(0, Number(form.closingCosts?.value || 0));
-    const downAmount = price * (downPercent / 100);
-    const principal = price - downAmount;
-    const months = years * 12;
-    const monthlyRate = annualRate / 12;
-    const payment = monthlyRate
-      ? principal * (monthlyRate * (1 + monthlyRate) ** months) / ((1 + monthlyRate) ** months - 1)
-      : principal / months;
-    const insuranceMonthly = annualInsurance / 12;
-    const total = payment * months;
-    const notaryCosts = price * (notaryPercent / 100);
-    const commission = principal * (commissionPercent / 100);
-    const initialOutlay = downAmount + notaryCosts + commission + closingCosts;
-    const format = (value) => `USD $${new Intl.NumberFormat(state.lang === "en" ? "en-US" : "es-MX", { maximumFractionDigits: 0 }).format(value)}`;
-    output.innerHTML = `
-      <article><span>${state.lang === "en" ? "Down payment" : "Enganche"}</span><strong>${escapeHtml(format(downAmount))}</strong></article>
-      <article><span>${state.lang === "en" ? "Notary costs and taxes" : "Gastos notariales e impuestos"}</span><strong>${escapeHtml(format(notaryCosts))}</strong></article>
-      <article><span>${state.lang === "en" ? "Origination commission" : "Comisión de apertura"}</span><strong>${escapeHtml(format(commission))}</strong></article>
-      <article><span>${state.lang === "en" ? "Estimated initial outlay" : "Desembolso inicial estimado"}</span><strong>${escapeHtml(format(initialOutlay))}</strong></article>
-      <article><span>${state.lang === "en" ? "Financed amount" : "Monto financiado"}</span><strong>${escapeHtml(format(principal))}</strong></article>
-      <article><span>${state.lang === "en" ? "Mortgage monthly payment" : "Mensualidad hipotecaria"}</span><strong>${escapeHtml(format(payment))}</strong></article>
-      <article><span>${state.lang === "en" ? "Monthly payment with insurance" : "Mensualidad con seguros"}</span><strong>${escapeHtml(format(payment + insuranceMonthly))}</strong></article>
-      <article><span>${state.lang === "en" ? "Estimated interest" : "Intereses estimados"}</span><strong>${escapeHtml(format(Math.max(0, total - principal)))}</strong></article>
-    `;
-    if (!tableOutput) return;
-    let balance = principal;
-    const rows = [];
-    for (let year = 1; year <= years; year += 1) {
-      let annualPrincipal = 0;
-      let annualInterest = 0;
-      for (let month = 0; month < 12 && balance > 0.01; month += 1) {
-        const interest = monthlyRate ? balance * monthlyRate : 0;
-        const principalPayment = Math.min(balance, Math.max(0, payment - interest));
-        annualInterest += interest;
-        annualPrincipal += principalPayment;
-        balance = Math.max(0, balance - principalPayment);
-      }
-      rows.push(`<tr><th scope="row"><span>${state.lang === "en" ? "Year" : "Año"}</span>${year}</th><td data-label="${state.lang === "en" ? "Principal" : "Capital"}">${escapeHtml(format(annualPrincipal))}</td><td data-label="${state.lang === "en" ? "Interest" : "Interés"}">${escapeHtml(format(annualInterest))}</td><td data-label="${state.lang === "en" ? "Balance" : "Saldo"}">${escapeHtml(format(balance))}</td></tr>`);
+  const amortization = $("#mortgageAmortization");
+  const period = $("#loanPeriod");
+  const el = form.elements;
+  const exchange = state.config.currencyExchange;
+  const marketRate = Number(exchange?.rate);
+  const number = new Intl.NumberFormat(t("es-MX", "en-US"), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let currency = "USD", downMode = "percent", page = 0, result;
+  const money = value => `${currency} $${number.format(value)}`;
+  const roundToCents = value => Number(value.toFixed(2));
+  const monetaryFields = () => ["price", "annualInsurance", "closingCosts", "extra", ...(downMode === "amount" ? ["downPayment"] : [])];
+  const scenarios = {};
+  const fxAvailable = () => el.fx.validity.valid && Number(el.fx.value) > 0;
+  function updateCurrencyInfo() {
+    form.querySelectorAll("[data-loan-unit]").forEach(item => { item.textContent = currency; });
+    $("#loanExchangeNote").textContent = fxAvailable()
+      ? `1 USD = ${el.fx.value} MXN · ${t("Ajustar", "Edit")}`
+      : t("Indica un tipo de cambio para convertir", "Enter an exchange rate to convert");
+    const fromBank = fxAvailable() && Number(el.fx.value) === marketRate && exchange?.date;
+    $("#loanRateSource").textContent = fromBank
+      ? `${t("Último dato disponible", "Last available rate")} · ${exchange.date} · Banco de México / Frankfurter`
+      : t("Con tipo de cambio se convierten los importes al cambiar de moneda. Sin él, cada moneda se calcula por separado.", "Enter a rate to convert amounts when switching currency. Otherwise each currency is calculated separately.");
+  }
+  function switchCurrency() {
+    const next = el.currency.value;
+    if (currency === next) return;
+    const fields = monetaryFields();
+    scenarios[currency] = Object.fromEntries(fields.map(key => [key, el[key].value]));
+    const factor = next === "MXN" ? Number(el.fx.value) : 1 / Number(el.fx.value);
+    for (const key of fields) {
+      el[key].value = fxAvailable()
+        ? (el[key].value === "" ? "" : roundToCents(Number(el[key].value) * factor))
+        : scenarios[next]?.[key] ?? (key === "price" ? "" : 0);
     }
-    tableOutput.innerHTML = `<div class="mortgage-amortization-heading">
-        <div><span class="seo-eyebrow">${state.lang === "en" ? "PAYMENT PROJECTION" : "PROYECCIÓN DE PAGOS"}</span><h3>${state.lang === "en" ? "Annual amortization" : "Amortización anual"}</h3><p>${state.lang === "en" ? "See how principal, interest and the outstanding balance change each year." : "Consulta cómo cambian el capital, los intereses y el saldo pendiente cada año."}</p></div>
-        <dl class="mortgage-table-summary"><div><dt>${state.lang === "en" ? "Term" : "Plazo"}</dt><dd>${years} ${state.lang === "en" ? "years" : "años"}</dd></div><div><dt>${state.lang === "en" ? "Financed" : "Financiado"}</dt><dd>${escapeHtml(format(principal))}</dd></div><div><dt>${state.lang === "en" ? "Annual rate" : "Tasa anual"}</dt><dd>${escapeHtml(`${(annualRate * 100).toFixed(2)}%`)}</dd></div></dl>
+    currency = next;
+    updateCurrencyInfo();
+  }
+  const rows = () => period.value === "month" ? result.schedule : result.annual;
+  const columns = () => [
+    period.value === "month" ? t("Mes","Month") : t("Año","Year"),
+    t("Capital","Principal"), t("Interés","Interest"), t("Saldo","Balance")
+  ];
+  const pageSize = 5;
+  function renderRows() {
+    if (!result) return;
+    const data = rows();
+    const start = page * pageSize;
+    const visible = data.slice(start, start + pageSize);
+    const format = value => Math.round(value).toLocaleString(t("es-MX", "en-US"));
+    $("#loanRows").innerHTML = `<div class="mortgage-table-wrap">
+      <table class="mortgage-table"><caption>${currency} · ${t("Importes redondeados, sin seguros", "Rounded amounts, excluding insurance")}</caption>
+      <thead><tr>${columns().map(col => `<th scope="col">${col}</th>`).join("")}</tr></thead>
+      <tbody>${visible.map(row => `<tr><th scope="row">${row.period}</th><td>${format(row.capital)}</td><td>${format(row.interest)}</td><td>${format(row.balance)}</td></tr>`).join("")}</tbody></table></div>`;
+    $("#loanPage").textContent = `${start + 1}–${start + visible.length} / ${data.length}`;
+    $("#loanPrevious").disabled = !page;
+    $("#loanNext").disabled = start + visible.length >= data.length;
+  }
+  function calculate() {
+    const input = Object.fromEntries(new FormData(form));
+    for (const key of Object.keys(input)) if (!["currency", "downMode"].includes(key)) input[key] = Number(input[key]);
+    const badDown = input.downPayment >= (downMode === "amount" ? input.price : 100);
+    el.downPayment.setCustomValidity(badDown ? t("El enganche debe ser menor al precio.", "Down payment must be lower than the price.") : "");
+    el.price.setCustomValidity(input.price > 0 ? "" : t("Introduce un precio mayor que cero.", "Enter a price above zero."));
+    const invalid = form.querySelector(":invalid");
+    if (invalid) {
+      result = null;
+      amortization.hidden = true;
+      output.innerHTML = `<p class="loan-error">${escapeHtml(invalid.validationMessage)}</p>`;
+      return;
+    }
+    result = projectMortgage(input);
+    const item = (label, value) => `<div><dt>${label}</dt><dd>${money(value)}</dd></div>`;
+    const expanded = output.querySelector("details")?.open;
+    output.innerHTML = `<div class="loan-highlight">
+        <span>${t("Mensualidad estimada", "Estimated monthly payment")}</span>
+        <strong>${money(result.firstPayment)}</strong>
+        <small>${input.extra ? t("Con seguro y abono extra", "Including insurance and extra principal") : t("Con seguro", "Including insurance")} · ${result.schedule.length} ${result.schedule.length === 1 ? t("mes","month") : t("meses","months")}</small>
       </div>
-      <div class="mortgage-table-wrap"><table class="mortgage-table"><thead><tr><th>${state.lang === "en" ? "Year" : "Año"}</th><th>${state.lang === "en" ? "Principal paid" : "Capital pagado"}</th><th>${state.lang === "en" ? "Interest paid" : "Interés pagado"}</th><th>${state.lang === "en" ? "Remaining balance" : "Saldo restante"}</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
-      <p class="mortgage-disclaimer">${state.lang === "en" ? "Reference estimate only. Rates, taxes, insurance and fees vary by institution, property and transaction." : "Estimación exclusivamente referencial. Las tasas, impuestos, seguros y comisiones varían según institución, inmueble y operación."}</p>`;
-  };
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
+      <dl class="mortgage-table-summary">
+        ${item(t("Crédito","Loan amount"),result.principal)}
+        ${item(t("Desembolso inicial","Cash at closing"),result.initial)}
+        ${item(t("Intereses totales","Total interest"),result.interest)}
+        ${item(t("Costo total con gastos","Total incl. costs"),result.total)}
+      </dl>
+      ${input.extra ? `<p class="loan-savings">${t("Ahorro en intereses","Interest savings")} <b>${money(result.saved)}</b> · ${result.monthsSaved} ${t("meses menos","months sooner")}</p>` : ""}
+      <details ${expanded ? "open" : ""}><summary>${t("Desglose de pagos", "Payment breakdown")}</summary>
+        <dl class="mortgage-table-summary">
+          ${item(t("Enganche","Down payment"),result.down)}
+          ${item(t("Notaría e impuestos","Notary and tax"),result.notary)}
+          ${item(t("Apertura","Origination"),result.commission)}
+          ${item(t("Avalúo y cierre","Appraisal and closing"),input.closingCosts)}
+          ${item(t("Mensualidad base","Base monthly payment"),result.payment)}
+          ${item(t("Seguro mensual","Monthly insurance"),result.insurance)}
+          ${item(t("Abono extra del primer mes","First month's extra payment"),Math.max(0,result.firstPayment-result.payment-result.insurance))}
+        </dl>
+      </details>`;
+    amortization.hidden = false;
+    page = 0;
+    renderRows();
+  }
+  form.addEventListener("input", event => {
+    if (event.target.name === "currency") switchCurrency();
+    if (event.target === el.fx) updateCurrencyInfo();
+    if (event.target === el.downMode) {
+      const price = Number(el.price.value);
+      downMode = el.downMode.value;
+      if (price > 0 && el.downPayment.value !== "") {
+        const value = Number(el.downPayment.value);
+        el.downPayment.value = downMode === "amount" ? roundToCents(price * value / 100) : Number((100 * value / price).toFixed(6));
+      }
+    }
     calculate();
   });
-  form.addEventListener("input", calculate);
-  calculate();
+  form.addEventListener("invalid", event => { const panel = event.target.closest("details"); if (panel) panel.open = true; }, true);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    calculate();
+    output.focus({preventScroll:true});
+    output.scrollIntoView({ block:"nearest" });
+  });
+  function reset() {
+    currency = el.currency.value;
+    downMode = el.downMode.value;
+    delete scenarios.USD; delete scenarios.MXN;
+    el.fx.value = Number.isFinite(marketRate) && marketRate > 0 ? marketRate : "";
+    updateCurrencyInfo();
+    calculate();
+  }
+  form.addEventListener("reset", () => queueMicrotask(reset));
+  period.addEventListener("change", () => { page = 0; renderRows(); });
+  $("#loanNext").addEventListener("click", () => { page++; renderRows(); });
+  $("#loanPrevious").addEventListener("click", () => { page--; renderRows(); });
+  $("#loanCsv").addEventListener("click", () => {
+    const header = columns().map((name,i) => i ? `${name} (${currency})` : name);
+    const csv = [header, ...rows().map(r => [r.period,r.capital.toFixed(2),r.interest.toFixed(2),r.balance.toFixed(2)])].map(row => row.join(",")).join("\r\n");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\uFEFF",csv], {type:"text/csv;charset=utf-8"}));
+    link.download = `${t("amortizacion","amortization")}-${currency}-${period.value}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  reset();
 }
 
 function renderCurrencyExchange() {

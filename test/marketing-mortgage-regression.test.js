@@ -79,7 +79,7 @@ test("la composición institucional produce una imagen válida con datos comerci
 });
 
 test("la amortización tiene tabla legible, resumen y adaptación móvil", () => {
-  assert.match(appSource, /mortgage-amortization-heading/);
+  assert.match(appSource, /#mortgageAmortization/);
   assert.match(appSource, /mortgage-table-summary/);
   assert.match(appSource, /class="mortgage-table"/);
   assert.match(stylesSource, /\.mortgage-table-wrap/);

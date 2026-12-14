@@ -71,7 +71,7 @@ function editor(property) {
     api: async (url, options) => { if (!options) return {}; requests.push({ url, ...copy(options) }); return { property: property || { id: "created", status: "draft" } }; },
   };
   for (const name of ["resetListingForm", "setSelectedDevelopmentPropertyIds", "applyListingDevelopmentLocation", "updateMapPickerForForm", "updateListingImagePreview", "clearListingVideoObjectUrl", "renderListingVideoPreview", "renderListingKeywordChips", "updateListingDescriptionCounter", "setListingQualityPreview", "restoreListingDraft", "saveListingDraft", "setButtonLoading", "updateFormProgress", "clearListingDraft", "renderAdminListingFilters", "renderAdminListings", "renderProperties", "renderStats", "showToast", "restoreListingReturnContext", "renderDevelopmentPropertyLinker"]) bindings[name] = () => {};
-  const runtime = extract(app, ["editListing", "listingSubmit", "configureListingFormMode", "listingEditorTitle", "googleMapsSearchUrl", "mapQueryFromForm"], bindings);
+  const runtime = extract(app, ["editListing", "listingSubmit", "configureListingFormMode", "listingEditorTitle", "googleMapsSearchUrl", "mapQueryFromForm", "mapAddressQueryFromForm"], bindings);
   if (property) runtime.editListing(property.id);
   return { ...runtime, field, form, state, requests, messages,
     submit: () => runtime.listingSubmit({ preventDefault() {}, currentTarget: form, submitter: submit }) };

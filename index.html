@@ -3105,7 +3105,10 @@
 
     <div class="modal-backdrop" id="guestSaleModal" hidden>
       <section class="modal-card guest-sale-modal" role="dialog" aria-modal="true" aria-labelledby="guestSaleTitle">
-        <button class="modal-close" type="button" data-close-guest-sale aria-label="Cerrar"><i data-lucide="x"></i></button>
+        <div class="seller-flow-controls">
+          <button type="button" class="seller-back" data-back-seller-options><i data-lucide="arrow-left"></i><span data-i18n="sellerBackChoices">Volver a opciones</span></button>
+          <button class="modal-close" type="button" data-close-guest-sale aria-label="Cerrar"><i data-lucide="x"></i></button>
+        </div>
         <form id="guestSaleForm" class="stacked-form">
           <section>
             <span class="eyebrow" data-i18n="guestSaleEyebrow">ANUNCIO SIN REGISTRO</span>
@@ -3130,6 +3133,25 @@
             <input name="zone" type="hidden" />
             <input name="neighborhood" type="hidden" />
             <input name="address" type="hidden" />
+            <details data-guest-optional-map>
+              <summary><i data-lucide="map-pin"></i><span data-i18n="guestOptionalMap">Precisar ubicación en el mapa (opcional)</span></summary>
+              <div class="map-picker guest-map-picker" data-map-picker>
+                <div class="map-picker-copy">
+                  <div><h3 data-i18n="mapPickerTitle">Ubicación en mapa</h3><p data-i18n="mapPickerCopy">Busca una dirección o mueve el pin para confirmar la ubicación.</p></div>
+                  <div class="map-actions">
+                    <button class="ghost-button" type="button" data-geocode-address><i data-lucide="search"></i><span data-i18n="locateAddress">Ubicar dirección</span></button>
+                    <button class="ghost-button" type="button" data-use-current-location><i data-lucide="crosshair"></i><span data-i18n="useCurrentLocation">Usar mi ubicación</span></button>
+
+                  </div>
+                </div>
+                <iframe title="Mapa de ubicación" loading="lazy" referrerpolicy="no-referrer-when-downgrade" data-map-frame></iframe>
+                <div class="interactive-map-canvas" data-map-canvas hidden aria-label="Selector interactivo de ubicación"></div>
+                <input name="latitude" type="hidden" data-map-lat />
+                <input name="longitude" type="hidden" data-map-lng />
+                <input name="mapPlace" type="hidden" data-map-place />
+                <p class="map-help" data-i18n="guestMapHelp">Toca el mapa o arrastra el pin para precisar la ubicación.</p>
+              </div>
+            </details>
             <h3 data-i18n="contactPreferenceTitle">¿Por dónde prefieres que te contactemos?</h3>
             <div class="contact-method-options">
               <label><input type="radio" name="preferredContact" value="whatsapp" checked /><span><i data-lucide="message-circle"></i><b>WhatsApp</b></span></label>
@@ -3138,31 +3160,12 @@
             <label data-guest-contact-field="email" hidden><span data-i18n="email">Dirección de correo</span><input name="email" type="email" autocomplete="email" disabled /></label>
             <p class="guest-whatsapp-hint" data-guest-contact-field="whatsapp" data-i18n="guestWhatsAppHint">No necesitamos tu número: al continuar abrirás WhatsApp con los datos de tu propiedad.</p>
             <details data-guest-optional-details>
-              <summary data-i18n="guestOptionalDetails">Añadir información o fotos (opcional)</summary>
+              <summary><i data-lucide="images"></i><span data-i18n="guestOptionalDetails">Añadir información o fotos (opcional)</span></summary>
               <label><span data-i18n="guestOptionalTitle">Título de la propiedad (opcional)</span><input name="title" maxlength="180" /></label>
               <label><span data-i18n="guestOptionalName">Tu nombre (opcional)</span><input name="name" maxlength="110" autocomplete="name" /></label>
               <label><span data-i18n="optionalDescription">Descripción opcional</span><textarea name="description" rows="3" maxlength="4000" data-i18n-placeholder="guestDescriptionPlaceholder" placeholder="Agrega solo la información que ya tengas disponible"></textarea></label>
               <label class="file-field"><span data-i18n="guestImages">Imágenes de la propiedad (opcionales)</span><input name="imageFile" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" multiple /><small data-i18n="guestImagesHelp">Hasta 3 fotos para empezar. Con una cuenta puedes preparar una galería más completa.</small></label>
               <div class="image-preview" id="guestSaleImagePreview" hidden><div class="image-preview-header"><span data-i18n="selectedImage">Imágenes seleccionadas</span><button class="text-button danger" type="button" id="clearGuestSaleImages" data-i18n="removeImage">Quitar imágenes</button></div><div class="image-preview-grid"></div></div>
-              <details data-guest-optional-map>
-                <summary data-i18n="guestOptionalMap">Precisar ubicación en el mapa (opcional)</summary>
-            <div class="map-picker guest-map-picker" data-map-picker>
-              <div class="map-picker-copy">
-                <div><h3 data-i18n="mapPickerTitle">Ubicación en mapa</h3><p data-i18n="mapPickerCopy">Busca una dirección o mueve el pin para confirmar la ubicación.</p></div>
-                <div class="map-actions">
-                  <button class="ghost-button" type="button" data-geocode-address><i data-lucide="search"></i><span data-i18n="locateAddress">Ubicar dirección</span></button>
-                  <button class="ghost-button" type="button" data-use-current-location><i data-lucide="crosshair"></i><span data-i18n="useCurrentLocation">Usar mi ubicación</span></button>
-
-                </div>
-              </div>
-              <iframe title="Mapa de ubicación" loading="lazy" referrerpolicy="no-referrer-when-downgrade" data-map-frame></iframe>
-              <div class="interactive-map-canvas" data-map-canvas hidden aria-label="Selector interactivo de ubicación"></div>
-              <input name="latitude" type="hidden" data-map-lat />
-              <input name="longitude" type="hidden" data-map-lng />
-              <input name="mapPlace" type="hidden" data-map-place />
-              <p class="map-help" data-i18n="mapPickerHelp">La dirección y el punto del mapa se mantendrán sincronizados.</p>
-            </div>
-              </details>
             </details>
             <p class="guest-privacy-note" data-i18n="guestPrivacyNotice">Usaremos estos datos para revisar tu anuncio. Al continuar solicitas que te respondamos por el medio elegido.</p>
             <div class="form-actions"><button class="primary-button" type="submit"><i data-lucide="send"></i><span data-i18n="guestSubmitRequest">Continuar</span></button><button class="ghost-button" type="button" data-close-guest-sale data-i18n="cancel">Cancelar</button></div>
@@ -3189,6 +3192,7 @@
     <div class="modal-backdrop" id="authModal" hidden>
       <section class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
         <div class="auth-modal-controls">
+          <button type="button" class="seller-back" data-back-seller-options hidden><i data-lucide="arrow-left"></i><span data-i18n="sellerBackChoices">Volver a opciones</span></button>
           <button class="modal-close" type="button" id="authClose" aria-label="Close">
             <i data-lucide="x"></i>
           </button>

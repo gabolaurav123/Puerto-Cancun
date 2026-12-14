@@ -72,13 +72,13 @@ test("Spanish external shares preserve the original currency and retain contact 
   assert.ok(source.includes("includeContact"));
 });
 
-test("the mortgage calculator uses coherent USD inputs and results in both languages",()=>{
+test("the mortgage calculator switches currency independently from public prices in both languages",()=>{
   const {getPageByPath,renderSeoPage}=require("../seo-pages");
   for(const url of ["/calculadora-hipotecaria","/en/mortgage-calculator"]){
     const page=getPageByPath(url),html=renderSeoPage(url);
-    assert.match(html,/name="currency" type="hidden" value="USD"/);
-    assert.match(html,/name="price"[^>]+value="500000"/);assert.doesNotMatch(html,/<option value="MXN"/);
+    assert.match(html,/name="currency" value="USD" checked/);
+    assert.match(html,/name="price"[^>]+value="500000"/);assert.match(html,/name="currency" value="MXN"/);
   }
   const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8"),start=source.indexOf("function initializeMortgageCalculator()"),end=source.indexOf("\nfunction ",start+10);
-  const calculator=source.slice(start,end);assert.match(calculator,/`USD \$/);assert.doesNotMatch(calculator,/form\.currency\.value/);
+  const calculator=source.slice(start,end);assert.match(calculator,/switchCurrency\(\)/);assert.doesNotMatch(calculator,/state\.config\.currencyExchange\s*=/);
 });

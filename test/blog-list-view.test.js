@@ -70,3 +70,27 @@ test("an empty deep archive page still provides a way back and never invents a n
   assert.match(html, /href="\/en\/blog\?page=9"/);
   assert.doesNotMatch(html, /rel="next"/);
 });
+
+test("local articles are bound as data and use licensed photos without overriding uploaded covers", () => {
+  const { editorialCredit } = require("../blog-list-view");
+  for (const lang of ["es", "en"]) {
+    const { text, values } = blogListQuery({ lang, topic: "news" }, true);
+    assert.match(text, /jsonb_populate_recordset\(NULL::blog_posts, \$5::jsonb\)/);
+    assert.match(text, /cms.slug = local.slug/);
+    const items = JSON.parse(values[4]);
+    assert.equal(items.length, 3);
+    const covers = new Set();
+    for (const item of items) {
+      assert.ok(item.title_en && item.title_es && item.content_en !== item.content_es);
+      assert.match(item.source_links[0].url, /^https:\/\/(qroo|cancun)\.gob\.mx\//);
+      const post = { titleEs:item.title_es, titleEn:item.title_en, slug:item.slug };
+      const image = editorialCover(post);
+      assert.match(image, /^\/assets\/.+\.webp$/);
+      assert.ok(require("node:fs").existsSync(require("node:path").join(__dirname,"..",image)));
+      covers.add(image);
+      if (image.startsWith("/assets/blog-")) assert.match(editorialCredit(image,lang), /creativecommons.org\/licenses/);
+      assert.equal(editorialCover({...post,coverImage:"/media/blog/manual"}),"/media/blog/manual?w=720");
+    }
+    assert.equal(covers.size,3);
+  }
+});
