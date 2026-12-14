@@ -8,6 +8,7 @@ const vm = require("node:vm");
 const app = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
 const logic = app.slice(app.indexOf("function projectMortgage("), app.indexOf("function initializeMortgageCalculator("));
 const calculate = vm.runInNewContext(logic + "\nprojectMortgage");
+const { compareLoanTerms, loanBudget } = vm.runInNewContext(logic + "\n({compareLoanTerms, loanBudget})");
 const loan = { price: 300000, downMode: "percent", downPayment: 20, years: 20, annualRate: 6, extra: 0,
   annualInsurance: 1200, notaryPercent: 5, commissionPercent: 1, closingCosts: 800 };
 const sum = (rows, key) => rows.reduce((acc, row) => acc + row[key], 0);
@@ -50,8 +51,36 @@ test("monthly and annual projections reconcile, including a partial final year",
       for (const rows of [result.schedule, result.annual]) {
         near(sum(rows, "capital"), result.principal);
         near(sum(rows, "interest"), result.interest);
+        near(sum(rows, "paid"), result.total - result.initial);
+        near(sum(rows, "insurance"), result.insurance * result.schedule.length);
+        for (const row of rows) near(row.capital + row.interest + row.insurance, row.paid);
       }
       near(result.total, result.initial + result.principal + result.interest + result.insurance * result.schedule.length);
     }
   }
+});
+
+test("term choices include a custom year once and apply the same extra principal and expenses", () => {
+  for (const years of [1, 12, 20, 40]) {
+    const input = { ...loan, years, extra: 375 };
+    const plans = compareLoanTerms(input, calculate(input));
+    assert.equal(plans.filter(p => p.years === years).length, 1);
+    assert.equal(plans.length, years === 20 ? 4 : 5);
+    for (const plan of plans) {
+      const expected = calculate({ ...input, years:plan.years });
+      near(plan.payment, expected.firstPayment);
+      near(plan.interest, expected.interest);
+      near(plan.total, expected.total);
+      assert.equal(plan.months, expected.schedule.length);
+    }
+  }
+});
+
+test("budget uses the first payment including extra and insurance and treats a shortfall as negative", () => {
+  const payment = calculate({ ...loan, annualRate: 0, extra: 250 }).firstPayment;
+  assert.equal(loanBudget(payment, 0, 200), null);
+  const budget = loanBudget(payment, 3000, 2000);
+  near(budget.ratio, 45);
+  near(budget.remaining, -350);
+  near(loanBudget(payment * 18, 3000 * 18, 2000 * 18).ratio, budget.ratio);
 });

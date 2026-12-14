@@ -77,7 +77,8 @@ test("desarrollos usa un formulario reducido sin datos propios de una unidad", (
   assert.match(indexSource, /id="listingSubmitButton"/);
   assert.match(sharedCopy, /publishDevelopment: "Publicar desarrollo"/);
   assert.match(appSource, /resetButton\.hidden = false/);
-  assert.match(indexSource, /id="clearNewListing"/);
+  assert.equal(indexSource.match(/id="resetListingForm"/g)?.length, 1);
+  assert.doesNotMatch(indexSource, /id="clearNewListing"|editorClearAll/);
   assert.match(sharedCopy, /editorPublishDevelopment: "Publicar desarrollo"/);
   assert.match(appSource, /properties: \["properties", "properties"\]/);
   assert.match(appSource, /"new-development": \["properties"\]/);

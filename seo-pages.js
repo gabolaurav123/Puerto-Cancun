@@ -912,12 +912,25 @@ function mortgageCalculatorMarkup(english = false) {
           ${field("closingCosts",t("Avalúo y cierre", "Appraisal and closing")+' <b data-loan-unit></b>',800)}
         </div>
       </details>
+    <details class="loan-wide loan-costs loan-budget">
+      <summary>${t("Mi presupuesto mensual (opcional)", "My monthly budget (optional)")}</summary>
+      <div>
+        ${field("income", t("Ingreso neto mensual", "Monthly take-home pay")+' <b data-loan-unit></b>', "", 'max="1000000000000" autocomplete="off"')}
+        ${field("outgoings", t("Otros gastos y deudas", "Other expenses and debts")+' <b data-loan-unit></b>', "", 'max="1000000000000" autocomplete="off"')}
+      </div>
+      <small>${t("Incluye aquí tus gastos habituales, mantenimiento y predial mensual. Excluye el pago de esta hipoteca y el seguro ya indicado.", "Include regular expenses, maintenance and monthly property taxes. Exclude this mortgage payment and any insurance already entered.")}</small>
+    </details>
       <div class="loan-wide loan-actions">
         <button class="primary-button" type="submit">${t("Ver resultado", "View estimate")}</button>
         <button class="text-button" type="reset">${t("Restablecer", "Reset")}</button>
       </div>
     </form>
     <div id="mortgageResults" tabindex="-1" aria-live="polite"></div>
+    <details id="loanComparison" class="loan-wide" hidden>
+      <summary>${t("Comparar plazos", "Compare loan terms")}</summary>
+      <p>${t("Compara la misma tasa, el mismo enganche y los mismos abonos. Elige un plazo para actualizar la simulación.", "The interest rate, down payment and extra payments stay the same. Choose a term to update the estimate.")}</p>
+      <div id="loanTerms"></div>
+    </details>
     <details id="mortgageAmortization" class="loan-wide" hidden>
       <summary>${t("Tabla de amortización", "Amortization schedule")}</summary>
       <div class="loan-actions">
@@ -929,7 +942,9 @@ function mortgageCalculatorMarkup(english = false) {
       <div id="loanRows"></div>
       <div class="loan-actions">
         <button type="button" class="ghost-button" id="loanPrevious">${t("Anterior","Previous")}</button>
-        <output id="loanPage"></output>
+      <label class="loan-jump"><span class="visually-hidden">${t("Ir a un periodo", "Jump to a period")}</span>
+        <select id="loanJump"></select>
+      </label>
         <button type="button" class="ghost-button" id="loanNext">${t("Siguiente","Next")}</button>
       </div>
     </details>

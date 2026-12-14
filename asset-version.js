@@ -6,7 +6,7 @@ const path = require("node:path");
 
 // Explicit runtime sources only: never enumerate the checkout or read environment files.
 const RUNTIME_FILES = Object.freeze([
-  "admin-inventory-ui.js", "admin-inventory.css", "admin-quality-query.js",
+  "admin-inventory-ui.js", "admin-inventory-map.js", "admin-inventory.css", "admin-quality-query.js",
   "admin-easybroker.js", "admin-portal-directory.js", "portal-directory.js", "portal-directory-store.js",
   "easybroker-client.js", "easybroker-store.js", "db/easybroker-visibility.js",
   "ai-prompts.js", "app.js", "asset-version.js", "auth-utils.js",

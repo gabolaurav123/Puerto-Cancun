@@ -4078,6 +4078,9 @@ function adminCommandMarkup(query = "") {
     ["tasks", "list-checks", panelAllows("tasks", "write") ? (en ? "New task" : "Nueva tarea") : (en ? "Tasks" : "Tareas"), en ? "Open tasks and follow-up" : "Abrir seguimiento y tareas"],
     ["blog", "newspaper", panelAllows("blog", "write") ? (en ? "New article" : "Nuevo artículo") : (en ? "Blog articles" : "Artículos del blog"), en ? "View articles" : "Ver artículos"],
     ["properties", "home", en ? "Inventory" : "Inventario", en ? "Find listings" : "Buscar publicaciones"],
+    ["property-map", "map", t("propertyMapTitle"), en ? "Locate a property" : "Ubicar una propiedad"],
+    ["development-map", "map", t("developmentMapTitle"), en ? "Locate a development" : "Ubicar un desarrollo"],
+    ["external-property-map", "map", t("externalMapTitle"), en ? "Private inventory" : "Inventario privado"],
     ["mailing", "mail", en ? "Email" : "Correo", en ? "Prepare and send an email" : "Preparar y enviar un correo"],
     ["copilot", "sparkles", en ? "Open Copilot" : "Abrir Copilot", en ? "Get help using the panel" : "Consultar la guía del panel"],
   ];
@@ -4846,6 +4849,8 @@ function confirmDiscardExternalChanges() {
 function resetExternalPropertyForm() {
   const form = $("#externalPropertyForm");
   if (!form) return;
+  delete form.dataset.expectedUpdatedAt;
+  delete form.dataset.fromMap;
   cancelFormImageProcessing(form);
   form.reset();
   formField(form, "id").value = "";
@@ -4872,11 +4877,17 @@ function resetExternalPropertyForm() {
   setFormMessage($("#externalPropertyFormMessage"), "");
 }
 
-function editExternalProperty(id) {
-  const property = state.externalProperties.find((item) => item.id === id);
+function editExternalProperty(id, fromMap = null) {
+  const property = fromMap || state.externalProperties.find((item) => item.id === id);
   if (!property) return;
   setAdminSection("new-external-property");
+  if (state.adminSection !== "new-external-property") return;
   const form = $("#externalPropertyForm");
+  form.dataset.expectedUpdatedAt = property.updatedAt || "";
+  if (fromMap) {
+    form.dataset.fromMap = "true";
+    updateInventoryBackLinks();
+  }
   const contact = property.externalContact || {};
   const values = {
     id: property.id, title: property.titleEs, titleEn: property.titleEn, type: property.type,
@@ -4941,7 +4952,7 @@ async function externalPropertySubmit(event) {
     externalEmail: field("externalEmail").value, internalNotes: field("internalNotes").value,
     externalAdditionalInfo: field("externalAdditionalInfo").value,
     imageMetadata: normalizedImageMetadata(form.dataset.imageMetadata, images.length),
-    expectedUpdatedAt: id ? state.externalProperties.find((property) => property.id === id)?.updatedAt || null : null,
+    expectedUpdatedAt: id ? form.dataset.expectedUpdatedAt || state.externalProperties.find((property) => property.id === id)?.updatedAt || null : null,
   };
   if (id && form.dataset.mediaDirty !== "true") payload.preserveImages = true;
   else if (images.length) payload.images = images;
@@ -4962,7 +4973,7 @@ async function externalPropertySubmit(event) {
     await refreshExternalPropertyInventory({ resetPage: true });
     form.dataset.saving = "false";
     form.dataset.dirty = "false";
-    setAdminSection("external-properties");
+    setAdminSection(form.dataset.fromMap === "true" ? "external-property-map" : "external-properties");
     showToast(id ? (state.lang === "en" ? "External listing updated." : "Ficha externa actualizada.") :
       (state.lang === "en" ? "Listing saved to private inventory." : "Ficha guardada en el inventario privado."));
   } catch (error) {
@@ -8307,6 +8318,7 @@ function panelSectionAllowed(section) {
   if (section === "copilot") return panelAllows("copilot/query", "write");
   const routes = {
     easybroker: "easybroker", "property-search": "property-search", catalogs: "location-options",
+    "property-map": "properties", "development-map": "properties", "external-property-map": "external-properties",
     "property-files": "files", "development-files": "files", pdf: "documents", marketing: "instagram"
   };
   const route = routes[section] || adminResources[adminSectionResources[section]?.[0]]?.[0];
@@ -8525,8 +8537,25 @@ function canManageListings() {
   return user.id === "admin-prueba" || ["super_admin", "admin", "editor"].includes(user.internalRole) || user.permissions?.includes("properties:write");
 }
 
+function updateInventoryBackLinks() {
+  const externalBack = document.querySelector('[data-external-view="new-external-property"][data-admin-section-link]');
+  const internalBack = $("#listingReturnButton");
+  function setLabel(button, key) {
+    const label = button?.querySelector("span");
+    if (label) { label.dataset.i18n = key; label.textContent = t(key); }
+  }
+  if (externalBack) {
+    const fromMap = $("#externalPropertyForm")?.dataset.fromMap === "true";
+    externalBack.dataset.adminSectionLink = fromMap ? "external-property-map" : "external-properties";
+    setLabel(externalBack, fromMap ? "inventoryBackToMap" : "externalBack");
+  }
+  setLabel(internalBack, ["property-map","development-map"].includes(state.listingReturnContext?.section)
+    ? "inventoryBackToMap" : "editorBackToInventory");
+}
+
 function updateAdminShell() {
   if (!$("#adminPanel")) return;
+  updateInventoryBackLinks();
   $$("[data-role-hidden]").forEach(control => { control.hidden = false; delete control.dataset.roleHidden; });
   const section = state.adminSection || "dashboard";
   const manageAccess = state.session?.id === "admin-prueba" || ["admin", "super_admin"].includes(state.session?.internalRole);
@@ -8774,7 +8803,6 @@ function configureListingFormMode(section = state.adminSection) {
     resetButton.disabled = false;
     resetButton.dataset.i18n = editing ? (developmentMode ? "newDevelopment" : "newListing") : "editorClear";
     resetButton.textContent = editing ? listingEditorTitle(developmentMode, false) : t("editorClear");
-    if ($("#clearNewListing")) $("#clearNewListing").hidden = editing;
   }
   if (deleteButton) {
     deleteButton.hidden = !editing;
@@ -8794,7 +8822,7 @@ function captureListingReturnContext(section) {
   const list = $("#adminListings");
   state.listingReturnContext = {
     userId: state.session?.id,
-    section: fromList ? state.adminSection : section === "new-development" ? "developments" : "properties",
+    section: fromList || ["property-map","development-map"].includes(state.adminSection) ? state.adminSection : section === "new-development" ? "developments" : "properties",
     filters: fromList ? structuredClone(state.adminListingFilters || {}) : {},
     sort: state.adminListingSort,
     page: state.adminListingPage,
@@ -8812,7 +8840,7 @@ function restoreListingReturnContext(fallback = "properties", listingFilters) {
   const section = context?.section || fallback;
   setAdminSection(section, listingFilters);
   if (state.adminSection !== section) return false;
-  if (context) {
+  if (context && !["property-map","development-map"].includes(section)) {
     state.adminListingFilters = structuredClone(context.filters);
     state.adminListingSort = context.sort;
     if (context.page !== undefined) state.adminListingPage = context.page;
@@ -8925,6 +8953,8 @@ function setAdminSection(section, listingFilters) {
   }
   if (wasExternalForm && !opensExternalForm) resetExternalPropertyForm();
   if (opensListingForm && !wasListingForm) captureListingReturnContext(section);
+  if (globalThis.PccAdminMap?.isMap(previousSection)) globalThis.PccAdminMap.unmount(opensListingForm || opensExternalForm);
+  else if ((wasListingForm || wasExternalForm) && !globalThis.PccAdminMap?.isMap(section)) globalThis.PccAdminMap?.unmount();
   state.adminSection = section || "dashboard";
   if (opensListingForm && listingForm) {
     if (window.innerWidth <= 980) state.sidebarCollapsed = true;
@@ -9139,9 +9169,47 @@ function renderActiveAdminSection(section) {
   updateAdminShell();
 }
 
+function openAdminInventoryMap(section, navigation) {
+  const external = section === "external-property-map";
+  const user = state.session;
+  const active = () => navigation === adminNavigation && state.adminSection === section &&
+    state.session?.id === user.id && state.session.role === "admin" && panelSectionAllowed(section);
+  if (!active()) return;
+  window.PccAdminMap.mount($("#adminInventoryMap"), {
+    section, user: user.id, en: state.lang === "en", active, engine: window.PccCatalogMap, escape: escapeHtml,
+    developmentId: developmentRecordId, statusLabel: external ? externalPropertyStatusLabel : propertyStatusLabel,
+    editable: canManageListings(),
+    load: async () => {
+      if (external) return (await api("/api/admin/external-properties/map", { retry: false })).points;
+      if (!await readAdminResource("properties", undefined, true)) throw new Error("Inventory unavailable");
+      return state.properties;
+    },
+    edit: async (id, missing) => {
+      if (!active() || !canManageListings()) return;
+      try {
+        if (external) {
+          const data = await api(`/api/admin/external-properties/map?editId=${encodeURIComponent(id)}`, { retry: false });
+          if (!active() || data.property?.id !== id) return;
+          editExternalProperty(id, data.property);
+        } else editListing(id);
+        if (missing) {
+          const form = $(external ? "#externalPropertyForm" : "#listingForm");
+          const details = form.querySelector("[data-map-picker]")?.closest("details");
+          if (details && formField(form, "id").value === id) {
+            details.open = true;
+            details.querySelector("summary")?.focus({ preventScroll:true });
+            details.scrollIntoView({block:"start",behavior:"instant"});
+          }
+        }
+      } catch (error) { showToast(error.message, "error"); }
+    },
+  });
+}
+
 async function loadActiveAdminSection(section) {
   const navigation = ++adminNavigation;
   const userId = state.session?.id;
+  if (globalThis.PccAdminMap?.isMap(section)) return openAdminInventoryMap(section, navigation);
   await loadAdminResources(adminSectionResources[section] || [], section);
   if (navigation !== adminNavigation || section !== state.adminSection || state.session?.id !== userId || state.session?.role !== "admin") return;
   renderActiveAdminSection(section);
@@ -12946,6 +13014,7 @@ function bindEvents() {
     listingCloudTimers.clear();
     stopWhatsappPolling();
     await api("/api/auth/logout", { method: "POST" }).catch(() => null);
+    window.PccAdminMap?.unmount();
     state.session = null;
     state.csrfToken = "";
     state.requests = [];
@@ -13514,7 +13583,6 @@ function bindEvents() {
     formField(form, "title").focus();
   };
   $("#resetListingForm").addEventListener("click", clearEditor);
-  $("#clearNewListing")?.addEventListener("click", clearEditor);
   $("#editorDrafts")?.addEventListener("click", async () => {
     const form = $("#listingForm");
     if (form.dataset.dirty === "true" && !await saveListingProgress()) return;
@@ -14071,17 +14139,32 @@ function projectMortgage({ price, downPayment, downMode, annualRate, years, extr
     const capital = index === months - 1 || paid >= balance - 1e-7 ? balance : paid;
     balance -= capital;
     interest += charge;
-    schedule.push({ period: index + 1, capital, interest: charge, balance });
-    if (index % 12 === 0) annual.push({ period: annual.length + 1, capital: 0, interest: 0 });
+    schedule.push({ period: index + 1, capital, interest: charge, balance, insurance, paid: capital + charge + insurance });
+    if (index % 12 === 0) annual.push({ period: annual.length + 1, capital: 0, interest: 0, insurance: 0, paid: 0 });
     const row = annual.at(-1);
     row.capital += capital;
     row.interest += charge;
+    row.insurance += insurance;
+    row.paid += capital + charge + insurance;
     row.balance = balance;
   }
   return { down, principal, initial, notary, commission, payment, insurance, interest, annual, schedule,
     monthsSaved: months - schedule.length, saved: Math.max(0, payment * months - principal - interest),
     firstPayment: schedule[0].capital + schedule[0].interest + insurance,
     total: initial + principal + interest + insurance * schedule.length };
+}
+
+function loanBudget(payment, income, outgoings) {
+  if (!(income > 0)) return null;
+  return { ratio: 100 * payment / income, remaining: income - payment - outgoings };
+}
+
+function compareLoanTerms(input, current) {
+  const terms = [...new Set([10, 15, 20, 30, input.years])].sort((a, b) => a - b);
+  return terms.map(years => {
+    const plan = years === input.years ? current : projectMortgage({ ...input, years });
+    return { years, payment: plan.firstPayment, months: plan.schedule.length, interest: plan.interest, total: plan.total };
+  });
 }
 
 function initializeMortgageCalculator() {
@@ -14091,6 +14174,9 @@ function initializeMortgageCalculator() {
   const output = $("#mortgageResults");
   const amortization = $("#mortgageAmortization");
   const period = $("#loanPeriod");
+  const jump = $("#loanJump");
+  const comparison = $("#loanComparison");
+  const terms = $("#loanTerms");
   const el = form.elements;
   const exchange = state.config.currencyExchange;
   const marketRate = Number(exchange?.rate);
@@ -14098,7 +14184,7 @@ function initializeMortgageCalculator() {
   let currency = "USD", downMode = "percent", page = 0, result;
   const money = value => `${currency} $${number.format(value)}`;
   const roundToCents = value => Number(value.toFixed(2));
-  const monetaryFields = () => ["price", "annualInsurance", "closingCosts", "extra", ...(downMode === "amount" ? ["downPayment"] : [])];
+  const monetaryFields = () => ["price", "annualInsurance", "closingCosts", "extra", "income", "outgoings", ...(downMode === "amount" ? ["downPayment"] : [])];
   const scenarios = {};
   const fxAvailable = () => el.fx.validity.valid && Number(el.fx.value) > 0;
   function updateCurrencyInfo() {
@@ -14120,7 +14206,7 @@ function initializeMortgageCalculator() {
     for (const key of fields) {
       el[key].value = fxAvailable()
         ? (el[key].value === "" ? "" : roundToCents(Number(el[key].value) * factor))
-        : scenarios[next]?.[key] ?? (key === "price" ? "" : 0);
+        : scenarios[next]?.[key] ?? (["price","income","outgoings"].includes(key) ? "" : 0);
     }
     currency = next;
     updateCurrencyInfo();
@@ -14141,25 +14227,64 @@ function initializeMortgageCalculator() {
       <table class="mortgage-table"><caption>${currency} · ${t("Importes redondeados, sin seguros", "Rounded amounts, excluding insurance")}</caption>
       <thead><tr>${columns().map(col => `<th scope="col">${col}</th>`).join("")}</tr></thead>
       <tbody>${visible.map(row => `<tr><th scope="row">${row.period}</th><td>${format(row.capital)}</td><td>${format(row.interest)}</td><td>${format(row.balance)}</td></tr>`).join("")}</tbody></table></div>`;
-    $("#loanPage").textContent = `${start + 1}–${start + visible.length} / ${data.length}`;
+    const pages = Math.ceil(data.length / pageSize);
+    if (jump.dataset.length !== String(data.length)) {
+      jump.dataset.length = String(data.length);
+      jump.replaceChildren(...Array.from({ length:pages }, (_,index) =>
+        new Option(`${index*pageSize+1}–${Math.min(data.length,(index+1)*pageSize)} / ${data.length}`, String(index))));
+    }
+    jump.value = String(page);
+    jump.disabled = pages < 2;
     $("#loanPrevious").disabled = !page;
     $("#loanNext").disabled = start + visible.length >= data.length;
+  }
+  function renderTerms(input) {
+    const plans = compareLoanTerms(input, result);
+    const amount = value => `${currency} $${Math.round(value).toLocaleString(t("es-MX","en-US"))}`;
+    const entry = (title, value) => `<span>${title}<b>${amount(value)}</b></span>`;
+    terms.innerHTML = plans.map(plan => `<button type="button" data-term="${plan.years}" aria-pressed="${plan.years === input.years}">
+      <strong>${plan.years} ${t(plan.years === 1 ? "año" : "años",plan.years === 1 ? "year" : "years")}</strong>
+      ${entry(t("Mensualidad", "Monthly payment"), plan.payment)}
+      ${entry(t("Intereses", "Interest"), plan.interest)}
+      ${entry(t("Total con gastos", "Total incl. costs"), plan.total)}
+      ${input.extra ? `<small>${plan.months} ${t("pagos", "payments")}</small>` : ""}
+    </button>`).join("");
+  }
+  function renderBudget(input) {
+    const budget = loanBudget(result.firstPayment, input.income, input.outgoings);
+    if (!budget) return input.outgoings ? `<p class="loan-savings">${t("Indica tu ingreso neto para calcular cuánto te quedaría al mes.", "Enter take-home pay to estimate how much would be left each month.")}</p>` : "";
+    const ratio = budget.ratio.toLocaleString(t("es-MX","en-US"), { maximumFractionDigits:1 });
+    const label = budget.remaining < 0 ? t("Faltante mensual","Monthly shortfall") : t("Disponible al mes","Remaining each month");
+    return `<div class="loan-budget-result">
+      <strong>${label} · ${money(Math.abs(budget.remaining))}</strong>
+      <span>${t("La mensualidad representa el","The monthly payment uses")} ${ratio}% ${t("de tu ingreso neto.","of take-home pay.")}</span>
+      <small>${t("Saldo después de la mensualidad y los gastos indicados.", "Balance after the monthly payment and expenses entered.")}</small></div>`;
   }
   function calculate() {
     const input = Object.fromEntries(new FormData(form));
     for (const key of Object.keys(input)) if (!["currency", "downMode"].includes(key)) input[key] = Number(input[key]);
-    const badDown = input.downPayment >= (downMode === "amount" ? input.price : 100);
+    const badDown = input.downPayment >= (downMode === "amount" ? input.price : 100) ||
+      (downMode === "percent" && input.price * input.downPayment / 100 >= input.price && input.price > 0);
     el.downPayment.setCustomValidity(badDown ? t("El enganche debe ser menor al precio.", "Down payment must be lower than the price.") : "");
     el.price.setCustomValidity(input.price > 0 ? "" : t("Introduce un precio mayor que cero.", "Enter a price above zero."));
     const invalid = form.querySelector(":invalid");
     if (invalid) {
       result = null;
       amortization.hidden = true;
+      comparison.hidden = true;
       output.innerHTML = `<p class="loan-error">${escapeHtml(invalid.validationMessage)}</p>`;
       return;
     }
     result = projectMortgage(input);
+    if (!result.schedule.length || !Number.isFinite(result.total)) {
+      result = null;
+      amortization.hidden = comparison.hidden = true;
+      output.textContent = t("Revisa los importes del crédito.", "Check your loan amounts.");
+      return;
+    }
     const item = (label, value) => `<div><dt>${label}</dt><dd>${money(value)}</dd></div>`;
+    const first = result.schedule[0];
+    const parts = [[t("Capital","Principal"), first.capital], [t("Interés","Interest"), first.interest], [t("Seguro","Insurance"), first.insurance]];
     const expanded = output.querySelector("details")?.open;
     output.innerHTML = `<div class="loan-highlight">
         <span>${t("Mensualidad estimada", "Estimated monthly payment")}</span>
@@ -14173,17 +14298,29 @@ function initializeMortgageCalculator() {
         ${item(t("Costo total con gastos","Total incl. costs"),result.total)}
       </dl>
       ${input.extra ? `<p class="loan-savings">${t("Ahorro en intereses","Interest savings")} <b>${money(result.saved)}</b> · ${result.monthsSaved} ${t("meses menos","months sooner")}</p>` : ""}
+      ${renderBudget(input)}
       <details ${expanded ? "open" : ""}><summary>${t("Desglose de pagos", "Payment breakdown")}</summary>
+        <h3>${t("Primera mensualidad","First monthly payment")}</h3>
+        <div class="loan-parts" aria-hidden="true">${parts.map(([,value]) => `<span style="width:${value/first.paid*100}%"></span>`).join("")}</div>
+        <dl class="mortgage-table-summary loan-parts-key">${parts.map(([label,value]) => item(label,value)).join("")}</dl>
+        <h3>${t("Gastos al comprar", "At closing")}</h3>
         <dl class="mortgage-table-summary">
           ${item(t("Enganche","Down payment"),result.down)}
           ${item(t("Notaría e impuestos","Notary and tax"),result.notary)}
           ${item(t("Apertura","Origination"),result.commission)}
           ${item(t("Avalúo y cierre","Appraisal and closing"),input.closingCosts)}
+        </dl>
+        <h3>${t("Durante el crédito", "Over the loan term")}</h3>
+        <dl class="mortgage-table-summary">
           ${item(t("Mensualidad base","Base monthly payment"),result.payment)}
           ${item(t("Seguro mensual","Monthly insurance"),result.insurance)}
           ${item(t("Abono extra del primer mes","First month's extra payment"),Math.max(0,result.firstPayment-result.payment-result.insurance))}
+          ${item(t("Seguro total","Total insurance"),result.insurance * result.schedule.length)}
+          ${item(t("Última mensualidad","Last monthly payment"),result.schedule.at(-1).paid)}
         </dl>
       </details>`;
+    comparison.hidden = false;
+    renderTerms(input);
     amortization.hidden = false;
     page = 0;
     renderRows();
@@ -14211,18 +14348,31 @@ function initializeMortgageCalculator() {
   function reset() {
     currency = el.currency.value;
     downMode = el.downMode.value;
+    period.value = "year";
     delete scenarios.USD; delete scenarios.MXN;
     el.fx.value = Number.isFinite(marketRate) && marketRate > 0 ? marketRate : "";
     updateCurrencyInfo();
     calculate();
   }
-  form.addEventListener("reset", () => queueMicrotask(reset));
+  // A form's reset event runs before the browser restores its default values.
+  form.addEventListener("reset", () => setTimeout(reset, 0));
+  terms.addEventListener("click", event => {
+    const choice = event.target.closest("[data-term]");
+    if (!choice || !result) return;
+    const years = choice.dataset.term;
+    el.years.value = years;
+    calculate();
+    terms.querySelector(`[data-term="${years}"]`)?.focus({ preventScroll:true });
+    output.scrollIntoView({ block:"nearest" });
+  });
+  jump.addEventListener("change", () => { page = Number(jump.value); renderRows(); });
   period.addEventListener("change", () => { page = 0; renderRows(); });
   $("#loanNext").addEventListener("click", () => { page++; renderRows(); });
   $("#loanPrevious").addEventListener("click", () => { page--; renderRows(); });
   $("#loanCsv").addEventListener("click", () => {
     const header = columns().map((name,i) => i ? `${name} (${currency})` : name);
-    const csv = [header, ...rows().map(r => [r.period,r.capital.toFixed(2),r.interest.toFixed(2),r.balance.toFixed(2)])].map(row => row.join(",")).join("\r\n");
+    header.push(`${t("Seguro", "Insurance")} (${currency})`, `${t("Pago con seguro", "Payment incl. insurance")} (${currency})`);
+    const csv = [header, ...rows().map(r => [r.period, ...[r.capital,r.interest,r.balance,r.insurance,r.paid].map(v=>v.toFixed(2))])].map(row => row.join(",")).join("\r\n");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob(["\uFEFF",csv], {type:"text/csv;charset=utf-8"}));
     link.download = `${t("amortizacion","amortization")}-${currency}-${period.value}.csv`;

@@ -955,6 +955,7 @@
                 <button type="button" data-admin-section-link="properties">Inventario de propiedades</button>
                 <button type="button" data-admin-section-link="new-property">Nueva propiedad</button>
                 <button type="button" data-admin-section-link="property-files">Archivos de propiedades</button>
+                <button type="button" data-admin-section-link="property-map" data-i18n="propertyMapTitle">Mapa de propiedades</button>
               </div>
               <button type="button" data-admin-section="developments">
                 <i data-lucide="building-2"></i>
@@ -964,6 +965,7 @@
                 <button type="button" data-admin-section-link="developments">Inventario de desarrollos</button>
                 <button type="button" data-admin-section-link="new-development">Nuevo desarrollo</button>
                 <button type="button" data-admin-section-link="development-files">Archivos de desarrollos</button>
+                <button type="button" data-admin-section-link="development-map" data-i18n="developmentMapTitle">Mapa de desarrollos</button>
                 <a href="/propiedades/desarrollos-cancun" target="_blank" rel="noopener">Ver página pública</a>
               </div>
               <button type="button" data-admin-section="easybroker">
@@ -976,6 +978,7 @@
               <div class="admin-sidebar-subnav">
                 <button type="button" data-admin-section-link="external-properties" data-i18n="externalInventory">Inventario externo</button>
                 <button type="button" data-admin-section-link="new-external-property" data-i18n="externalAdd">Agregar propiedad externa</button>
+                <button type="button" data-admin-section-link="external-property-map" data-i18n="externalMapTitle">Mapa de propiedades externas</button>
               </div>
               <button type="button" data-admin-section="catalogs">
                 <i data-lucide="map-pin"></i>
@@ -2149,6 +2152,7 @@
           </div>
           <div class="media-library" id="adminFiles"></div>
         </article>
+        <article class="panel-card inventory-map" id="adminInventoryMap" data-admin-section-panel="property-map development-map external-property-map" hidden></article>
         <article class="panel-card scoped-files-card" id="adminScopedFilesCard" data-admin-section-panel="property-files development-files">
           <div class="admin-module-heading scoped-library-heading">
             <div>
@@ -2539,7 +2543,6 @@
               <label data-property-only class="checkbox-label"><input type="checkbox" name="priceOnRequest" /><span data-i18n="editorOnRequest">Precio a consultar</span></label>
               <details class="publication-group" ><summary><i data-lucide="images" aria-hidden="true"></i><span data-i18n="editorPhotos">Fotos y descripción</span></summary>
               <div class="publication-group-body">
-              <button type="button" id="clearNewListing" class="text-link" data-i18n="editorClearAll">Borrar todo el contenido de esta ficha</button>
               <label class="file-field">
                 <span data-i18n="imageUpload">Imagenes de la propiedad</span>
                 <input name="imageFile" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" multiple />
@@ -3407,6 +3410,7 @@
     <script src="/admin-easybroker.js?v=1"></script>
     <script src="/comparison-ui.js?v=20261029.1"></script>
     <script src="/catalog-map.js?v=20261029.1"></script>
+    <script src="/admin-inventory-map.js?v=1"></script>
     <script src="/catalog-assistant.js?v=20261029.1"></script>
     <script src="/site-language.js?v=1"></script>
     <script src="/app.js?v=20260905.1"></script>
