@@ -1,9 +1,10 @@
 (function (root, factory) {
   "use strict";
-  const api = factory();
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  const node = typeof module !== "undefined" && module.exports;
+  const api = factory(node ? require("./verified-development-locations") : root.PccVerifiedDevelopmentLocations);
+  if (node) module.exports = api;
   else root.PccAdminMap = api;
-})(typeof globalThis === "object" ? globalThis : this, function () {
+})(typeof globalThis === "object" ? globalThis : this, function (verifiedLocations) {
   "use strict";
   const sections = {
     "property-map": "properties",
@@ -19,8 +20,15 @@
     return { latitude: lat, longitude: lng };
   }
 
-  // Map only the authorized inventory. Linked units without their own pin use
-  // the development's saved point and are labelled as such, never geocoded.
+  // The catalog also uses a separate registry of verified development pins.
+  // Resolve only existing inventory rows, never add or mutate a listing.
+  function developmentPoint(row) {
+    const saved = coordinates(row);
+    if (saved && row.locationPrecision === "exact") return { pin: saved };
+    const verified = coordinates(verifiedLocations?.find(row));
+    return verified ? { pin: verified, verified: true } : { pin: saved };
+  }
+
   function records(rows, section, en, entityOf, developmentId) {
     if (!isMap(section)) return [];
     const external = section === "external-property-map";
@@ -31,14 +39,16 @@
     const result = new Map();
     for (const row of rows) {
       if (!row.id || result.has(row.id) || (!external && entityOf(row) !== sections[section])) continue;
-      const own = coordinates(row);
+      const project = section === "development-map" ? developmentPoint(row) : null;
+      const own = project ? project.pin : coordinates(row);
       const parent = row.developmentId && parents.get(row.developmentId);
-      const inherited = !own && !String(row.latitude ?? "").trim() && !String(row.longitude ?? "").trim() && coordinates(parent);
+      const inherited = parent && !own && !String(row.latitude ?? "").trim() && !String(row.longitude ?? "").trim() && developmentPoint(parent).pin;
       const pin = own || inherited || null;
       const ref = (external ? row.referenceCode : row.mls) || "";
       const title = (en && row.titleEn) || row.titleEs || row.title || row.titleEn || ref || (en ? "Untitled" : "Sin título");
       const zone = [...new Set([row.zone || parent?.zone, row.neighborhood || parent?.neighborhood].filter(Boolean))].join(" · ") || row.city || "";
-      const precision = row.locationPrecision === "hidden" ? "hidden" : inherited ? "parent" : row.locationPrecision === "exact" ? "exact" : "approximate";
+      const precision = row.locationPrecision === "hidden" ? "hidden" : inherited ? "parent"
+        : project?.verified ? "verified" : row.locationPrecision === "exact" ? "exact" : "approximate";
       const search = normalize([title, row.titleEs, row.titleEn, zone, row.city, row.type, ref, parent?.titleEs, row.address, (row.keywords || []).toString()].join(" "));
       result.set(row.id, { id: String(row.id), title, ref, zone, status: row.status || "draft", search, precision, pin, ...pin });
     }
@@ -74,6 +84,7 @@
     const touch = window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
     const precision = {
       exact: t("Exacta", "Exact"), approximate: t("Aproximada", "Approximate"),
+      verified: t("Referencia verificada", "Verified location"),
       hidden: t("Oculta en la web", "Hidden on website"), parent: t("Del desarrollo", "From development"),
     };
     current = { view: () => ({ section, user:options.user, search: input.value, status:status.value,
