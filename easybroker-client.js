@@ -48,6 +48,8 @@ async function apiGet(path, key, fetcher = fetch) {
       throw fail(422, "EasyBroker rechazó la clave o sus permisos.");
     if (response.status === 429)
       throw fail(429, "EasyBroker alcanzó su límite de consultas. Intenta de nuevo en unos minutos.");
+    if (response.status === 404 && path.startsWith("properties/"))
+      throw fail(404, "EasyBroker no encontró esta ficha. Actualiza el inventario.");
     throw fail(502, "EasyBroker no pudo devolver el inventario solicitado.");
   }
   try {
@@ -58,7 +60,7 @@ async function apiGet(path, key, fetcher = fetch) {
 }
 async function readPages(endpoint, key, fetcher) {
   const records = new Map();
-  let page = 1;
+  let page = 1, total = null;
   for (;;) {
     const data = await apiGet(endpoint + "?limit=50&page=" + page, key, fetcher);
     const pagination = data?.pagination;
@@ -69,6 +71,11 @@ async function readPages(endpoint, key, fetcher) {
       !Object.hasOwn(pagination, "next_page")
     )
       throw fail(502, "EasyBroker devolvió una página incompleta.");
+    if (pagination.total != null) {
+      if (!Number.isInteger(Number(pagination.total)) || (total !== null && Number(pagination.total) !== total))
+        throw fail(409, "El inventario de EasyBroker cambió durante la consulta. Sincroniza otra vez.");
+      total = Number(pagination.total);
+    }
     for (const item of data.content) {
       if (!validId(item?.public_id) || records.has(item.public_id))
         throw fail(409, "El inventario de EasyBroker cambió durante la consulta. Sincroniza otra vez.");
@@ -77,7 +84,7 @@ async function readPages(endpoint, key, fetcher) {
       records.set(item.public_id, item);
     }
     if (!pagination.next_page) {
-      if (pagination.total != null && Number(pagination.total) !== records.size)
+      if (total !== null && total !== records.size)
         throw fail(409, "No se recibieron todas las propiedades. Reintenta la sincronización.");
       return records;
     }
@@ -101,7 +108,7 @@ function typeName(value) {
 }
 function operationOptions(raw) {
   return (raw.operations || []).map((op) => {
-    const currency = clean(op.currency, 8),
+    const currency = clean(op.currency, 8).toUpperCase(),
       period = clean(op.period, 20);
     const rawPrice = Number(op.amount) > 0 && raw.show_prices !== false ? Number(op.amount) : null;
     const rawUnit = op.unit || "total";
@@ -135,7 +142,7 @@ function summaryOf(raw) {
     type: typeName(raw.property_type),
     location: clean(typeof rawLocation === "string" ? rawLocation : rawLocation?.name),
     internalId: clean(raw.internal_id, 90),
-    imageUrl: imageUrl(raw.title_image_full || raw.images?.[0]?.url),
+    imageUrl: imageUrl(raw.title_image_thumb) || imageUrl(raw.title_image_full) || imageUrl(raw.images?.[0]?.url),
     price: op?.price ?? null,
     currency: op?.currency || "",
     priceUnit: op?.unit || "",
@@ -143,11 +150,80 @@ function summaryOf(raw) {
     operationOptions: options,
     updatedAt: clean(raw.updated_at),
     beds: Number(raw.bedrooms) || 0,
+    baths: Math.trunc(Number(raw.bathrooms) || 0),
+    halfBaths: Number(raw.half_bathrooms) || 0,
+    parking: Number(raw.parking_spaces) || 0,
+    lot: Number(raw.lot_size) || 0,
     area: Number(raw.construction_size) || 0,
   };
 }
+// Only project fields intended for a listing. In particular, never persist the
+// provider response, agent contacts, commissions, private notes or a hidden pin.
+function galleryOf(raw) {
+  const gallery = raw.images?.length ? raw.images : raw.property_images || [];
+  const unique = new Map();
+  function add(value) {
+    const url = imageUrl(typeof value === "string" ? value : value?.url);
+    if (!url) return;
+    // Signatures and version parameters may rotate. Keep the URL intact for
+    // downloads but identify the photo by its path across synchronizations.
+    const key = crypto.createHash("sha256").update(new URL(url).pathname).digest("hex").slice(0, 24);
+    if (!unique.has(key)) unique.set(key, { key, url, title: clean(value?.title, 500) });
+  }
+  for (const photo of gallery) add(photo);
+  if (!unique.size) add(raw.title_image_full);
+  return [...unique.values()];
+}
+function fullSummary(raw, index = {}) {
+  const data = { ...index, ...raw };
+  const summary = summaryOf(data);
+  const loc = data.location || {};
+  const exact = loc.show_exact_location === true && loc.hide_exact_location !== true;
+  const photos = galleryOf(data);
+  const parts = summary.location.split(",").map(v => v.trim());
+  const amenities = [...new Set((data.features || [])
+    .map(v => clean(typeof v === "string" ? v : v?.name_es || v?.name, 200))
+    .filter(Boolean))].slice(0, 60);
+  return {
+    ...summary,
+    detailsChecked: true,
+    imageUrl: photos.length ? imageUrl(index.title_image_thumb) || photos[0].url : "",
+    detail: {
+      description: clean(data.description, 50000),
+      amenities, photos,
+      city: parts.length >= 3 ? parts.at(-2) : "",
+      state: parts.length >= 3 ? parts.at(-1) : "",
+      address: exact ? [loc.street, loc.exterior_number, loc.interior_number].filter(Boolean).join(" ") : "",
+      latitude: exact ? loc.latitude ?? null : null,
+      longitude: exact ? loc.longitude ?? null : null,
+      locationPrecision: exact ? "exact" : "hidden",
+    },
+  };
+}
+function selectPhotos(source, overrides = {}) {
+  const gallery = source.detail?.photos || [];
+  if (!Array.isArray(overrides.photoKeys)) return gallery.slice(0, 60);
+  const byKey = new Map(gallery.map(v => [v.key, v]));
+  return overrides.photoKeys.map(key => byKey.get(key)).filter(Boolean);
+}
+const editableFields = ["title", "location", "description", "amenities", "type", "beds", "baths", "parking", "area", "lot"];
+function reviewDetails(source, overrides = {}) {
+  const record = { ...source, ...source.detail };
+  delete record.detail;
+  for (const name of editableFields) if (overrides[name] != null) record[name] = overrides[name];
+  const selected = selectPhotos(source, overrides);
+  record.photoKeys = selected.map(v => v.key);
+  record.selectionChanged = Boolean(overrides.photoKeys && selected.length !== overrides.photoKeys.length);
+  if (overrides.offer) {
+    record.operationOptions = record.operationOptions.map(op => op.key === overrides.offer.key && op.price !== null
+      ? { ...op, price: overrides.offer.price } : op);
+    if (record.operationOptions.length === 1) record.price = record.operationOptions[0].price;
+  }
+  return record;
+}
 function listingInput(raw, overrides, images, operationKey) {
-  const s = summaryOf(raw);
+  const source = fullSummary(raw);
+  const s = reviewDetails(source, overrides);
   const options = operationKey
     ? s.operationOptions.filter((op) => op.key === operationKey)
     : s.operationOptions;
@@ -159,32 +235,17 @@ function listingInput(raw, overrides, images, operationKey) {
       422,
       "El periodo, la moneda o la base del precio de esta operación no son compatibles con el inventario."
     );
-  const exact = raw.location?.show_exact_location === true && raw.location.hide_exact_location !== true;
+  if (s.selectionChanged)
+    throw fail(409, "La galería cambió en EasyBroker. Vuelve a seleccionar las fotografías.");
   return {
-    title: overrides.title || s.title,
-    description: clean(raw.description, 50000),
-    type: s.type,
-    zone: overrides.location ?? s.location,
-    address: exact
-      ? [raw.location.street, raw.location.exterior_number, raw.location.interior_number]
-          .filter(Boolean)
-          .join(" ")
-      : "",
-    latitude: exact ? raw.location.latitude : null,
-    longitude: exact ? raw.location.longitude : null,
-    locationPrecision: exact ? "exact" : "hidden",
+    title: s.title, description: s.description, type: s.type,
+    zone: s.location, city: s.city, state: s.state,
+    address: s.address, latitude: s.latitude, longitude: s.longitude,
+    locationPrecision: s.locationPrecision,
     mls: s.internalId || s.id,
-    beds: s.beds,
-    baths: Math.trunc(Number(raw.bathrooms) || 0),
-    parking: Number(raw.parking_spaces) || 0,
-    lot: Number(raw.lot_size) || 0,
-    area: s.area,
-    amenities: (raw.features || [])
-      .map((v) => (typeof v === "string" ? v : v.name_es || v.name))
-      .filter(Boolean),
-    price: op.price,
-    currency: op.currency,
-    priceUnit: op.unit,
+    beds: s.beds, baths: s.baths, parking: s.parking,
+    lot: s.lot, area: s.area, amenities: s.amenities,
+    price: op.price, currency: op.currency, priceUnit: op.unit,
     operation: op.type === "sale" ? "sale" : "rent",
     catalogData: {
       priceOnRequest: op.price === null,
@@ -193,6 +254,7 @@ function listingInput(raw, overrides, images, operationKey) {
     status: "active",
     isPublic: true,
     images,
+    imageMetadata: selectPhotos(source, overrides).map(photo => ({ descriptionEs: photo.title })),
   };
 }
 async function readImage(url, fetcher) {
@@ -226,19 +288,25 @@ async function readImage(url, fetcher) {
   }
   throw new Error("image");
 }
-async function importPhotos(raw, fetcher = fetch) {
-  const gallery = raw.images?.length ? raw.images : raw.property_images || [];
-  const sources = gallery.map((image) => typeof image === "string" ? image : image.url);
-  const urls = [...new Set(sources.map(imageUrl).filter(Boolean))].slice(0, 60);
-  const cover = imageUrl(raw.title_image_full);
-  if (!urls.length && cover) urls.push(cover);
+async function importPhotos(raw, fetcher = fetch, overrides = {}) {
+  const source = fullSummary(raw);
+  const urls = selectPhotos(source, overrides).map(photo => photo.url);
+  if (overrides.photoKeys && overrides.photoKeys.length !== urls.length)
+    throw fail(409, "La galería cambió en EasyBroker. Vuelve a seleccionar las fotografías.");
   if (!urls.length) throw fail(422, "EasyBroker no tiene fotografías disponibles para publicar esta ficha.");
   const photos = [];
-  try {
-    for (let i = 0; i < urls.length; i += 2)
-      photos.push(...(await Promise.all(urls.slice(i, i + 2).map((url) => readImage(url, fetcher)))));
-  } catch {
-    throw fail(502, "No se pudo importar la galería de EasyBroker. Reintenta antes de publicar.");
+  // Keep order even when downloads finish out of order. Never silently publish
+  // a partial gallery; an unavailable photo can be excluded in the review.
+  for (let i = 0; i < urls.length; i += 3) {
+    const batch = await Promise.all(urls.slice(i, i + 3).map(async (url, j) => {
+      try {
+        return await readImage(url, fetcher);
+      } catch {
+        throw fail(422, "No se pudo importar la foto " + (i + j + 1) +
+          ". Reintenta o quítala de la selección y guarda los cambios.");
+      }
+    }));
+    photos.push(...batch);
   }
   return photos;
 }
@@ -291,6 +359,9 @@ module.exports = {
   readPages,
   imageUrl,
   summaryOf,
+  fullSummary,
+  reviewDetails,
+  selectPhotos,
   listingInput,
   importPhotos,
   findDuplicate,

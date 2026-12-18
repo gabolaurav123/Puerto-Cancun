@@ -2,18 +2,24 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const {matchingRows} = require("../admin-easybroker");
+const {matchingRows, group} = require("../admin-easybroker");
 const items = [
   {id:"EB-M1",title:"Casa Azul",location:"Puerto Cancún",status:"pending",sourceAvailable:true,
     operationOptions:[{key:"sale",type:"sale",price:100000,currency:"USD",compatible:true},{key:"rent",type:"rental",period:"monthly",price:1500,currency:"USD",compatible:true}]},
   {id:"EB-M2",title:"Otra casa",location:"Centro",status:"duplicate",duplicate:{id:"existing",title:"Casa original",reason:"MLS"}},
   {id:"EB-M3",title:"Unidad retirada",location:"Puerto Cancún",status:"removed",sourceAvailable:false},
+  {id:"EB-S1",title:"Casa vendida",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"sold"},
+  {id:"EB-R1",title:"Terreno reservado",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"reserved"},
 ];
 
 test("EasyBroker review separates duplicates and searches normalized names, areas and codes", () => {
-  assert.deepEqual(matchingRows(items,false,"","cancun azul").map(i=>i.id),["EB-M1"]);
-  assert.deepEqual(matchingRows(items,true,"","original"),[items[1]]);
-  assert.deepEqual(matchingRows(items,false,"removed","eb-m3"),[items[2]]);
+  assert.deepEqual(matchingRows(items,"list","","cancun azul").map(i=>i.id),["EB-M1"]);
+  assert.deepEqual(matchingRows(items,"duplicates","","original"),[items[1]]);
+  assert.deepEqual(matchingRows(items,"removed","","eb-m3"),[items[2]]);
+  assert.deepEqual(matchingRows(items,"unavailable","sold",""),[items[3]]);
+  assert.deepEqual(matchingRows(items,"list","","ebm1",{operation:"rent"}),[items[0]]);
+  assert.deepEqual(matchingRows(items,"list","",""),[items[0]]);
+  assert.equal(group({...items[1],sourceAvailable:false}),"unavailable");
 });
 
 test("EasyBroker hides duplicate activation, edits pending entries and opens activated entries in the inventory editor", {
@@ -49,7 +55,12 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
               for (const copy of data.items.filter(i=>opts.body.ids.includes(i.id))) copy.status="removed";
             }
             const item = data.items.find(i=>route.includes(i.id));
-            if (opts.method === "PATCH") Object.assign(item,opts.body);
+            if (!opts.method && item) {
+              const url="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+              return {revision:"v1",listing:{ ...item,description:"Vista desde la terraza",type:"Casa",beds:2,amenities:["Alberca"],
+                photoKeys:["a","b","c"],photos:["a","b","c"].map(key=>({key,url,title:"Foto "+key})) }};
+            }
+            if (opts.method === "PATCH") { Object.assign(item,opts.body); window.patch=opts.body; }
             if (route.endsWith("/activate")) {
               if (opts.body?.operationKey !== "rent") throw Error("The selected offer must be sent to the API");
               item.propertyId = "local-unit"; item.status = "active";
@@ -93,19 +104,30 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       await bulk.click();
       assert.deepEqual(await page.evaluate(()=>window.removedIds),["EB-M4","EB-M5"]);
       assert.equal(await page.locator("[data-item]").count(),0);
-      await page.locator("[data-action=list]").click();
-      await page.locator("[data-filter]").selectOption("removed");
+      await page.locator("[data-action=unavailable]").click();
+      await page.locator("[data-filter]").selectOption("sold");
+      assert.equal(await page.locator("[data-item]").count(),1);
+      assert.equal(await page.locator("[data-action=activate]").count(),0);
+      await page.locator("[data-action=removed]").click();
       const removed = page.locator('[data-item="EB-M3"]');
       await removed.locator("[data-action=restore]").click();
       await removed.waitFor({state:"detached"});
+      await page.locator("[data-action=list]").click();
       await page.locator("[data-filter]").selectOption("pending");
       const row = page.locator('[data-item="EB-M1"]');
       await row.locator("[data-action=disable]").click();
       await row.waitFor({state:"detached"});
       await page.locator("[data-filter]").selectOption("");
       await row.locator("[data-action=edit]").click();
+      assert.equal(await row.locator("[name=description]").inputValue(),"Vista desde la terraza");
+      assert.equal(await row.locator("[data-photo]").count(),3);
+      await row.locator("[name=description]").fill("Vista desde la sala");
+      await row.locator('[data-photo="b"] [data-photo-action=cover]').click();
+      await row.locator('[data-photo="c"] [data-include]').uncheck();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > document.documentElement.clientWidth),false);
       await row.locator("[name=title]").fill("Casa Azul modificada");
       await row.locator('[type="submit"]').click();
+      assert.deepEqual(await page.evaluate(()=>window.patch),{revision:"v1",title:"Casa Azul modificada",description:"Vista desde la sala",photoKeys:["b","a"]});
       assert.ok((await row.innerText()).includes("Casa Azul modificada"));
       await row.locator("[data-action=activate]").click();
       assert.equal(await row.locator("[data-offer]").evaluate(el => el.validity.valueMissing),true);

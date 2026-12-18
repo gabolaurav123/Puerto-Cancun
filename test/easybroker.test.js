@@ -8,6 +8,8 @@ const { randomUUID } = require("node:crypto");
 const { migration, registerRoutes, assemble } = require("../easybroker-store");
 const {
   summaryOf,
+  fullSummary,
+  reviewDetails,
   listingInput,
   readPages,
   encrypt,
@@ -21,6 +23,12 @@ const detail = {
   public_id: "EB-AX242",
   internal_id: "MLS-12",
   title: "Apartamento Marina 203",
+  description: "Con terraza y vista al canal.",
+  bedrooms: 3,
+  bathrooms: 2,
+  parking_spaces: 2,
+  construction_size: 186,
+  updated_at: "2026-12-17T00:00:00Z",
   property_type: "Apartment",
   title_image_full: "https://assets.easybroker.com/property_images/2/x.jpg?s=signed",
   operations: [{ type: "sale", currency: "MXN", amount: 6400000, unit: "total" }],
@@ -31,12 +39,37 @@ const detail = {
     latitude: 21,
     longitude: -86,
   },
-  images: [{ url: "https://assets.easybroker.com/property_images/2/x.jpg?s=signed" }],
+  images: [
+    { url: "https://assets.easybroker.com/property_images/2/x.jpg?s=signed" },
+    { url: "https://assets.easybroker.com/property_images/2/y.jpg?s=signed&version=1", title:"Terraza" },
+    { url: "https://assets.easybroker.com/property_images/2/z.jpg?s=signed" },
+  ],
   features: [{ name_es: "Alberca" }],
   private_description: "NOTA INTERNA",
   agent: { email: "private@example.test" },
   show_prices: true,
 };
+test("la revisión conserva los campos públicos y la firma de cada foto, sin mezclar datos privados", () => {
+  const source = fullSummary({...detail, collaboration_notes:"NOTA INTERNA", images:[...detail.images,
+    {url:"https://example.org/property_images/bad"},detail.images[0]]});
+  assert.doesNotMatch(JSON.stringify(source), /NOTA INTERNA|private@example|privada|example.org/);
+  assert.deepEqual(source.detail.photos.map(p=>p.url),detail.images.map(i=>i.url));
+  assert.equal(source.detail.latitude,null);
+  assert.deepEqual(source.detail.amenities,["Alberca"]);
+  const keys = source.detail.photos.map(p=>p.key);
+  const newer = fullSummary({...detail,images:detail.images.map(p=>({...p,url:p.url.replace("signed","renewed")}))});
+  const selection = {photoKeys:[keys[1],keys[0]],title:"Terraza",description:"Cambio local",area:125};
+  assert.deepEqual(reviewDetails(newer,selection).photoKeys,selection.photoKeys);
+  const projected = listingInput(detail,selection,[]);
+  assert.equal(projected.description,"Cambio local");
+  assert.equal(projected.area,125);
+  assert.equal(projected.baths,2);
+  assert.equal(projected.parking,2);
+  assert.equal(projected.imageMetadata[0].descriptionEs,"Terraza");
+  assert.throws(()=>listingInput({...detail,images:detail.images.slice(0,1)},selection,[]),{status:409});
+  const hidden = listingInput({...detail,show_prices:false},{offer:{key:source.operationOptions[0].key,price:987}},[]);
+  assert.equal(hidden.price,null);
+});
 test("import projection honors source visibility, original currency and allowed image origins", () => {
   const projected = listingInput(detail, {}, ["own"]);
   assert.equal(projected.price, 6400000);
@@ -218,9 +251,14 @@ test(
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
         .jpeg()
         .toBuffer();
-      let remoteStatus = "published";
+      let remoteStatus = "published", missingPhoto = true;
+      const receivedPhotos = [];
       const provider = async (url) => {
-        if (url === detail.images[0].url) return new Response(photo);
+        if (detail.images.some(i=>i.url===url)) {
+          receivedPhotos.push(url);
+          if (missingPhoto && url===detail.images[1].url) return new Response(null,{status:404});
+          return new Response(photo);
+        }
         const u = new URL(url);
         if (u.pathname.endsWith("/" + detail.public_id)) return Response.json(detail);
         const entry = u.pathname.endsWith("listing_statuses")
@@ -238,6 +276,13 @@ test(
         fetcher: provider,
         async createListing(db, input, id) {
           assert.equal(input.mls, detail.internal_id);
+          assert.equal(input.description, "Texto corregido");
+          assert.equal(input.imageMetadata[0].descriptionEs, "Terraza");
+          assert.equal(input.images.length,2);
+          assert.equal(input.price,6250000);
+          assert.equal(input.area,188);
+          assert.deepEqual(input.amenities,["Alberca","Gimnasio"]);
+          assert.ok(input.images.every(img=>img.imageDataUrl.startsWith("data:image/webp;base64,")));
           await db.query(
             `INSERT INTO properties(id,title_es,mls,zone,status,is_public,idempotency_key,images) VALUES('unit',$1,$2,$3,'active',true,$4,$5)`,
             [input.title, input.mls, input.zone, "easybroker:" + id, JSON.stringify(input.images)]
@@ -260,8 +305,35 @@ test(
         return json;
       };
       const item = "/items/" + detail.public_id;
+      await pool.query("INSERT INTO easybroker_items(source_id,summary,overrides) VALUES($1,$2,$3)",
+        [detail.public_id,{...summaryOf(detail),detailsChecked:true},{title:"Edición anterior"}]);
       await call("POST", "/sync");
-      assert.equal((await call("GET", "")).items[0].status, "pending");
+      const inbox = (await call("GET","")).items[0];
+      assert.equal(inbox.status,"pending");
+      assert.equal(inbox.sourceStatus,"published");
+      assert.equal(inbox.photoCount,3);
+      assert.equal(inbox.title,"Edición anterior");
+      assert.equal(inbox.descriptionPreview,detail.description);
+      assert.equal(inbox.detail,undefined);
+      const review=await call("GET",item);
+      assert.doesNotMatch(JSON.stringify(review),/NOTA INTERNA|private@example|privada/);
+      assert.equal(review.listing.description,detail.description);
+      await call("PATCH",item,{photoKeys:["https://bad.invalid/images"]},422);
+      await call("PATCH",item,{description:"vieja",revision:"old"},409);
+      await call("PATCH",item,{description:"Texto corregido",photoKeys:[review.listing.photoKeys[1],review.listing.photoKeys[0]],
+        area:188,amenities:["Alberca","Gimnasio"],offer:{key:review.listing.operationOptions[0].key,price:6250000}});
+      await call("POST","/sync",{background:true});
+      let progress;
+      do { progress=await call("GET","/sync"); } while (progress.running);
+      assert.equal(progress.synced,1);
+      assert.equal((await call("GET",item)).listing.description,"Texto corregido");
+      assert.equal((await call("GET","")).items[0].photoCount,2);
+      await call("POST",item+"/activate",null,422);
+      assert.deepEqual(receivedPhotos,[detail.images[1].url,detail.images[0].url]);
+      missingPhoto=false;
+      remoteStatus="reserved";
+      await call("POST",item+"/activate",null,409);
+      remoteStatus="published";
       assert.equal((await pool.query("SELECT count(*) FROM properties")).rows[0].count, "0");
       await call("POST", item + "/activate");
       await call("POST", item + "/activate");
@@ -320,6 +392,7 @@ test(
       await call("POST", item + "/restore", null, 409);
       remoteStatus = "sold";
       await call("POST", "/sync");
+      assert.equal((await call("GET","")).items[0].sourceStatus,"sold");
       assert.equal(
         (await pool.query("SELECT is_public FROM properties WHERE id='unit'")).rows[0].is_public,
         false
