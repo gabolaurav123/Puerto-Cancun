@@ -493,19 +493,78 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #easyBrokerPanel :is([data-count],[data-connection]) { margin: .5rem 0; color: var(--muted, #476368); }
 #easyBrokerPanel [data-feedback]:empty { display: none; }
 #easyBrokerPanel .is-error { color: var(--danger, #923b32); }
-#easyBrokerPanel .eb-row { border-top: 1px solid var(--line, #cbdbd8); padding: .85rem 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1rem; }
-#easyBrokerPanel .eb-row > :first-child { flex: 1 1 17rem; min-width: 0; overflow-wrap: anywhere; }
-#easyBrokerPanel .eb-row h3 { margin: 0; font-size: 1.05rem; }
-#easyBrokerPanel .eb-row p { margin: .25rem 0 0; }
-#easyBrokerPanel .eb-status { border: 1px solid var(--line, #cbdbd8); border-radius: .35rem; padding: .12rem .5rem; font-size: .8rem; font-weight: 650; }
+#easyBrokerPanel { container-type: inline-size; }
+#easyBrokerPanel .eb-row { border-top: 1px solid var(--line, #cbdbd8); padding: 1rem 0; display:grid; grid-template-columns: minmax(0,1fr) minmax(12rem,16rem); align-items:center; gap:.75rem 1.2rem; overflow-wrap:anywhere; }
+#easyBrokerPanel .eb-card { display:grid; grid-template-columns: minmax(7rem, 10rem) minmax(0,1fr); align-items:start; gap:1rem; }
+#easyBrokerPanel .eb-cover { background:#edf4f3; position:relative; border-radius:.6rem; overflow:hidden; aspect-ratio:4/3; }
+#easyBrokerPanel .eb-cover img { width:100%; height:100%; object-fit:cover; }
+#easyBrokerPanel .eb-cover > span:last-child { position:absolute; bottom:5px; left:5px; color:white; background:var(--teal,#064c55); border-radius:.35rem; font-size:.75rem; padding:.16rem .42rem; font-weight:600; }
+#easyBrokerPanel .eb-row h3 { margin: 0; font-size: 1.08rem; line-height:1.3; }
+#easyBrokerPanel .eb-row p { margin: .25rem 0 0; font-size:.9rem; line-height:1.45; }
+#easyBrokerPanel .eb-status { border: 1px solid var(--line, #cbdbd8); border-radius: .4rem; padding: .12rem .5rem; font-size: .8rem; font-weight: 650; }
 #easyBrokerPanel .eb-status[data-status="active"] { background: #e3f3e9; color: #174e3b; }
-#easyBrokerPanel .eb-status[data-status="duplicate"] { background: #fff4d5; color: #694e16; }
+#easyBrokerPanel .eb-status[data-status="duplicate"], #easyBrokerPanel .eb-status[data-status="unavailable"] { background: #fff4d5; color: #694e16; }
+#easyBrokerPanel .eb-excerpt { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; color:var(--muted,#476368); }
+#easyBrokerPanel .eb-check { color:#79521b; font-weight:600; }
 #easyBrokerPanel [data-action="remove"] { color: var(--danger, #923b32); }
-#easyBrokerPanel .eb-edit { flex: 1 0 100%; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); align-items: end; }
-@media (max-width: 640px) {
-  #easyBrokerPanel .eb-actions button { white-space: normal; }
-  #easyBrokerPanel .eb-toolbar label { flex: 1 1 100%; }
-  #easyBrokerPanel :is(input,select) { font-size: 1rem; }
+#easyBrokerPanel [data-row-actions] { display:grid; grid-template-columns:1fr 1fr; gap:.4rem; min-width:0; }
+#easyBrokerPanel [data-row-actions] > :is(label,[data-action=activate],[data-action=edit],[data-action=editor],[data-action=source],[data-action=restore],:last-child:nth-child(odd)) { grid-column:1/-1; }
+#easyBrokerPanel [data-row-actions] button { min-width:0; padding:.5rem; font-size:.84rem; }
+#easyBrokerPanel [data-row-actions] :is([data-action=remove],[data-action=disable]) { background:transparent; border-color:transparent; box-shadow:none; }
+#easyBrokerPanel [data-row-actions] button:hover { border-color:currentColor; }
+#easyBrokerPanel [data-row-actions] select { max-width:100%; padding-inline:.38rem; }
+#easyBrokerPanel .eb-toolbar label { font-size:.88rem; flex:1 1 8.5rem; }
+#easyBrokerPanel .eb-toolbar label:first-child { flex:1.7 1 13rem; }
+#easyBrokerPanel .eb-edit { grid-column:1/-1; padding:1rem; background:#f6faf9; border:1px solid var(--line,#cbdbd8); border-radius:.8rem; display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; scroll-margin-top:5rem; }
+#easyBrokerPanel .eb-edit > :first-child { justify-content:space-between; }
+#easyBrokerPanel .eb-edit-columns { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:1.1rem; }
+#easyBrokerPanel .eb-fields, #easyBrokerPanel .eb-edit fieldset, #easyBrokerPanel .eb-pair { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.75rem; margin:0; border:0; padding:0; align-content:start; }
+#easyBrokerPanel .eb-pair { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; }
+#easyBrokerPanel .eb-edit textarea { width:100%; resize:vertical; min-width:0; line-height:1.55; }
+#easyBrokerPanel .eb-edit fieldset:disabled :is(input,textarea) { color:inherit; opacity:1; }
+#easyBrokerPanel [data-gallery] { min-width:0; }
+#easyBrokerPanel figure { margin:.75rem 0; border-radius:.5rem; overflow:hidden; }
+#easyBrokerPanel figure img { display:block; width:100%; background:#e4efed; height:clamp(12rem,36vh,22rem); object-fit:contain; }
+#easyBrokerPanel figcaption { font-size:.85rem; padding:.3rem; text-align:center; }
+#easyBrokerPanel .eb-thumbs { display:grid; gap:.55rem; grid-template-columns:repeat(auto-fill, minmax(min(100%,7.4rem), 1fr)); max-height:30rem; overflow:auto; align-content:start; }
+#easyBrokerPanel .eb-thumb { min-width:0; background:white; border:1px solid var(--line,#cbdbd8); border-radius:.5rem; overflow:hidden; text-align:center; display:grid; grid-template-columns:minmax(0,1fr); align-content:start; }
+#easyBrokerPanel .eb-thumb :is(button,label,strong) { display:flex; align-items:center; justify-content:center; gap:.35rem; width:100%; min-height:44px; font:600 .81rem/1.3 Montserrat,sans-serif; padding:.25rem; }
+#easyBrokerPanel .eb-thumb input { width:1.15rem; min-height:1.15rem; margin:0; accent-color:var(--teal,#064c55); }
+#easyBrokerPanel .eb-thumb strong { background:#e3f3e9; color:#174e3b; }
+#easyBrokerPanel [data-photo-action] { border:0; background: #edf4f3; color:var(--teal,#064c55); cursor:pointer; }
+#easyBrokerPanel .eb-thumb [data-photo-action=view] { padding:0; }
+#easyBrokerPanel [data-photo-action] img { width:100%; aspect-ratio:4/3; object-fit:contain; }
+#easyBrokerPanel .eb-thumb.is-excluded img { opacity:.45; }
+#easyBrokerPanel .eb-failed { display:block; padding:.45rem; font-size:.78rem; line-height:1.25; }
+#easyBrokerPanel :is(button,input,select,textarea):focus-visible { outline: 3px solid var(--gold,#c79b44); outline-offset:-3px; }
+#easyBrokerPanel [data-row-feedback]:empty { display:none; }
+#easyBrokerPanel [data-count] { font-size:.9rem; line-height:1.5; }
+#easyBrokerPanel .eb-edit .is-error { padding:.65rem; border-radius:.5rem; background:#fff5ea; }
+#easyBrokerPanel .eb-row:has(.eb-edit) .eb-card { grid-column:1/-1; }
+@container (max-width: 52rem) {
+  #easyBrokerPanel .eb-row, #easyBrokerPanel .eb-edit-columns { grid-template-columns:minmax(0,1fr); }
+  #easyBrokerPanel [data-row-actions] { display:flex; }
+  #easyBrokerPanel [data-row-actions] button { flex:auto; }
+  #easyBrokerPanel [data-row-actions] label { flex:1 1 100%; }
+  #easyBrokerPanel .eb-views button { flex:1 1 40%; padding:.4rem; }
+  #easyBrokerPanel :is(input,select,textarea) { font-size:1rem; }
+}
+@container (max-width: 32rem) {
+  #easyBrokerPanel .eb-actions [data-count] { flex-basis:100%; }
+  #easyBrokerPanel [data-filters] { gap:.55rem; margin:.5rem 0; }
+  #easyBrokerPanel [data-action=clear] { min-height:36px; padding:.2rem .8rem; }
+  #easyBrokerPanel [data-view-guide], #easyBrokerPanel [data-connection] { font-size:.82rem; }
+  #easyBrokerPanel .eb-sync { margin:.35rem 0; }
+  #easyBrokerPanel .eb-views { margin-top:.65rem; }
+  #easyBrokerPanel .eb-card { grid-template-columns:minmax(0,1fr); gap:.65rem; }
+  #easyBrokerPanel .eb-cover { width:100%; height:11rem; aspect-ratio:auto; }
+  #easyBrokerPanel .eb-cover img { object-fit:contain; }
+  #easyBrokerPanel .eb-edit { padding:.6rem; }
+  #easyBrokerPanel .eb-pair { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
+  #easyBrokerPanel .eb-toolbar label { flex:1 1 42%; }
+  #easyBrokerPanel .eb-toolbar label:first-child { flex-basis:100%; }
+  #easyBrokerPanel [data-row-actions] button { flex:1 1 45%; }
+  #easyBrokerPanel .eb-views button { font-size:.8rem; }
 }
 /* External listings share the site's inventory layout. Keep optional fields folded on entry. */
 #adminExternalPropertiesCard .external-module-heading { gap: 12px; align-items: start; margin-bottom: 1rem; }

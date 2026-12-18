@@ -5,6 +5,9 @@ const {
   apiGet,
   readPages,
   summaryOf,
+  fullSummary,
+  reviewDetails,
+  selectPhotos,
   listingInput,
   importPhotos,
   findDuplicate,
@@ -15,6 +18,7 @@ const {
 } = require("./easybroker-client");
 
 const { priceOf } = require("./inventory-contract");
+const { isDeepStrictEqual } = require("node:util");
 
 const migration = {
   id: "20261210-easybroker-review",
@@ -67,11 +71,23 @@ function assemble(rows, locals) {
   for (const row of sorted) {
     const own = linked.get(row.property_id);
     const source = row.summary;
+    const review = reviewDetails(source, row.overrides);
+    const selected = selectPhotos(source, row.overrides);
+    const { detail, ...info } = source;
     const record = {
-      ...source,
+      ...info,
       id: row.source_id,
-      title: row.overrides?.title ?? source.title,
-      location: row.overrides?.location ?? source.location,
+      title: review.title, location: review.location, type: review.type,
+      beds: review.beds, baths: review.baths, parking: review.parking, lot: review.lot, area: review.area,
+      price: review.price, operationOptions: review.operationOptions,
+      photoCount: detail ? selected.length : null,
+      totalPhotos: detail?.photos.length ?? null,
+      imageUrl: detail && !selected.length ? "" :
+        selected[0] && selected[0].key !== detail?.photos[0]?.key ? selected[0].url : source.imageUrl,
+      selectionChanged: review.selectionChanged,
+      descriptionPreview: review.description?.replace(/\s+/g, " ").slice(0, 150) || "",
+      sourceStatus: source.sourceStatus || (row.source_available ? "published" : "unknown"),
+      edited: Object.keys(row.overrides || {}).some(key => !key.startsWith("_")),
     };
     const effective = own
       ? { ...record, internalId: own.mls, title: own.title_es, location: own.zone }
@@ -154,6 +170,51 @@ async function hideOwned(db, item, archive) {
   );
 }
 
+// Overrides concern only what will be published here. The provider is read-only.
+function reviewPatch(body, source, linked) {
+  const patch = {};
+  const textFields = linked ? { title: 300, location: 300 } : { title: 300, location: 300, description: 50000, type: 70 };
+  for (const [key, max] of Object.entries(textFields)) {
+    if (!Object.hasOwn(body, key)) continue;
+    if (typeof body[key] !== "string" || body[key].length > max)
+      throw fail(422, "Revisa la longitud de los campos.");
+    patch[key] = body[key].trim();
+    if (!patch[key] && ["type", "title"].includes(key)) throw fail(400, "Completa el título y tipo de propiedad.");
+  }
+  if (!linked) {
+    for (const name of ["beds", "baths", "parking", "area", "lot"]) {
+      if (!Object.hasOwn(body, name)) continue;
+      const value = body[name];
+      if (!Number.isFinite(value) || value < 0 || value > 1000000000 ||
+        (!["area", "lot"].includes(name) && !Number.isInteger(value)))
+        throw fail(422, "Revisa los valores de las características.");
+      patch[name] = value;
+    }
+    if (Object.hasOwn(body, "amenities")) {
+      if (!Array.isArray(body.amenities) || body.amenities.length > 60 ||
+        body.amenities.some(v => typeof v !== "string" || v.length > 200))
+        throw fail(422, "Revisa las amenidades. Puedes elegir hasta 60.");
+      patch.amenities = [...new Set(body.amenities.map(v => v.trim()).filter(Boolean))];
+    }
+    if (Object.hasOwn(body, "photoKeys")) {
+      const keys = body.photoKeys;
+      const gallery = new Set(source.detail?.photos.map(v => v.key));
+      if (!Array.isArray(keys) || keys.length > 60 || keys.length !== new Set(keys).size ||
+        keys.some(key => !gallery.has(key)))
+        throw fail(422, "Selecciona hasta 60 fotografías de la galería actual de EasyBroker.");
+      patch.photoKeys = keys;
+    }
+    if (Object.hasOwn(body, "offer")) {
+      const offer = source.operationOptions.find(op => op.key === body.offer?.key);
+      if (!offer?.compatible || offer.price == null || !(body.offer.price > 0) || !Number.isFinite(body.offer.price))
+        throw fail(422, "El precio no corresponde a una operación disponible.");
+      patch.offer = { key: offer.key, price: body.offer.price };
+    }
+  }
+  if (!Object.keys(patch).length) throw fail(400, "No hay cambios para guardar.");
+  return patch;
+}
+
 function registerRoutes(
   app,
   { pool, requireRole, invalidate, createListing, env = process.env, fetcher = fetch }
@@ -196,6 +257,7 @@ function registerRoutes(
       configured: !!(envKey() || row.encrypted_key),
       configurationSource: envKey() ? "environment" : row.encrypted_key ? "panel" : "none",
       lastSyncAt: row.last_sync_at || null,
+      progress: syncing ? progress : null,
       items: await inventory(pool),
     };
   });
@@ -211,7 +273,25 @@ function registerRoutes(
     );
     return { ok: true };
   });
-  let syncing = false;
+  let syncing = false, progress = null;
+  async function readDetail(id, key) {
+    if (!validId(id)) throw fail(400, "ID de EasyBroker inválido.");
+    const url = "properties/" + encodeURIComponent(id);
+    const detail = await apiGet(url, key, fetcher).catch(async error => {
+      if (![429, 502].includes(error.status)) throw error;
+      await new Promise(resolve=>setTimeout(resolve, error.status === 429 ? 3000 : 900));
+      return apiGet(url, key, fetcher);
+    });
+    if (detail?.public_id !== id) throw fail(502, "EasyBroker devolvió otra ficha.");
+    return detail;
+  }
+  route("get", "/items/:id", async req => {
+    const row = (await pool.query("SELECT * FROM easybroker_items WHERE source_id=$1", [req.params.id])).rows[0];
+    if (!row || row.decision === "removed") throw fail(404, "Ficha no encontrada.");
+    const source = row.summary.detail ? row.summary : fullSummary(await readDetail(row.source_id, await getKey()));
+    return { listing: reviewDetails(source, row.overrides), original: reviewDetails(source),
+      revision: row.summary.updatedAt || "", linked: !!row.property_id };
+  });
   async function syncInventory() {
     const key = await getKey();
     // On partial failures discard the entire feed; a failed page must never
@@ -219,40 +299,60 @@ function registerRoutes(
     const start = new Date();
     const listings = await readPages("properties", key, fetcher);
     const statuses = await readPages("listing_statuses", key, fetcher);
-    const existing = await pool.query("SELECT source_id,summary FROM easybroker_items");
+    const existing = await pool.query("SELECT source_id,summary,source_available,decision FROM easybroker_items");
+    if (existing.rows.length && !listings.size && !statuses.size)
+      throw fail(409, "EasyBroker devolvió dos listas vacías. Se conservó el inventario anterior.");
+    if (listings.size && ![...listings.keys()].some(id => statuses.has(id)))
+      throw fail(409, "No se recibió la lista de estados. Vuelve a sincronizar.");
+    if ([...statuses].some(([id, entry]) => entry.status === "published" && !listings.has(id)))
+      throw fail(409, "EasyBroker omitió una propiedad publicada. Sincroniza otra vez.");
+    if (existing.rows.some(row => row.source_available && row.decision === "active" &&
+        listings.has(row.source_id) && !statuses.has(row.source_id)))
+      throw fail(409, "Falta el estado de una propiedad publicada. La web conserva la última sincronización.");
     const previous = new Map(existing.rows.map((row) => [row.source_id, row.summary]));
-    const records = Array.from(listings, ([id, raw]) => ({
-      source_id: id,
-      summary: summaryOf(raw),
-      available: statuses.get(id)?.status === "published",
-    }));
-    // The index omits the agency's internal MLS. Hydrate changed summaries so
-    // duplicates appear in the review tab before anyone attempts activation.
+    // Only an explicit published status admits a new record to the public queue.
+    // Read all pages first. A missing status is not evidence of a sale.
+    const records = [];
     const changed = [];
-    for (const record of records) {
-      const previousSummary = previous.get(record.source_id);
-      if (
-        previousSummary?.detailsChecked &&
-        record.summary.updatedAt &&
-        previousSummary.updatedAt === record.summary.updatedAt
-      ) {
-        record.summary.internalId = previousSummary.internalId;
-        record.summary.detailsChecked = true;
-      } else changed.push(record);
+    progress.total = listings.size;
+    for (const [id, raw] of listings) {
+      const sourceStatus = statuses.get(id)?.status || "unknown";
+      const old = previous.get(id);
+      const available = sourceStatus === "published";
+      const summary = summaryOf(raw);
+      const row = { source_id: id, summary: { ...summary, sourceStatus }, available };
+      // Migrate previous (code-only) reviews, even when updated_at is unchanged.
+      if (old?.detail && old.detailsChecked && old.detail.photos.length && !old.detailError &&
+          summary.updatedAt && summary.updatedAt === old.indexRevision && old.sourceStatus === sourceStatus) {
+        row.summary = { ...old, imageUrl: summary.imageUrl || old.imageUrl };
+        progress.processed++;
+      } else changed.push(row);
+      records.push(row);
     }
+    // Preserve the last known contents for historical listings.
+    for (const [id, old] of previous) {
+      if (listings.has(id)) continue;
+      const status = statuses.get(id)?.status;
+      records.push({ source_id: id, summary: { ...old, sourceStatus: status || "missing" }, available: false });
+    }
+    // Process the published inventory first and stay below the provider's rate limit.
+    changed.sort((a, b) => Number(b.available) - Number(a.available));
     for (let index = 0; index < changed.length; index += 4) {
       const started = Date.now();
-      await Promise.all(
-        changed.slice(index, index + 4).map(async (record) => {
-          const detail = await apiGet("properties/" + encodeURIComponent(record.source_id), key, fetcher);
-          if (detail.public_id !== record.source_id)
-            throw fail(502, "La respuesta de EasyBroker no corresponde a la ficha solicitada.");
-          record.summary.internalId = String(detail.internal_id || "")
-            .trim()
-            .slice(0, 90);
-          record.summary.detailsChecked = true;
-        })
-      );
+      await Promise.all(changed.slice(index, index + 4).map(async record => {
+        const id = record.source_id;
+        const { sourceStatus, updatedAt: indexRevision } = record.summary;
+        try {
+          const detail = await readDetail(id, key);
+          record.summary = { ...fullSummary(detail, listings.get(id)), sourceStatus, indexRevision };
+        } catch (e) {
+          if (e.status !== 404) throw e;
+          if (record.available)
+            throw fail(409, "Una propiedad publicada dejó de responder en EasyBroker. Sincroniza otra vez.");
+          record.summary = { ...(previous.get(id) || record.summary), sourceStatus, detailError: true };
+        }
+        progress.processed++;
+      }));
       if (index + 4 < changed.length)
         await new Promise((resolve) => setTimeout(resolve, Math.max(0, 300 - (Date.now() - started))));
     }
@@ -260,7 +360,8 @@ function registerRoutes(
       const stored = await config(db);
       if (stored.last_sync_at && new Date(stored.last_sync_at) > start)
         throw fail(409, "Ya terminó otra sincronización más reciente.");
-      await db.query("UPDATE easybroker_items SET source_available=false WHERE source_available");
+      if (!envKey() && (!stored.encrypted_key || decrypt(stored.encrypted_key, secret()) !== key))
+        throw fail(409, "La conexión cambió durante la consulta. Sincroniza otra vez.");
       await db.query(
         `INSERT INTO easybroker_items(source_id,summary,source_available)
         SELECT source_id,summary,available FROM jsonb_to_recordset($1) AS r(source_id text,summary jsonb,available boolean)
@@ -280,26 +381,33 @@ function registerRoutes(
       await db.query("UPDATE easybroker_connection SET last_sync_at=now() WHERE singleton=true");
     });
     invalidate();
-    return { synced: records.length };
+    return { synced: listings.size };
   }
-  route("post", "/sync", async () => {
+  route("get", "/sync", async () => ({ ...progress, running: syncing }));
+  route("post", "/sync", async req => {
     if (syncing) throw fail(409, "Ya hay una sincronización en curso.");
     syncing = true;
-    try {
-      return await syncInventory();
-    } finally {
-      syncing = false;
+    progress = { processed: 0, total: 0 };
+    const job = syncInventory().then(result => {
+      progress.synced = result.synced;
+      return result;
+    }).catch(error => {
+      progress.error = error.status ? error.message : "No se pudo sincronizar. Se conservó la última revisión.";
+      throw error;
+    }).finally(() => { syncing = false; });
+    if (req.body?.background === true) {
+      job.catch(() => {});
+      return { running: true };
     }
+    return job;
   });
   route("patch", "/items/:id", async (req) => {
-    const patch = {};
-    for (const key of ["title", "location"])
-      if (typeof req.body?.[key] === "string") patch[key] = req.body[key].trim().slice(0, 300);
-    if (!Object.keys(patch).length || patch.title === "")
-      throw fail(400, "Introduce un título o ubicación válidos.");
     await transaction(pool, async (db) => {
       const row = await lockItem(db, req.params.id);
       if (row.decision === "removed") throw fail(409, "Restaura la ficha antes de editar.");
+      if (req.body?.revision != null && req.body.revision !== (row.summary.updatedAt || ""))
+        throw fail(409, "EasyBroker cambió la ficha. Revisa sus datos antes de guardar.");
+      const patch = reviewPatch(req.body || {}, row.summary, row.property_id);
       await db.query("UPDATE easybroker_items SET overrides=overrides || $2::jsonb WHERE source_id=$1", [
         row.source_id,
         JSON.stringify(patch),
@@ -326,27 +434,38 @@ function registerRoutes(
         throw fail(409, "La ficha está retirada o no está publicada en EasyBroker.");
     }
     assertAvailable(original);
+    const key = await getKey();
+    const statuses = await readPages("listing_statuses", key, fetcher);
+    if (statuses.get(id)?.status !== "published")
+      throw fail(409, "EasyBroker no confirma que esté publicada. Sincroniza el inventario para ver el estado actual.");
     let detail, photos;
     if (!original.property_id) {
-      detail = await apiGet("properties/" + encodeURIComponent(id), await getKey(), fetcher);
-      if (detail.public_id !== id) throw fail(502, "EasyBroker devolvió otra ficha.");
-      const details = summaryOf(detail);
+      detail = await readDetail(id, key);
+      const details = fullSummary(detail);
       // Persist the provider's internal MLS even when it reveals a duplicate
       // that could not be identified from the lightweight listing endpoint.
-      await transaction(pool, (db) =>
-        db.query("UPDATE easybroker_items SET summary=summary || $2::jsonb WHERE source_id=$1", [
+      await transaction(pool, async (db) => {
+        const current = await lockItem(db, id);
+        if (!isDeepStrictEqual(current.summary, original.summary))
+          throw fail(409, "La ficha cambió mientras se preparaba. Vuelve a revisarla.");
+        await db.query("UPDATE easybroker_items SET summary=summary || $2::jsonb WHERE source_id=$1", [
           id,
-          JSON.stringify(details),
-        ])
-      );
+          JSON.stringify({ ...details, sourceStatus: "published", detailError: false }),
+        ]);
+      });
+      if (original.summary.updatedAt && details.updatedAt && details.updatedAt !== original.summary.updatedAt)
+        throw fail(409, "EasyBroker actualizó la ficha. Comprueba los cambios antes de publicarla.");
       if ((await inventory(pool)).find((i) => i.id === id)?.duplicate)
         throw fail(409, "Esta propiedad ya existe en el inventario.");
       listingInput(detail, original.overrides, [], req.body?.operationKey);
-      photos = await importPhotos(detail, fetcher);
+      photos = await importPhotos(detail, fetcher, original.overrides);
     }
     await transaction(pool, async (db) => {
       const row = await lockItem(db, id);
       assertAvailable(row);
+      if (row.decision !== original.decision || row.property_id !== original.property_id ||
+          !isDeepStrictEqual(row.overrides, original.overrides) || (detail && detail.updated_at && row.summary.updatedAt !== detail.updated_at))
+        throw fail(409, "La ficha cambió durante la importación. Revisa la selección antes de publicar.");
       // Serialize against edits to the inventory as well as parallel imports.
       await db.query("LOCK TABLE properties IN SHARE ROW EXCLUSIVE MODE");
       const item = (await inventory(db)).find((i) => i.id === id);
