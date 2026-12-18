@@ -5,6 +5,7 @@
   const pageSize = 15;
   const labels = {
     pending: ["Pendiente", "Pending"], active: ["En la web", "On site"], disabled: ["Desactivada", "Disabled"],
+    ready: ["Lista para publicar", "Ready to publish"], review: ["Por revisar", "Needs review"],
     removed: ["Retirada", "Removed"], duplicate: ["Duplicada", "Duplicate"],
     code: ["MLS o código de EasyBroker", "MLS or EasyBroker ID"], title: ["Solo título y ubicación", "Name and location only"],
     published: ["Publicada en EasyBroker", "Published on EasyBroker"],
@@ -17,12 +18,24 @@
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const fold = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const isDuplicate = item => item.status !== "removed" && Boolean(item.duplicate || item.status === "duplicate");
-  const group = item => item.status === "removed" ? "removed" : item.sourceAvailable === false ? "unavailable" : isDuplicate(item) ? "duplicates" : "list";
+  function group(item) {
+    if (item.status === "removed") return "removed";
+    if (item.sourceAvailable === false || (item.sourceStatus && item.sourceStatus !== "published")) return "unavailable";
+    if (isDuplicate(item)) return "duplicates";
+    if (item.status === "active") return "active";
+    if (item.status === "pending" && item.sourceAvailable && !item.propertyId && ready(item)) return "ready";
+    return "list";
+  }
   const matchKind = item => item.duplicate?.kind === "code" ? "code" : "title";
   const stateIn = (item, view) => view === "unavailable" ? item.sourceStatus : view === "duplicates" ? matchKind(item) : item.status;
+  // The import endpoint must be able to identify a single offer by its key.
+  function selectable(offer, _, options) {
+    return offer.compatible && (options.length === 1 || (offer.key && options.filter(o => o.key === offer.key).length === 1));
+  }
   function ready(item) {
-    return !item.selectionChanged && !item.detailError && !!item.photoCount && !!item.descriptionPreview &&
-      item.operationOptions?.some(o => o.compatible);
+    return item.title?.trim() && item.type?.trim() && item.location?.trim() &&
+      !item.selectionChanged && !item.detailError && item.photoCount > 0 && item.descriptionPreview?.trim() &&
+      item.operationOptions?.some(selectable);
   }
   function matchingRows(items, view, status, search, filters = {}) {
     const words = fold(search).trim().split(/\s+/).filter(Boolean);
@@ -50,14 +63,15 @@
     const locale = ctx.lang === "en" ? "en-US" : "es-MX";
     const tr = (es, en) => ctx.lang === "en" ? en : es;
     const statusLabel = code => labels[code] ? tr(...labels[code]) : code;
-    let data = null, page = 1, view = "list", busy = false;
+    let data = null, page = 1, view = "ready", busy = false;
     const q = selector => host.querySelector(selector);
     const button = (action, label, primary = false) =>
       `<button type="button" class="${primary ? "primary-button" : "ghost-button"}" data-action="${action}">${esc(label)}</button>`;
     const option = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
     const img = (url, alt = "") => `<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(url)}" alt="${esc(alt)}">`;
-    const views = { list: tr("Disponibles","Available"), duplicates: tr("Duplicados","Duplicates"),
-      unavailable: tr("No publicadas","Not published"), removed: tr("Retiradas","Removed") };
+    const views = { ready: tr("Listas para publicar","Ready to publish"), list: statusLabel("review"),
+      active: statusLabel("active"), duplicates: tr("Duplicados","Duplicates"),
+      unavailable: tr("No publicadas en EasyBroker","Unpublished on EasyBroker"), removed: tr("Retiradas","Removed") };
     const itemPath = item => base+"/items/"+encodeURIComponent(item.id);
     host.innerHTML = `
       <div class="admin-module-heading"><div><h2>EasyBroker</h2><p>${tr("Revisa las fotos y los datos antes de publicar. Los cambios se guardan solo en esta web.", "Review photos and details before publishing. Changes are saved only on this site.")}</p></div></div>
@@ -142,12 +156,13 @@
       const possible = isDuplicate(item) && matchKind(item) === "title";
       const actions = [];
       const multipleOffers = !item.propertyId && item.operationOptions?.length > 1;
-      const needsOfferReview = !item.propertyId && Array.isArray(item.operationOptions) && !item.operationOptions.some(offer => offer.compatible);
-      const usable = view === "list" && !needsOfferReview && (item.propertyId || (item.photoCount !== 0 && !item.selectionChanged && !item.detailError));
+      const needsOfferReview = !item.propertyId && !item.operationOptions?.some(selectable);
+      const usable = view === "ready" || (view === "list" && !needsOfferReview &&
+        (item.propertyId || (item.photoCount !== 0 && !item.selectionChanged && !item.detailError)));
       if (usable && ["disabled","pending"].includes(item.status)) {
         if (multipleOffers) {
-          const offers = item.operationOptions.map(offer =>
-            `<option value="${esc(offer.key)}"${offer.compatible ? "" : " disabled"}>${esc(offerLabel(offer))}</option>`);
+          const offers = item.operationOptions.map((offer, index, options) =>
+            `<option value="${esc(offer.key)}"${selectable(offer,index,options) ? "" : " disabled"}>${esc(offerLabel(offer))}</option>`);
           actions.push(`<label>${tr("Operación a publicar","Offer to publish")}<select required data-offer><option value="">${tr("Elige una operación","Choose an offer")}</option>${offers.join("")}</select></label>`);
         }
         actions.push(button("activate",tr("Publicar en la web","Publish to site"),true));
@@ -166,18 +181,21 @@
       const offers = item.propertyId ? [{ type:item.operation === "sale" ? "sale" : "rental", price:item.price, currency:item.currency,unit:item.priceUnit,compatible:true }] : item.operationOptions || [];
       const count = item.photoCount;
       const sourceLabel = statusLabel(item.sourceStatus || "unknown");
-      const badge = view === "unavailable" ? sourceLabel : possible && item.status === "duplicate" ? tr("Posible duplicada","Possible duplicate") : statusLabel(item.status);
+      const state = view === "ready" || view === "unavailable" ? view :
+        view === "list" && item.status === "pending" ? "review" : item.status;
+      const badge = view === "unavailable" ? sourceLabel : possible && item.status === "duplicate" ? tr("Posible duplicada","Possible duplicate") : statusLabel(state);
       const photoLabel = count == null ? tr("Revisar fotos","Check photos") : count === 1 ? tr("1 foto","1 photo") : count + tr(" fotos"," photos");
       return `<article class="eb-row" data-item="${esc(item.id)}">
         <div class="eb-card">
           <div class="eb-cover">${item.imageUrl ? img(item.imageUrl) : ""}<span>${esc(photoLabel)}</span></div>
-          <div class="eb-info"><div class="eb-heading"><h3>${esc(item.title || item.id)}</h3><span class="eb-status" data-status="${esc(view === "unavailable" ? "unavailable" : item.status)}">${esc(badge)}</span></div>
+          <div class="eb-info"><div class="eb-heading"><h3>${esc(item.title || item.id)}</h3><span class="eb-status" data-status="${esc(state)}">${esc(badge)}</span></div>
           <p>${meta.filter(Boolean).map(esc).join(" · ")}</p>
           <p><strong>${offers.map(offer => esc(offerLabel(offer))).join(" / ")}</strong>${facts.length ? " · "+facts.map(esc).join(" · ") : ""}</p>
           ${item.descriptionPreview ? `<p class="eb-excerpt">${esc(item.descriptionPreview)}</p>` : item.photoCount != null ? `<p class="eb-check">${tr("Falta descripción","Missing description")}</p>` : ""}
           ${matchNote(item)}
+          ${view === "list" && !item.propertyId && (!item.title?.trim() || !item.type?.trim() || !item.location?.trim()) ? `<p class="eb-check">${tr("Completa el título, el tipo y la ubicación.","Complete the title, property type and location.")}</p>` : ""}
           ${item.sourceChanged ? `<p class="eb-check">${tr("Hay cambios en EasyBroker. Tu edición local se conserva.","EasyBroker has changes. Your local edits are preserved.")}</p>` : ""}
-          ${item.selectionChanged || item.detailError ? `<p class="eb-check">${tr("Revisa la galería antes de publicar.","Check the gallery before publishing.")}</p>` : ""}
+          ${item.selectionChanged || item.detailError || (view === "list" && !item.propertyId && !item.photoCount) ? `<p class="eb-check">${tr("Revisa la galería antes de publicar.","Check the gallery before publishing.")}</p>` : ""}
           ${needsOfferReview && usable === false && view === "list" ? `<p>${tr("Revisa la operación, moneda y precio en EasyBroker antes de publicar.","Review the offer, currency and pricing in EasyBroker before publishing.")}</p>` : ""}
           </div>
         </div><div class="eb-actions" data-row-actions>${actions.join("")}</div></article>`;
@@ -187,13 +205,17 @@
       const filter = q("[data-filter]"), type = q("[data-type]");
       const states = view === "unavailable"
         ? ["not_published","sold","rented","reserved","suspended","flagged","disapproved","unknown","missing"]
-        : view === "duplicates" ? ["code","title"] : ["pending","active","disabled"];
+        : view === "duplicates" ? ["code","title"] : view === "list" ? ["pending","disabled"] : [];
       const old = reset ? "" : filter.value, typeValue = reset ? "" : type.value;
       filter.innerHTML = option("",tr("Todos","All"))+states.map(code => {
         const n = items.filter(i => stateIn(i, view) === code).length;
         return option(code, statusLabel(code)+" ("+n+")");
       }).join("");
-      q("[data-status-label]").hidden = view === "removed";
+      q("[data-status-label]").hidden = !states.length;
+      const media = q("[data-media]");
+      for (const opt of media.options) opt.hidden = view === "ready" && !["","edited"].includes(opt.value);
+      media.closest("label").hidden = view === "ready" && !items.some(item=>item.edited);
+      if (media.closest("label").hidden) media.value = "";
       q("[data-status-caption]").textContent = view === "duplicates" ? tr("Coincidencia","Match by") :
         view === "unavailable" ? tr("Estado en EasyBroker","EasyBroker status") : tr("Estado en la web","Site status");
       type.innerHTML = option("",tr("Todos","All"))+[...new Set(items.map(i=>i.type).filter(Boolean))].sort().map(t=>option(t,t)).join("");
@@ -212,10 +234,14 @@
         tab.setAttribute("aria-pressed", String(view === key));
         tab.textContent = firstSync ? label : `${label} (${all.filter(i=>group(i)===key).length})`;
       }
-      q("[data-filters]").hidden = !all.length;
+      q("[data-filters]").hidden = !all.some(item => group(item) === view);
       const guides = {
-        list: tr("Publicadas en EasyBroker, sin duplicados. Solo las marcadas «En la web» están visibles en tu sitio.",
-          "Published on EasyBroker, excluding duplicates. Only listings marked On site are visible on your website."),
+        ready: tr("Sin duplicados detectados, con fotos y descripción. Elige qué fichas publicar en tu web.",
+          "No duplicates detected. All listings have photos and a description. Choose which ones to publish."),
+        list: tr("Aquí aparecen las fichas que necesitan revisión y las que desactivaste. Usa el filtro de estado para separarlas.",
+          "Review listings that need attention or that you disabled. Use the status filter to separate them."),
+        active: tr("Estas propiedades ya se ven en tu web. Puedes editar la ficha local o desactivarla.",
+          "These properties are already on your site. Edit the local listing or disable it."),
         duplicates: tr("Estas fichas están ocultas. Si solo coinciden el título y la ubicación, compara el MLS, la superficie y el precio. Esas fichas se revisan una por una.",
           "These listings are hidden. If only the name and location match, compare the MLS, size and price. Review those listings individually."),
         unavailable: tr("Filtra por estado para distinguir vendidas, rentadas, reservadas y fichas sin publicar. Se conservan para consulta.",
@@ -225,12 +251,8 @@
       q("[data-view-guide]").textContent = firstSync ? "" : guides[view];
       const rows = selection();
       updatePaging();
-      const withMedia = rows.filter(i=>i.photoCount && i.descriptionPreview).length;
-      const onSite = rows.filter(i=>i.status === "active").length;
       const byCode = rows.filter(i=>matchKind(i) === "code").length;
-      const summary = view === "list"
-        ? tr(` · ${withMedia} con fotos y descripción · ${onSite} en la web`, ` · ${withMedia} with photos and description · ${onSite} on site`)
-        : view === "duplicates" ? tr(` · ${byCode} por código · ${rows.length-byCode} solo por título y ubicación`, ` · ${byCode} by ID · ${rows.length-byCode} by name and location only`)
+      const summary = view === "duplicates" ? tr(` · ${byCode} por código · ${rows.length-byCode} solo por título y ubicación`, ` · ${byCode} by ID · ${rows.length-byCode} by name and location only`)
         : view === "unavailable" && !q("[data-filter]").value
           ? [...new Set(rows.map(i=>i.sourceStatus))].map(code => " · "+statusLabel(code)+" ("+rows.filter(i=>i.sourceStatus===code).length+")").join("") : "";
       const bulk = actionButton("remove-duplicates");
@@ -241,6 +263,9 @@
       const empty = firstSync
         ? (data?.configured ? tr("Pulsa «Sincronizar inventario» para ver las fichas.", "Select Sync inventory to see listings.") :
           tr("Después de conectar y sincronizar, verás aquí los resultados.", "Connect and sync to see results here."))
+        : !q("[data-filters]").hidden ? tr("No hay resultados con estos filtros.","No listings match these filters.")
+        : view === "ready" ? tr("No quedan fichas listas para publicar. Consulta «Por revisar» para completar las pendientes.",
+            "No listings are ready to publish. Open Needs review to complete pending listings.")
         : tr("No hay propiedades en esta vista.","No listings in this view.");
       q("[data-rows]").innerHTML = rows.length ? rows.slice((page-1)*pageSize, page*pageSize).map(row).join("") : `<p class="eb-empty">${empty}</p>`;
     }
@@ -249,7 +274,7 @@
       if (!current()) return;
       if (!Array.isArray(next.items)) throw new Error(tr("No se pudo leer el inventario.","Unable to read the inventory."));
       data = next;
-      const rank = i => i.status === "pending" ? ready(i) ? 0 : 1 : i.status === "active" ? 2 : 3;
+      const rank = i => i.status === "pending" ? 0 : i.status === "active" ? 1 : 2;
       data.items.sort((a,b) => rank(a)-rank(b) || (Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0) || a.id.localeCompare(b.id));
       choices();
       const step = !next.configured ? 0 : next.lastSyncAt || next.items.length ? 2 : 1;
@@ -494,7 +519,7 @@
         await act(async () => {
           const job=await ctx.api(base+"/sync",{method:"POST",body:{background:true},timeoutMs:600000});
           await syncProgress(job);
-          view="list"; choices(true);
+          view="ready"; choices(true);
         },tr("Inventario sincronizado.","Inventory synced."));
         return;
       }
@@ -538,7 +563,9 @@
         const body = action === "activate" && offer ? {operationKey:offer.value} : undefined;
         await ctx.api(endpoint,{method:action === "remove" ? "DELETE" : "POST",body,timeoutMs:300000});
         ctx.invalidateInventory();
-      }, action === "activate" ? tr("Propiedad publicada en la web.","Listing published to the site.") : tr("Estado actualizado.","Status updated."));
+      }, action === "activate" ? tr("Propiedad publicada. La encontrarás en «En la web».","Listing published. Find it under On site.") :
+        action === "disable" && ["ready","active"].includes(view) ? tr("Ficha desactivada. La encontrarás en «Por revisar».","Listing disabled. Find it under Needs review.") :
+        tr("Estado actualizado.","Status updated."));
     }, {signal: controller.signal});
     actionButton("remove-duplicates").hidden = true;
     setBusy(true);
