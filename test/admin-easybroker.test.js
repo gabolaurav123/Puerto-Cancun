@@ -11,6 +11,27 @@ const items = [
   {id:"EB-S1",title:"Casa vendida",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"sold"},
   {id:"EB-R1",title:"Terreno reservado",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"reserved"},
 ];
+const prepared = { ...items[0], id:"EB-P1", sourceStatus:"published", title:"Casa en la marina", type:"Casa",
+  photoCount:3, descriptionPreview:"Vista desde la terraza" };
+
+test("Only new, complete, published and unmatched listings are ready to publish", () => {
+  const rows = [prepared, ...[
+    {status:"disabled"}, {status:"active",propertyId:"linked"}, {status:"removed"},
+    {status:"duplicate"}, {duplicate:{kind:"title"}}, {duplicate:{kind:"code"}},
+    {sourceAvailable:false}, {sourceStatus:"sold"}, {propertyId:"already-imported"},
+    {title:" "}, {type:""}, {location:""}, {photoCount:0}, {photoCount:null}, {descriptionPreview:" "},
+    {selectionChanged:true}, {detailError:true}, {operationOptions:[]},
+    {operationOptions:[{compatible:false}]}, {operationOptions:[prepared.operationOptions[0],prepared.operationOptions[0]]},
+  ].map((change,i)=>({...prepared,id:"EB-T"+i,...change}))];
+  const views = ["ready","list","active","duplicates","unavailable","removed"];
+  assert.deepEqual(matchingRows(rows,"ready","",""),[prepared]);
+  assert.deepEqual(matchingRows(rows,"ready","","marina",{operation:"rent",type:"Casa"}),[prepared]);
+  assert.deepEqual(matchingRows(rows,"active","","").map(item=>item.propertyId),["linked"]);
+  assert.equal(matchingRows(rows,"list","disabled","").length,1);
+  assert.equal(matchingRows(rows,"duplicates","","").length,3);
+  assert.equal(matchingRows(rows,"unavailable","","").length,2);
+  assert.equal(views.flatMap(view=>matchingRows(rows,view,"","")).length,rows.length);
+});
 
 test("EasyBroker review separates duplicates and searches normalized names, areas and codes", () => {
   assert.deepEqual(matchingRows(items,"list","","cancun azul").map(i=>i.id),["EB-M1"]);
@@ -35,7 +56,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
         await page.addStyleTag({path:path.resolve(__dirname,"..",file)});
       }
       await page.addScriptTag({path:require.resolve("../admin-easybroker")});
-      await page.evaluate(({items,lang})=>{
+      await page.evaluate(({items,lang,prepared})=>{
         const data = {items:[],configured:false,configurationSource:"none"};
         window.actions = [];
         window.PccEasyBroker.open(document.querySelector("article"),{
@@ -48,7 +69,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
             if (route === "/config") { data.configured = Boolean(opts.body?.apiKey); data.configurationSource="panel"; }
             if (route === "/sync") {
               data.lastSyncAt="2026-01-01T12:00:00Z";
-              data.items=[...items,{...items[1],id:"EB-M4"},{...items[1],id:"EB-M5"},
+              data.items=[...items,prepared,{...items[1],id:"EB-M4"},{...items[1],id:"EB-M5"},
                 {...items[1],id:"EB-AMB",duplicate:{id:"prop-long-id",title:"Otra casa",kind:"title",mls:"1713",area:301}}];
             }
             if (route === "/duplicates/remove") {
@@ -73,7 +94,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
             return {ok:true};
           },
         });
-      },{items,lang});
+      },{items,lang,prepared});
       const key = page.locator("[data-key-form]");
       assert.equal(await page.locator(".eb-steps [aria-current]").innerText(), lang==="es"?"Conectar con la clave API":"Connect with an API key");
       assert.equal(await page.locator("[data-action=duplicates]").isVisible(),true);
@@ -86,6 +107,21 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       assert.equal(await page.locator("[data-action=sync]").isEnabled(),true);
       assert.equal(await page.locator(".eb-steps [aria-current]").innerText(),lang==="es"?"Sincronizar inventario":"Sync inventory");
       await page.locator("[data-action=sync]").click();
+      const readyTab = page.locator("[data-action=ready]");
+      assert.equal(await readyTab.getAttribute("aria-pressed"),"true");
+      assert.equal(await readyTab.innerText(),lang==="es"?"Listas para publicar (1)":"Ready to publish (1)");
+      assert.equal(await page.locator("[data-item]").count(),1);
+      assert.equal(await page.locator("[data-item]").getAttribute("data-item"),"EB-P1");
+      assert.equal(await page.locator("[data-action=activate]").isVisible(),true);
+      assert.equal(await page.locator("[data-filter]").isVisible(),false);
+      assert.equal(await page.locator(".eb-views button").evaluateAll(tabs=>tabs.every(t=>t.scrollWidth<=t.clientWidth+1)),true);
+      await page.locator("[data-offer]").selectOption("rent");
+      await page.locator("[data-action=activate]").click();
+      assert.match(await readyTab.innerText(),/\(0\)$/);
+      assert.equal(await page.locator("[data-item]").count(),0);
+      await page.locator("[data-action=active]").click();
+      assert.equal(await page.locator("[data-item]").getAttribute("data-item"),"EB-P1");
+      assert.equal(await page.locator("[data-action=activate]").count(),0);
       await page.locator("[data-search]").fill("azul");
       await page.locator("[data-action=duplicates]").click();
       assert.equal(await page.locator("[data-item]").count(),4);
@@ -143,10 +179,15 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       assert.equal(await row.locator("[data-offer]").evaluate(el => el.validity.valueMissing),true);
       await row.locator("[data-offer]").selectOption("rent");
       await row.locator("[data-action=activate]").click();
+      await page.locator("[data-action=active]").click();
       await row.locator("[data-action=editor]").click();
       await row.locator("[data-action=disable]").click();
+      await page.locator("[data-action=list]").click();
+      await page.locator("[data-filter]").selectOption("disabled");
+      assert.equal(await row.isVisible(),true);
+      assert.match(await readyTab.innerText(),/\(0\)$/);
       const calls = await page.evaluate(()=>window.actions);
-      assert.deepEqual(calls,[["PUT","/config"],["POST","/sync"],["DELETE","/items/EB-M2"],["POST","/duplicates/remove"],["POST","/items/EB-M3/restore"],["POST","/items/EB-M1/disable"],["PATCH","/items/EB-M1"],["POST","/items/EB-M1/activate"],["edit","local-unit"],["POST","/items/EB-M1/disable"]]);
+      assert.deepEqual(calls,[["PUT","/config"],["POST","/sync"],["POST","/items/EB-P1/activate"],["DELETE","/items/EB-M2"],["POST","/duplicates/remove"],["POST","/items/EB-M3/restore"],["POST","/items/EB-M1/disable"],["PATCH","/items/EB-M1"],["POST","/items/EB-M1/activate"],["edit","local-unit"],["POST","/items/EB-M1/disable"]]);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > document.documentElement.clientWidth),false);
       await page.close();
     }
