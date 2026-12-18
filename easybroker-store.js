@@ -37,9 +37,16 @@ const migration = {
 
 function assemble(rows, locals) {
   const owners = new Set(rows.map((row) => row.property_id).filter(Boolean));
+  function comparison(p) {
+    const price = priceOf(p);
+    return {
+      area: p.area, lot: p.lot, price: p.catalog_data?.priceOnRequest ? null : price.amount,
+      currency: price.currency, priceUnit: price.basis,
+    };
+  }
   const inventory = locals
     .filter((p) => !owners.has(p.id) && p.status !== "archived")
-    .map((p) => ({ id: p.id, title: p.title_es, mls: p.mls, places: [p.zone, p.neighborhood] }));
+    .map((p) => ({ id: p.id, title: p.title_es, mls: p.mls, places: [p.zone, p.neighborhood], ...comparison(p) }));
   const byCode = new Map();
   const byTitle = new Map();
   function index(item) {
@@ -92,7 +99,8 @@ function assemble(rows, locals) {
     const effective = own
       ? { ...record, internalId: own.mls, title: own.title_es, location: own.zone }
       : record;
-    const duplicate = match(source) || match(record) || match(effective);
+    const matches = [source, record, effective].map(match);
+    const duplicate = matches.find(m => m?.kind === "code") || matches.find(Boolean) || null;
     const published = own?.is_public && ["active", "featured"].includes(own.status);
     let status = row.decision;
     if (status !== "removed" && duplicate && status !== "disabled") status = "duplicate";
@@ -105,6 +113,7 @@ function assemble(rows, locals) {
           sourceId: row.source_id,
           internalId: candidate.internalId,
           places: [candidate.location, own?.neighborhood],
+          ...comparison(own || record),
         });
       }
     }
@@ -142,7 +151,7 @@ async function inventory(db) {
   );
   if (!listings.rows.length) return [];
   const locals = await db.query(
-    "SELECT id,title_es,type,zone,neighborhood,mls,status,is_public,price_amount,price_currency,price_unit,price_usd,price_mxn,operation,catalog_data FROM properties WHERE publication_section='properties'"
+    "SELECT id,title_es,type,zone,neighborhood,mls,status,is_public,area,lot,price_amount,price_currency,price_unit,price_usd,price_mxn,operation,catalog_data FROM properties WHERE publication_section='properties'"
   );
   return assemble(listings.rows, locals.rows);
 }
@@ -519,8 +528,8 @@ function registerRoutes(
       await db.query("SELECT source_id FROM easybroker_items WHERE source_id = ANY($1::text[]) FOR UPDATE", [ids]);
       const items = new Map((await inventory(db)).map(item => [item.id, item]));
       const copies = ids.map(id => items.get(id));
-      if (copies.some(item => !item?.duplicate || item.status === "removed"))
-        throw fail(409, "Las coincidencias cambiaron. Vuelve a revisar los duplicados.");
+      if (copies.some(item => !item?.sourceAvailable || item.duplicate?.kind !== "code" || item.status === "removed"))
+        throw fail(409, "Solo se pueden retirar en grupo las fichas vigentes que coinciden por MLS o código de EasyBroker.");
       for (const item of copies) await hideOwned(db, item, true);
       await db.query("UPDATE easybroker_items SET decision='removed' WHERE source_id = ANY($1::text[])", [ids]);
     });

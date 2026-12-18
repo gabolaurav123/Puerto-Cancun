@@ -6,6 +6,7 @@
   const labels = {
     pending: ["Pendiente", "Pending"], active: ["En la web", "On site"], disabled: ["Desactivada", "Disabled"],
     removed: ["Retirada", "Removed"], duplicate: ["Duplicada", "Duplicate"],
+    code: ["MLS o código de EasyBroker", "MLS or EasyBroker ID"], title: ["Solo título y ubicación", "Name and location only"],
     published: ["Publicada en EasyBroker", "Published on EasyBroker"],
     not_published: ["Sin publicar", "Unpublished"], sold: ["Vendida", "Sold"], rented: ["Rentada", "Rented"],
     reserved: ["Reservada", "Reserved"], suspended: ["Suspendida", "Suspended"],
@@ -17,6 +18,8 @@
   const fold = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const isDuplicate = item => item.status !== "removed" && Boolean(item.duplicate || item.status === "duplicate");
   const group = item => item.status === "removed" ? "removed" : item.sourceAvailable === false ? "unavailable" : isDuplicate(item) ? "duplicates" : "list";
+  const matchKind = item => item.duplicate?.kind === "code" ? "code" : "title";
+  const stateIn = (item, view) => view === "unavailable" ? item.sourceStatus : view === "duplicates" ? matchKind(item) : item.status;
   function ready(item) {
     return !item.selectionChanged && !item.detailError && !!item.photoCount && !!item.descriptionPreview &&
       item.operationOptions?.some(o => o.compatible);
@@ -25,7 +28,7 @@
     const words = fold(search).trim().split(/\s+/).filter(Boolean);
     return items.filter(item => {
       if (group(item) !== view) return false;
-      if (status && (view === "unavailable" ? item.sourceStatus : item.status) !== status) return false;
+      if (status && stateIn(item, view) !== status) return false;
       if (filters.type && item.type !== filters.type) return false;
       if (filters.operation && !(item.operation ? item.operation === filters.operation :
         item.operationOptions?.some(op => (op.type === "sale" ? "sale" : "rent") === filters.operation))) return false;
@@ -34,7 +37,7 @@
       if (filters.media === "description" && item.descriptionPreview) return false;
       if (filters.media === "edited" && !item.edited) return false;
       if (filters.media === "changed" && !item.sourceChanged) return false;
-      const haystack = fold([item.id, item.internalId, item.title, item.type, item.location, item.duplicate?.title, item.duplicate?.id].join(" "));
+      const haystack = fold([item.id, item.internalId, item.title, item.type, item.location, item.duplicate?.title, item.duplicate?.mls, item.duplicate?.sourceId].join(" "));
       return words.every(word => haystack.includes(word) || haystack.replace(/[- ]/g,"").includes(word.replace(/-/g,"")));
     });
   }
@@ -125,8 +128,18 @@
       const price = offer.price != null && Number(offer.price)>0 ? `${offer.currency} ${Number(offer.price).toLocaleString(locale)}` : tr("Precio a consultar","Price on request");
       return [kind, price + (offer.unit === "sqm" ? "/m²" : "") + (period ? "/"+period : ""), !offer.compatible && tr("Requiere revisión","Needs review")].filter(Boolean).join(" · ");
     }
+    function matchNote(item) {
+      const other = item.duplicate;
+      if (!other) return "";
+      const reference = [other.title, other.sourceId, other.mls && other.mls !== other.sourceId && "MLS "+other.mls,
+        other.area > 0 && other.area+" m²", !(other.area > 0) && other.lot > 0 && other.lot+tr(" m² de terreno"," m² lot"),
+        other.price > 0 && other.currency && other.currency+" "+Number(other.price).toLocaleString(locale)+(other.priceUnit === "sqm" ? "/m²" : "")];
+      const heading = matchKind(item) === "code" ? tr("Mismo MLS o código","Same MLS or ID") : tr("Mismo título y ubicación","Same name and location");
+      return `<p class="eb-check"><strong>${heading}</strong> · ${reference.filter(Boolean).map(esc).join(" · ")}</p>`;
+    }
     function row(item) {
       const isRemoved = item.status === "removed";
+      const possible = isDuplicate(item) && matchKind(item) === "title";
       const actions = [];
       const multipleOffers = !item.propertyId && item.operationOptions?.length > 1;
       const needsOfferReview = !item.propertyId && Array.isArray(item.operationOptions) && !item.operationOptions.some(offer => offer.compatible);
@@ -144,8 +157,8 @@
         actions.push(button(item.propertyId ? "editor" : "edit",item.propertyId ? tr("Editar ficha local","Edit local listing") : tr("Revisar y editar","Review & edit")));
         if (item.propertyId) actions.push(button("source",tr("Ver original","View source")));
         if (["active","pending","duplicate"].includes(item.status) && view !== "unavailable")
-          actions.push(button("disable",isDuplicate(item) ? tr("Deshabilitar copia","Disable copy") : tr("Desactivar","Disable")));
-        actions.push(button("remove",isDuplicate(item) ? tr("Retirar copia","Remove copy") : tr("Retirar","Remove")));
+          actions.push(button("disable",isDuplicate(item) && !possible ? tr("Deshabilitar copia","Disable copy") : tr("Desactivar","Disable")));
+        actions.push(button("remove",isDuplicate(item) && !possible ? tr("Retirar copia","Remove copy") : tr("Retirar","Remove")));
       }
       const meta = [item.id, item.internalId && item.internalId !== item.id && "MLS " + item.internalId, item.type, item.location];
       const facts = [item.beds && item.beds+tr(" rec."," beds"), item.baths && item.baths+tr(" baños"," baths"),
@@ -153,7 +166,7 @@
       const offers = item.propertyId ? [{ type:item.operation === "sale" ? "sale" : "rental", price:item.price, currency:item.currency,unit:item.priceUnit,compatible:true }] : item.operationOptions || [];
       const count = item.photoCount;
       const sourceLabel = statusLabel(item.sourceStatus || "unknown");
-      const badge = view === "unavailable" ? sourceLabel : statusLabel(item.status);
+      const badge = view === "unavailable" ? sourceLabel : possible && item.status === "duplicate" ? tr("Posible duplicada","Possible duplicate") : statusLabel(item.status);
       const photoLabel = count == null ? tr("Revisar fotos","Check photos") : count === 1 ? tr("1 foto","1 photo") : count + tr(" fotos"," photos");
       return `<article class="eb-row" data-item="${esc(item.id)}">
         <div class="eb-card">
@@ -162,7 +175,7 @@
           <p>${meta.filter(Boolean).map(esc).join(" · ")}</p>
           <p><strong>${offers.map(offer => esc(offerLabel(offer))).join(" / ")}</strong>${facts.length ? " · "+facts.map(esc).join(" · ") : ""}</p>
           ${item.descriptionPreview ? `<p class="eb-excerpt">${esc(item.descriptionPreview)}</p>` : item.photoCount != null ? `<p class="eb-check">${tr("Falta descripción","Missing description")}</p>` : ""}
-          ${item.duplicate ? `<p class="eb-check"><strong>${tr("Coincide con","Matches")}</strong> ${esc(item.duplicate.title || item.duplicate.id)} · ${esc(item.duplicate.id)} · ${esc(tr(item.duplicate.reason || "", item.duplicate.reason?.includes("MLS") ? "Matching MLS or EasyBroker ID" : "Matching name and location"))}</p>` : ""}
+          ${matchNote(item)}
           ${item.sourceChanged ? `<p class="eb-check">${tr("Hay cambios en EasyBroker. Tu edición local se conserva.","EasyBroker has changes. Your local edits are preserved.")}</p>` : ""}
           ${item.selectionChanged || item.detailError ? `<p class="eb-check">${tr("Revisa la galería antes de publicar.","Check the gallery before publishing.")}</p>` : ""}
           ${needsOfferReview && usable === false && view === "list" ? `<p>${tr("Revisa la operación, moneda y precio en EasyBroker antes de publicar.","Review the offer, currency and pricing in EasyBroker before publishing.")}</p>` : ""}
@@ -174,14 +187,15 @@
       const filter = q("[data-filter]"), type = q("[data-type]");
       const states = view === "unavailable"
         ? ["not_published","sold","rented","reserved","suspended","flagged","disapproved","unknown","missing"]
-        : ["pending","active","disabled"];
+        : view === "duplicates" ? ["code","title"] : ["pending","active","disabled"];
       const old = reset ? "" : filter.value, typeValue = reset ? "" : type.value;
       filter.innerHTML = option("",tr("Todos","All"))+states.map(code => {
-        const n = items.filter(i => (view === "unavailable" ? i.sourceStatus : i.status) === code).length;
+        const n = items.filter(i => stateIn(i, view) === code).length;
         return option(code, statusLabel(code)+" ("+n+")");
       }).join("");
-      q("[data-status-label]").hidden = !["list","unavailable"].includes(view);
-      q("[data-status-caption]").textContent = view === "unavailable" ? tr("Estado en EasyBroker","EasyBroker status") : tr("Estado en la web","Site status");
+      q("[data-status-label]").hidden = view === "removed";
+      q("[data-status-caption]").textContent = view === "duplicates" ? tr("Coincidencia","Match by") :
+        view === "unavailable" ? tr("Estado en EasyBroker","EasyBroker status") : tr("Estado en la web","Site status");
       type.innerHTML = option("",tr("Todos","All"))+[...new Set(items.map(i=>i.type).filter(Boolean))].sort().map(t=>option(t,t)).join("");
       if (old) filter.value = old;
       if (typeValue && [...type.options].some(opt=>opt.value===typeValue)) type.value=typeValue;
@@ -202,8 +216,8 @@
       const guides = {
         list: tr("Publicadas en EasyBroker, sin duplicados. Solo las marcadas «En la web» están visibles en tu sitio.",
           "Published on EasyBroker, excluding duplicates. Only listings marked On site are visible on your website."),
-        duplicates: tr("Las copias están ocultas. Comprueba la coincidencia antes de retirarlas. El original se conserva.",
-          "Copies stay hidden. Check the match before removing copies. Originals are kept."),
+        duplicates: tr("Estas fichas están ocultas. Si solo coinciden el título y la ubicación, compara el MLS, la superficie y el precio. Esas fichas se revisan una por una.",
+          "These listings are hidden. If only the name and location match, compare the MLS, size and price. Review those listings individually."),
         unavailable: tr("Filtra por estado para distinguir vendidas, rentadas, reservadas y fichas sin publicar. Se conservan para consulta.",
           "Filter by status to find sold, rented, reserved and unpublished listings. These are kept for reference."),
         removed: tr("Retiradas de esta bandeja. Restaurarlas permite revisarlas sin publicarlas.", "Removed from this inbox. Restore for review without publishing."),
@@ -213,13 +227,15 @@
       updatePaging();
       const withMedia = rows.filter(i=>i.photoCount && i.descriptionPreview).length;
       const onSite = rows.filter(i=>i.status === "active").length;
+      const byCode = rows.filter(i=>matchKind(i) === "code").length;
       const summary = view === "list"
         ? tr(` · ${withMedia} con fotos y descripción · ${onSite} en la web`, ` · ${withMedia} with photos and description · ${onSite} on site`)
+        : view === "duplicates" ? tr(` · ${byCode} por código · ${rows.length-byCode} solo por título y ubicación`, ` · ${byCode} by ID · ${rows.length-byCode} by name and location only`)
         : view === "unavailable" && !q("[data-filter]").value
           ? [...new Set(rows.map(i=>i.sourceStatus))].map(code => " · "+statusLabel(code)+" ("+rows.filter(i=>i.sourceStatus===code).length+")").join("") : "";
       const bulk = actionButton("remove-duplicates");
-      bulk.hidden = view !== "duplicates" || rows.length < 2;
-      bulk.textContent = tr(`Retirar ${rows.length} duplicados`, `Remove ${rows.length} duplicates`);
+      bulk.hidden = view !== "duplicates" || byCode < 2;
+      bulk.textContent = tr(`Retirar ${byCode} duplicados por código`, `Remove ${byCode} ID matches`);
       q("[data-count]").textContent = rows.length
         ? tr(`${(page-1)*pageSize+1}–${Math.min(page*pageSize,rows.length)} de ${rows.length}`, `${(page-1)*pageSize+1}–${Math.min(page*pageSize,rows.length)} of ${rows.length}`) + summary : "";
       const empty = firstSync
@@ -483,10 +499,10 @@
         return;
       }
       if (action === "remove-duplicates" && view === "duplicates") {
-        const ids = selection().map(item => item.id);
+        const ids = selection().filter(item => matchKind(item) === "code").map(item => item.id);
         if (ids.length < 2 || !await ctx.confirmAction(
-          tr(`Se retirarán las ${ids.length} copias de esta búsqueda en todas las páginas. Los originales quedan intactos. Puedes recuperarlas en Retiradas.`,
-            `Remove all ${ids.length} copies matching this search across all pages? Originals are kept. Restore copies under Removed.`),
+          tr(`Se retirarán ${ids.length} fichas con el mismo MLS o código de EasyBroker en todas las páginas de esta búsqueda. Los originales y las coincidencias solo por título y ubicación se conservan. Puedes recuperarlas en Retiradas.`,
+            `Remove ${ids.length} MLS or EasyBroker ID matches across all pages of this search? Originals and name-only matches are kept. Restore copies under Removed.`),
           tr("Retirar duplicados","Remove duplicates"))) return;
         await act(async () => {
           await ctx.api(base+"/duplicates/remove",{method:"POST",body:{ids},timeoutMs:90000});

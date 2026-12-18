@@ -87,14 +87,20 @@ test("import projection honors source visibility, original currency and allowed 
 });
 test("duplicates use internal MLS, provider ID or both title and location; dismissals survive sync", () => {
   const s = summaryOf(detail);
-  assert.ok(findDuplicate(s, [{ id: "p", mls: "MLS 12", title: "Diferente" }]));
+  assert.equal(findDuplicate(s, [{ id: "possible", title: s.title, places: ["Puerto Cancun"] },
+    { id: "p", mls: "MLS 12", title: "Diferente" }]).kind, "code");
   assert.equal(findDuplicate(s, [{ id: "p", title: s.title, places: ["Oaxaca"] }]), null);
   const snapshot = assemble(
     [{ source_id: s.id, summary: s, property_id: null, decision: "pending", source_available: true }],
-    [{ id: "p", mls: "", title_es: s.title, zone: "Puerto Cancun", status: "active" }]
+    [{ id: "p", mls: "1713", title_es: s.title, zone: "Puerto Cancun", status: "active", area:"301",
+      price_currency:"MXN",price_amount:"17110359" }]
   );
   assert.equal(snapshot[0].status, "duplicate");
   assert.equal(snapshot[0].duplicate.id, "p");
+  assert.equal(snapshot[0].duplicate.kind, "title");
+  assert.equal(snapshot[0].duplicate.mls, "1713");
+  assert.equal(snapshot[0].duplicate.area, 301);
+  assert.equal(snapshot[0].duplicate.price, 17110359);
   assert.equal(
     assemble([{ source_id: s.id, summary: s, decision: "removed", source_available: true }], [])[0].status,
     "removed"
@@ -245,7 +251,7 @@ test(
     let server;
     try {
       await pool.query(
-        `CREATE TABLE properties(id text PRIMARY KEY, title_es text,zone text,neighborhood text,mls text,status text,is_public boolean DEFAULT false,type text,operation text,price_amount numeric,price_currency text,price_unit text,price_usd numeric,price_mxn numeric,catalog_data jsonb,publication_section text DEFAULT 'properties',idempotency_key text UNIQUE,updated_at timestamptz,archived_at timestamptz,published_at timestamptz,images jsonb)`
+        `CREATE TABLE properties(id text PRIMARY KEY, title_es text,zone text,neighborhood text,mls text,status text,is_public boolean DEFAULT false,type text,operation text,area numeric,lot numeric,price_amount numeric,price_currency text,price_unit text,price_usd numeric,price_mxn numeric,catalog_data jsonb,publication_section text DEFAULT 'properties',idempotency_key text UNIQUE,updated_at timestamptz,archived_at timestamptz,published_at timestamptz,images jsonb)`
       );
       await migration.up(pool);
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
@@ -315,6 +321,11 @@ test(
       assert.equal(inbox.title,"Edición anterior");
       assert.equal(inbox.descriptionPreview,detail.description);
       assert.equal(inbox.detail,undefined);
+      await pool.query("INSERT INTO properties(id,title_es,zone,mls,status,area) VALUES('possible',$1,'Puerto Cancún','OTHER','active',301)", [detail.title]);
+      assert.equal((await call("GET","")).items[0].duplicate.kind,"title");
+      await call("POST", "/duplicates/remove", {ids:[detail.public_id]}, 409);
+      assert.equal((await call("GET","")).items[0].status,"duplicate");
+      await pool.query("DELETE FROM properties WHERE id='possible'");
       const review=await call("GET",item);
       assert.doesNotMatch(JSON.stringify(review),/NOTA INTERNA|private@example|privada/);
       assert.equal(review.listing.description,detail.description);

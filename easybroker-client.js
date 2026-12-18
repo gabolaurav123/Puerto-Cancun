@@ -338,19 +338,28 @@ function decrypt(value, secret) {
 // An MLS or provider ID takes priority. For name matches require additional
 // locality evidence, avoiding automatic matches on a development's name alone.
 function findDuplicate(source, candidates) {
-  const ids = [source.id, source.internalId].filter(Boolean).map(code);
+  const ids = [source.id, source.internalId].filter(Boolean).map(code).filter(Boolean);
   const title = norm(source.title),
     area = norm(source.location);
+  let possible = null;
+  function match(candidate, kind) {
+    return {
+      id: candidate.id, title: candidate.title, kind,
+      mls: candidate.mls || candidate.internalId || "", sourceId: candidate.sourceId || "",
+      area: Number(candidate.area) || 0, lot: Number(candidate.lot) || 0,
+      price: candidate.price, currency: candidate.currency, priceUnit: candidate.priceUnit,
+      reason: kind === "code" ? "Coincide el código MLS o EasyBroker." : "Coinciden el título y la ubicación.",
+    };
+  }
   for (const candidate of candidates) {
     const codes = [candidate.mls, candidate.sourceId, candidate.internalId].filter(Boolean).map(code);
-    if (codes.some((v) => ids.includes(v)))
-      return { id: candidate.id, title: candidate.title, reason: "Coincide el código MLS o EasyBroker." };
-    if (title.length < 8 || title !== norm(candidate.title) || !area) continue;
+    if (codes.some((v) => ids.includes(v))) return match(candidate, "code");
+    if (possible || title.length < 8 || title !== norm(candidate.title) || !area) continue;
     const places = (candidate.places || []).map(norm).filter((v) => v.length > 3);
     if (places.some((p) => area === p || area.startsWith(p + " ") || area.endsWith(" " + p)))
-      return { id: candidate.id, title: candidate.title, reason: "Coinciden el título y la ubicación." };
+      possible = match(candidate, "title");
   }
-  return null;
+  return possible;
 }
 module.exports = {
   norm,

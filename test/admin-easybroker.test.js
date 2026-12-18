@@ -6,7 +6,7 @@ const {matchingRows, group} = require("../admin-easybroker");
 const items = [
   {id:"EB-M1",title:"Casa Azul",location:"Puerto Cancún",status:"pending",sourceAvailable:true,
     operationOptions:[{key:"sale",type:"sale",price:100000,currency:"USD",compatible:true},{key:"rent",type:"rental",period:"monthly",price:1500,currency:"USD",compatible:true}]},
-  {id:"EB-M2",title:"Otra casa",location:"Centro",status:"duplicate",duplicate:{id:"existing",title:"Casa original",reason:"MLS"}},
+  {id:"EB-M2",title:"Otra casa",location:"Centro",status:"duplicate",duplicate:{id:"existing",title:"Casa original",kind:"code",mls:"1284"}},
   {id:"EB-M3",title:"Unidad retirada",location:"Puerto Cancún",status:"removed",sourceAvailable:false},
   {id:"EB-S1",title:"Casa vendida",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"sold"},
   {id:"EB-R1",title:"Terreno reservado",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"reserved"},
@@ -48,7 +48,8 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
             if (route === "/config") { data.configured = Boolean(opts.body?.apiKey); data.configurationSource="panel"; }
             if (route === "/sync") {
               data.lastSyncAt="2026-01-01T12:00:00Z";
-              data.items=[...items,{...items[1],id:"EB-M4"},{...items[1],id:"EB-M5"}];
+              data.items=[...items,{...items[1],id:"EB-M4"},{...items[1],id:"EB-M5"},
+                {...items[1],id:"EB-AMB",duplicate:{id:"prop-long-id",title:"Otra casa",kind:"title",mls:"1713",area:301}}];
             }
             if (route === "/duplicates/remove") {
               window.removedIds=opts.body.ids;
@@ -87,8 +88,16 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       await page.locator("[data-action=sync]").click();
       await page.locator("[data-search]").fill("azul");
       await page.locator("[data-action=duplicates]").click();
+      assert.equal(await page.locator("[data-item]").count(),4);
+      assert.equal(await page.locator("[data-action=edit]").count(),4);
+      await page.locator("[data-filter]").selectOption("title");
+      assert.equal(await page.locator("[data-item]").count(),1);
+      assert.equal(await page.locator("[data-action=remove-duplicates]").isVisible(),false);
+      assert.match(await page.locator("[data-rows]").innerText(),/MLS 1713 · 301 m²/);
+      assert.doesNotMatch(await page.locator("[data-rows]").innerText(),/prop-long-id/);
+      await page.locator("[data-filter]").selectOption("code");
       assert.equal(await page.locator("[data-item]").count(),3);
-      assert.equal(await page.locator("[data-action=edit]").count(),3);
+      await page.locator("[data-filter]").selectOption("");
       await page.locator("[data-search]").fill("EB-M2");
       assert.equal(await page.locator("[data-item]").count(),1);
       assert.equal(await page.locator("[data-action=activate]").count(),0);
@@ -99,11 +108,12 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       const bulk=page.locator("[data-action=remove-duplicates]");
       await page.evaluate(()=>window.allowRemoval=false);
       await bulk.click();
-      assert.equal(await page.locator("[data-item]").count(),2);
+      assert.equal(await page.locator("[data-item]").count(),3);
       await page.evaluate(()=>window.allowRemoval=true);
       await bulk.click();
       assert.deepEqual(await page.evaluate(()=>window.removedIds),["EB-M4","EB-M5"]);
-      assert.equal(await page.locator("[data-item]").count(),0);
+      assert.equal(await page.locator("[data-item]").count(),1);
+      assert.equal(await page.locator("[data-item]").getAttribute("data-item"),"EB-AMB");
       await page.locator("[data-action=unavailable]").click();
       await page.locator("[data-filter]").selectOption("sold");
       assert.equal(await page.locator("[data-item]").count(),1);
