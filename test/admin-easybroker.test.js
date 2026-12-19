@@ -179,6 +179,9 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       assert.equal(await readyTab.innerText(),lang==="es"?"Listas para publicar (1)":"Ready to publish (1)");
       assert.equal(await page.locator("[data-item]").count(),1);
       assert.equal(await page.locator("[data-item]").getAttribute("data-item"),"EB-P1");
+      const centers = await page.locator("[data-row-actions] :is([data-action=disable],[data-action=remove])").evaluateAll(
+        buttons=>buttons.map(b=>b.getBoundingClientRect().x + b.getBoundingClientRect().width/2));
+      if (width===1440 || width<=390) assert.equal(centers[0],centers[1]);
       assert.equal(await page.locator("[data-action=activate]").isVisible(),true);
       assert.equal(await page.locator("[data-filter]").isVisible(),false);
       assert.equal(await page.locator(".eb-views button").evaluateAll(tabs=>tabs.every(t=>t.scrollWidth<=t.clientWidth+1)),true);

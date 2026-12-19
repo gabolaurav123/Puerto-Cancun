@@ -2543,6 +2543,10 @@
               <label data-property-only class="checkbox-label"><input type="checkbox" name="priceOnRequest" /><span data-i18n="editorOnRequest">Precio a consultar</span></label>
               <details class="publication-group" ><summary><i data-lucide="images" aria-hidden="true"></i><span data-i18n="editorPhotos">Fotos y descripción</span></summary>
               <div class="publication-group-body">
+              <div id="listingPhotoImport" class="listing-photo-import" hidden>
+                <span role="status" aria-live="polite"></span>
+                <button type="button" class="ghost-button" hidden></button>
+              </div>
               <label class="file-field">
                 <span data-i18n="imageUpload">Imagenes de la propiedad</span>
                 <input name="imageFile" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" multiple />
@@ -2810,6 +2814,7 @@
                 <p id="listingVisibilityNote" class="listing-visibility-note"></p>
                 <div class="form-actions listing-save-actions">
                   <button class="ghost-button" type="button" id="saveListingProgress"><i data-lucide="save" aria-hidden="true"></i><span data-i18n="editorSaveDraft">Guardar borrador</span></button>
+                  <button class="ghost-button" type="submit" id="savePrivateChanges" aria-describedby="listingVisibilityNote" hidden><i data-lucide="save" aria-hidden="true"></i><span data-i18n="editorUpdatePublic">Guardar cambios</span></button>
                   <button class="primary-button" type="submit" id="listingSubmitButton" data-i18n="editorPublishProperty" aria-describedby="listingVisibilityNote">Publicar propiedad</button>
                 </div>
                 <p id="listingDraftStatus" class="draft-save-status" role="status" aria-live="polite"></p>

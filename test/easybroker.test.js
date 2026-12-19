@@ -253,6 +253,7 @@ test(
       await pool.query(
         `CREATE TABLE properties(id text PRIMARY KEY, title_es text,zone text,neighborhood text,mls text,status text,is_public boolean DEFAULT false,type text,operation text,area numeric,lot numeric,price_amount numeric,price_currency text,price_unit text,price_usd numeric,price_mxn numeric,catalog_data jsonb,publication_section text DEFAULT 'properties',idempotency_key text UNIQUE,updated_at timestamptz,archived_at timestamptz,published_at timestamptz,images jsonb)`
       );
+      await pool.query("ALTER TABLE properties ADD COLUMN image text, ADD COLUMN image_metadata jsonb, ADD COLUMN description_es text");
       await migration.up(pool);
       await require("../easybroker-batches").migration.up(pool);
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
@@ -261,7 +262,9 @@ test(
       let remoteStatus = "published", missingPhoto = true;
       const extras = [];
       const receivedPhotos = [];
+      let providerCalls = 0;
       const provider = async (url) => {
+        providerCalls++;
         if (detail.images.some(i=>i.url===url)) {
           receivedPhotos.push(url);
           if (missingPhoto && url===detail.images[1].url) return new Response(null,{status:404});
@@ -288,6 +291,9 @@ test(
         invalidate: () => {},
         env: { EASYBROKER_API_KEY: "dummy" },
         fetcher: provider,
+        async readEditorProperty(id) {
+          return (await pool.query('SELECT id,title_es,status,images,is_public AS "isPublic" FROM properties WHERE id=$1',[id])).rows[0];
+        },
         async createListing(db, input, id) {
           if (extras.length) {
             const localId = "local-"+id;
@@ -426,7 +432,7 @@ test(
       );
       await call("POST", item + "/activate", null, 409);
       // These fixtures remain isolated from the real provider and inventory.
-      for (const suffix of ["DRAFT","ONE","SOLD","TWO","OTHER","STALE"]) {
+      for (const suffix of ["DRAFT","ONE","SOLD","TWO","OTHER","STALE","FAST"]) {
         const listing = {...detail, public_id:"EB-"+suffix,internal_id:"M-"+suffix,title:"Departamento "+suffix,
           status:suffix==="SOLD"?"sold":"published"};
         extras.push(listing);
@@ -473,6 +479,36 @@ test(
       assert.deepEqual((await pool.query("SELECT id FROM properties WHERE id LIKE 'local-%' AND is_public ORDER BY id")).rows.map(r=>r.id),
         ["local-EB-DRAFT","local-EB-ONE","local-EB-TWO"]);
       await call("POST","/publications",{items:[selected("ONE")]},409);
+
+      const path = "/items/EB-FAST";
+      const originalCalls = providerCalls;
+      const fast = await call("POST",path+"/prepare",{openEditor:true});
+      assert.equal(providerCalls,originalCalls,"opening the synced draft never waits for the provider or photos");
+      assert.equal(fast.property.isPublic,false);
+      assert.equal(fast.pendingPhotos,3);
+      assert.deepEqual(fast.property.images,[]);
+      assert.deepEqual(await call("GET",path+"/editor"),fast);
+      const values = {propertyId:fast.propertyId};
+      await call("POST",path+"/photos",{propertyId:draft.propertyId},409);
+      await call("POST",path+"/activate",null,409);
+      missingPhoto=true;
+      await call("POST",path+"/photos",values,422);
+      assert.equal((await call("GET",path+"/editor")).pendingPhotos,3);
+      await pool.query("UPDATE properties SET title_es='Guardada en privado',description_es='Texto local',updated_at=now() WHERE id=$1",[fast.propertyId]);
+      missingPhoto=false;
+      const filled = await call("POST",path+"/photos",{...values,refresh:true});
+      assert.equal(filled.pendingPhotos,0);
+      assert.equal(filled.property.title_es,"Guardada en privado");
+      assert.equal(filled.property.images.length,3);
+      const savedDraft = (await call("GET","")).items.find(item=>item.id==="EB-FAST");
+      assert.equal(savedDraft.descriptionPreview,"Texto local");
+      assert.equal(savedDraft.photoCount,3);
+      assert.match(savedDraft.imageUrl,/^\/media\/properties\/local-EB-FAST\/0/);
+      assert.equal(filled.property.isPublic,false);
+      assert.ok(filled.property.images.every(image=>image.startsWith("data:image/webp;base64,")));
+      const after = providerCalls;
+      assert.deepEqual(await call("POST",path+"/photos",values),filled);
+      assert.equal(providerCalls,after);
     } finally {
       if (server) await new Promise((resolve) => server.close(resolve));
       await pool.end();
