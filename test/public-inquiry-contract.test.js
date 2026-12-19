@@ -22,6 +22,20 @@ test("canonical identities keep sale, rent, presale and outside-city land contex
   assert.equal(resolveInquiryContext({ propertyId: "fixture-rent" }, unknownPeriod).rentPeriod, "", "An unknown period must not become an invalid optional preference");
 });
 
+test("inquiries keep the reviewed zone and ignore conflicting geocoder neighborhoods", () => {
+  const unit = { ...fixtures().find(row => row.id === "fixture-sale"), zone: "Puerto Cancún",
+    portalAreaId: "puerto-cancun", neighborhood: "Zona Hotelera", city: "Cancún" };
+  for (const lang of ["es", "en"]) {
+    const context = resolveInquiryContext({ propertyId: unit.id, lang }, [unit]);
+    assert.equal(context.zone, "Puerto Cancún");
+    assert.equal(context.subzone, "");
+  }
+  const directory = { areas: [{ id: unit.portalAreaId, subareas: [{ id: "marina", nameEs: "La Marina", nameEn: "Marina" }] }] };
+  const linked = { ...unit, portalSubareaId: "marina" };
+  assert.equal(resolveInquiryContext({ propertyId: unit.id, lang: "en" }, [linked], { directory }).subzone, "Marina");
+  assert.equal(resolveInquiryContext({ propertyId: unit.id }, [{ ...unit, neighborhood: "La Marina" }]).subzone, "La Marina");
+});
+
 test("legacy references to developments cannot resolve to a child that appears first in inventory", () => {
   const properties = fixtures();
   for (const values of [{ reference: "fixture-presale" }, { reference: "presale-fixture-presale" }, { reference: "fixture-presale-key" }, { propertyId: "fixture-presale" }, { developmentId: "fixture-presale-key" }]) {

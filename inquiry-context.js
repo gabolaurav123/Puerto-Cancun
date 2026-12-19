@@ -5,6 +5,26 @@ const { inquiryPolicy } = require("./presale-policy");
 const clean = value => typeof value === "string" ? value.trim().slice(0, 240) : "";
 const fail = (lang, es, en) => { throw Object.assign(new Error(lang === "en" ? en : es), { status: 400 }); };
 
+function inquirySubzone(entity, directory, lang) {
+  const areas = directory?.areas || inventory.LOCATIONS;
+  const areaId = inventory.resolveLocation(entity, areas).id || inventory.locationId(entity.zone, areas);
+  const subareaId = entity.portalSubareaId || entity.catalogData?.subareaId;
+  const subarea = subareaId && areas.find(area => area.id === areaId)?.subareas?.find(item => item.id === subareaId);
+  // A geocoder may return a different commercial zone as the neighborhood.
+  // Prefer the reviewed subarea and never use that conflicting label in a lead.
+  const candidates = [lang === "en" && subarea?.nameEn, subarea?.nameEs, subarea?.name,
+    entity.subzone, entity.neighborhood, entity.municipality, entity.city];
+  for (const value of candidates) {
+    const name = clean(value);
+    if (!name || inventory.fold(name) === inventory.fold(entity.zone)) continue;
+    const locationId = inventory.locationId(name, areas);
+    if (areaId && locationId && locationId !== areaId) continue;
+    if (areaId && /^(cancun|benito juarez)$/.test(inventory.fold(name))) continue;
+    return name;
+  }
+  return "";
+}
+
 // Resolve identities from published inventory, never trust a title/operation supplied by a link.
 function resolveInquiryContext(body = {}, properties = [], { validateIntent = false, directory } = {}) {
   const lang = body.lang === "en" ? "en" : "es";
@@ -42,7 +62,7 @@ function resolveInquiryContext(body = {}, properties = [], { validateIntent = fa
     listingPath: require("./public-sharing").sharePath(entity, lang),
     developmentId: development?.id || "", development: development ? title(development) : "",
     project: policy?.isPresale ? title(development || listing) : "",
-    reference: entity.id, zone: entity.zone || "", subzone: entity.subzone || entity.neighborhood || entity.municipality || entity.city || "",
+    reference: entity.id, zone: entity.zone || "", subzone: inquirySubzone(entity, directory, lang),
     propertyType: listing?.type || "",
     intent: allowedIntents.includes(body.intent) ? body.intent : allowedIntents.length === 1 ? allowedIntents[0] : "",
     rentPeriod: ["day", "month", "year"].includes(listing?.catalogData?.rentPeriod) ? listing.catalogData.rentPeriod : "",
