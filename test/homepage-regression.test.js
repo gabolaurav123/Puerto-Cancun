@@ -57,6 +57,46 @@ test("el botón para propietarios se entrega traducido desde el inicio en todos 
   for (const bodyPage of ["seo", "panel", "not-found"]) assert.doesNotMatch(shell(getPageByPath("/contacto"), bodyPage), /<body\b[^>]*\bdata-owner-contact\b/);
 });
 
+test("los adornos de Navidad solo se muestran en la web pública en las fechas locales de Cancún", () => {
+  const { getPageByPath, renderSeoHead } = require("../seo-pages");
+  const { decoratePublicHtml } = require("../server");
+  function decorated(route, time, bodyPage = "home", includePrivatePanel = false) {
+    const page = getPageByPath(route);
+    const html = decoratePublicHtml({ page, seo: renderSeoHead(page, "https://example.test"),
+      now: Date.parse(time), bodyPage, includePrivatePanel });
+    return /<body\b[^>]*data-holiday="christmas"/.test(html);
+  }
+  assert.equal(decorated("/", "2026-12-01T04:59:59Z"), false);
+  assert.equal(decorated("/", "2026-12-01T05:00:00Z"), true);
+  assert.equal(decorated("/en/properties", "2027-01-07T04:59:59Z", "seo"), true);
+  assert.equal(decorated("/en", "2027-01-07T05:00:00Z"), false);
+  assert.equal(decorated("/", "2026-12-25T12:00:00Z", "panel", true), false);
+  assert.match(read("index.html"), /class="holiday-trim" aria-hidden="true"/);
+});
+
+test("el título de la guía de zonas coincide con la navegación en ambos idiomas", () => {
+  const { renderSeoPage } = require("../seo-pages");
+  assert.match(renderSeoPage("/en/cancun-areas"), /<h1>Zones<\/h1>/);
+  assert.match(renderSeoPage("/zonas-cancun"), /<h1>Zonas<\/h1>/);
+});
+
+test("cada guía de preguntas muestra las respuestas declaradas y lleva a contacto en su propio idioma", () => {
+  const { getPageByPath, renderSeoPage, renderSeoHead } = require("../seo-pages");
+  for (const [route, contact] of [["/faq-inmobiliario-cancun", "/contacto"], ["/en/cancun-real-estate-faq", "/en/contact"]]) {
+    const page = getPageByPath(route);
+    const html = renderSeoPage(route);
+    assert.equal(page.ctaHref, contact);
+    assert.ok(html.includes(`href="${contact}"`));
+    assert.doesNotMatch(html, /href="\/#sell"/);
+    const { jsonLd } = renderSeoHead(page, "https://example.test");
+    const faq = Array.from(jsonLd.matchAll(/<script[^>]*>(.*?)<\/script>/gs), match => JSON.parse(match[1]))
+      .find(data => data["@type"] === "FAQPage");
+    assert.equal(faq.mainEntity.length, 13);
+    assert.equal((html.match(/<summary>/g) || []).length, faq.mainEntity.length);
+    for (const {name} of faq.mainEntity) assert.ok(html.includes(`<summary>${name}</summary>`));
+  }
+});
+
 function homeCoverRuntime(properties) {
   const slots = [
     ...["Casa", "Departamento", "Terreno", "Comercial"].map(type => "type:" + type),

@@ -231,11 +231,56 @@
     });
   }
   const cookies = document.querySelector("#cookieBanner");
+  // Keep the floating action clear of card labels, contact buttons and prices.
+  // Use fixed landing positions so no scroll handler has to measure the cards.
+  const protectCardActions = () => {
+    if (!owner || !("IntersectionObserver" in window)) return;
+    const guards = [
+      ".zone-card > span", ".type-tile > span", ".office-inquiry-buttons", "#searchForm",
+      ".public-catalog-toolbar", ".seo-property-card > div", ".public-share-trigger",
+      ".catalog-assistance", ".catalog-pagination", ".footer-section > summary",
+    ].join(", ");
+    let observers = [];
+    const watch = () => {
+      observers.forEach(observer => observer.disconnect());
+      const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = owner;
+      if (!width || !height) return;
+      const targets = document.querySelectorAll(guards);
+      const header = document.querySelector("#mainHeader")?.offsetHeight || 0;
+      const lifts = [0, 80, 168, 244].filter(lift => !lift || top - lift > header);
+      const collisions = lifts.map(() => new Set());
+      observers = lifts.map((lift, index) => {
+        const y = top - lift;
+        const observer = new IntersectionObserver(entries => {
+          if (observers[index] !== observer) return;
+          for (const entry of entries) {
+            if (entry.isIntersecting) collisions[index].add(entry.target);
+            else collisions[index].delete(entry.target);
+          }
+          const available = lifts.find((_, i) => !collisions[i].size);
+          owner.style.setProperty("--owner-lift", (available || 0) + "px");
+          owner.classList.toggle("owner-obstructed", available === undefined);
+        }, {
+          rootMargin: [
+            4 - y, left + width + 4 - document.documentElement.clientWidth,
+            y + height + 4 - document.documentElement.clientHeight, 4 - left,
+          ].map(value => value + "px").join(" "),
+        });
+        targets.forEach(target => observer.observe(target));
+        return observer;
+      });
+    };
+    if ("ResizeObserver" in window) new ResizeObserver(watch).observe(owner);
+    document.addEventListener("pcc:catalog:navigated", watch);
+    return watch;
+  };
+  const watchOwner = protectCardActions();
   if (owner && cookies) {
     const positionOwner = () => {
       const bounds = cookies.getBoundingClientRect();
       const offset = !cookies.hidden && bounds.height ? Math.max(0, window.innerHeight - bounds.top) : 0;
       owner.style.setProperty("--owner-cookie-offset", Math.ceil(offset) + "px");
+      watchOwner?.();
     };
     positionOwner();
     if ("ResizeObserver" in window) new ResizeObserver(positionOwner).observe(cookies);

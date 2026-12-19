@@ -5,6 +5,20 @@
   let request, sequence = 0, debounce;
   const root = () => document.querySelector("[data-catalog-root]");
 
+  // Keep a short hint in narrow search fields, including after an in-page search.
+  if (root()) {
+    const compact = window.matchMedia("(max-width: 500px)");
+    const updateHint = () => {
+      const field = root()?.querySelector(".catalog-search-row input");
+      if (field) field.placeholder = compact.matches
+        ? t("Zona o nombre", "Zone or name")
+        : t("Zona, nombre o características", "Zone, name or features");
+    };
+    compact.addEventListener("change", updateHint);
+    document.addEventListener("pcc:catalog:navigated", updateHint);
+    updateHint();
+  }
+
   function formUrl(form) {
     const params = new URLSearchParams(new FormData(form));
     const originalBudget = form.querySelector("[data-original-budget]");
