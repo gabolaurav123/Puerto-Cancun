@@ -254,10 +254,12 @@ test(
         `CREATE TABLE properties(id text PRIMARY KEY, title_es text,zone text,neighborhood text,mls text,status text,is_public boolean DEFAULT false,type text,operation text,area numeric,lot numeric,price_amount numeric,price_currency text,price_unit text,price_usd numeric,price_mxn numeric,catalog_data jsonb,publication_section text DEFAULT 'properties',idempotency_key text UNIQUE,updated_at timestamptz,archived_at timestamptz,published_at timestamptz,images jsonb)`
       );
       await migration.up(pool);
+      await require("../easybroker-batches").migration.up(pool);
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
         .jpeg()
         .toBuffer();
       let remoteStatus = "published", missingPhoto = true;
+      const extras = [];
       const receivedPhotos = [];
       const provider = async (url) => {
         if (detail.images.some(i=>i.url===url)) {
@@ -266,6 +268,12 @@ test(
           return new Response(photo);
         }
         const u = new URL(url);
+        const listing = extras.find(i=>u.pathname.endsWith("/"+i.public_id));
+        if (listing) return Response.json(listing);
+        if (extras.length && u.pathname.endsWith("listing_statuses")) {
+          const content = extras.map(i=>({public_id:i.public_id,status:i.status}));
+          return Response.json({content,pagination:{page:1,next_page:null,total:content.length}});
+        }
         if (u.pathname.endsWith("/" + detail.public_id)) return Response.json(detail);
         const entry = u.pathname.endsWith("listing_statuses")
           ? { public_id: detail.public_id, status: remoteStatus }
@@ -274,13 +282,21 @@ test(
       };
       const app = express();
       app.use(express.json());
-      registerRoutes(app, {
+      const editorPublication = registerRoutes(app, {
         pool,
         requireRole: () => (_req, _res, next) => next(),
         invalidate: () => {},
         env: { EASYBROKER_API_KEY: "dummy" },
         fetcher: provider,
         async createListing(db, input, id) {
+          if (extras.length) {
+            const localId = "local-"+id;
+            await db.query(
+              `INSERT INTO properties(id,title_es,mls,zone,status,is_public,idempotency_key,images)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+              [localId,input.title,input.mls,input.zone,input.status,input.isPublic,"easybroker:"+id,JSON.stringify(input.images)]);
+            return localId;
+          }
           assert.equal(input.mls, detail.internal_id);
           assert.equal(input.description, "Texto corregido");
           assert.equal(input.imageMetadata[0].descriptionEs, "Terraza");
@@ -409,6 +425,54 @@ test(
         false
       );
       await call("POST", item + "/activate", null, 409);
+      // These fixtures remain isolated from the real provider and inventory.
+      for (const suffix of ["DRAFT","ONE","SOLD","TWO","OTHER","STALE"]) {
+        const listing = {...detail, public_id:"EB-"+suffix,internal_id:"M-"+suffix,title:"Departamento "+suffix,
+          status:suffix==="SOLD"?"sold":"published"};
+        extras.push(listing);
+        await pool.query("INSERT INTO easybroker_items(source_id,summary,source_available) VALUES($1,$2,true)",
+          [listing.public_id,{...fullSummary(listing),sourceStatus:"published"}]);
+      }
+      const draft = await call("POST","/items/EB-DRAFT/prepare");
+      assert.deepEqual(await call("POST","/items/EB-DRAFT/prepare"),draft);
+      assert.deepEqual((await pool.query("SELECT is_public,status,jsonb_array_length(images) AS n FROM properties WHERE id=$1",[draft.propertyId])).rows[0],
+        {is_public:false,status:"draft",n:3});
+      extras[0].status="reserved";
+      await assert.rejects(editorPublication(draft.propertyId,{isPublic:true,status:"active"}),{status:409});
+      extras[0].status="published";
+      const authorize = await editorPublication(draft.propertyId,{isPublic:true,status:"active"});
+      const editor = await pool.connect();
+      try {
+        await editor.query("BEGIN");
+        await authorize(editor);
+        await editor.query("UPDATE properties SET is_public=true,status='active' WHERE id=$1",[draft.propertyId]);
+        await editor.query("COMMIT");
+      } finally { editor.release(); }
+      const queue = (await call("GET","")).items;
+      const selected = suffix => {
+        const row = queue.find(i=>i.id==="EB-"+suffix);
+        return {id:row.id,revision:row.batchRevision};
+      };
+      assert.equal(selected("DRAFT").revision,null);
+      await call("POST","/publications",{items:[selected("ONE"),selected("ONE")]},400);
+      await call("POST","/publications",{items:[{...selected("DRAFT"),revision:"old"}]},409);
+      await call("POST","/publications",{items:[{...selected("ONE"),operationKey:"invalid"}]},422);
+      await call("PATCH","/items/EB-STALE",{title:"Edición más reciente"});
+      await call("POST","/publications",{items:[selected("STALE")]},409);
+      const start = await call("POST","/publications",{items:["ONE","SOLD","TWO"].map(selected)});
+      assert.equal(start.batch.total,3);
+      let result;
+      for (let n=0;n<100;n++) {
+        result=(await call("GET","/publications")).batch;
+        if (!result.running) break;
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      assert.equal(result.running,false);
+      assert.equal(result.published,2);
+      assert.deepEqual(result.failures.map(item=>item.id),["EB-SOLD"]);
+      assert.deepEqual((await pool.query("SELECT id FROM properties WHERE id LIKE 'local-%' AND is_public ORDER BY id")).rows.map(r=>r.id),
+        ["local-EB-DRAFT","local-EB-ONE","local-EB-TWO"]);
+      await call("POST","/publications",{items:[selected("ONE")]},409);
     } finally {
       if (server) await new Promise((resolve) => server.close(resolve));
       await pool.end();

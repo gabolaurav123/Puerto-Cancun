@@ -259,6 +259,7 @@ async function putHarness(row, payload, { conflict = false } = {}) {
     normalizePropertyInput: normalizer(), mergeLegacyImages: images => images || [],
     validateParentDevelopment: async () => {}, syncDevelopmentEntity: async () => {}, syncDevelopmentLinks: async () => {},
     getPropertySummary: async () => row, toProperty: dto, uuid: () => "fixture-version",
+    checkEasyBrokerPublication: async () => null,
     invalidatePublicPropertyCache() {}, PUBLIC_PROPERTY_STATUSES: new Set(["active"]),
     notifyIndexNow() {}, propertyIndexPaths: () => [], createSavedSearchAlertsForProperty: async () => {}, automaticallyTranslateProperty: async () => {},
   });

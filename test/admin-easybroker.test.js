@@ -43,6 +43,73 @@ test("EasyBroker review separates duplicates and searches normalized names, area
   assert.equal(group({...items[1],sourceAvailable:false}),"unavailable");
 });
 
+test("Full editor and confirmed EasyBroker selection across pages, filters and multiple offers", {
+  skip: !process.env.PCC_EASYBROKER_BROWSER_QA, timeout: 60000,
+}, async () => {
+  const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+  const browser = await chromium.launch({headless:true, ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {})});
+  try {
+    const page = await browser.newPage({viewport:{width:360,height:740}});
+    page.setDefaultTimeout(6000);
+    await page.setContent('<main><article id="easyBrokerPanel" class="panel-card"></article></main>');
+    for (const file of ["styles.css","admin-inventory.css"])
+      await page.addStyleTag({path:path.resolve(__dirname,"..",file)});
+    await page.addScriptTag({path:require.resolve("../admin-easybroker")});
+    await page.evaluate(({prepared,duplicate})=>{
+      const rows = Array.from({length:114},(_,i)=>({...prepared, id:"EB-X"+String(i).padStart(3,"0"),
+        title:(i<20?"Norte ":"Sur ")+i, batchRevision:"v"+i,
+        operationOptions:i===110?prepared.operationOptions:prepared.operationOptions.slice(0,1)}));
+      window.actions=[];
+      window.PccEasyBroker.open(document.querySelector("article"),{
+        active:()=>true, lang:"es", invalidateInventory:()=>{},
+        editProperty:async id=>window.actions.push(id),
+        confirmAction:async()=>!!window.approve,
+        api:async (url,opts={})=>{
+          if (url.endsWith("/easybroker")) return {configured:true,items:[...rows,duplicate]};
+          window.actions.push(url.split("/easybroker/")[1]);
+          if (url.endsWith("/prepare")) return {propertyId:"private-id"};
+          window.sent=opts.body.items;
+          return {batch:{total:window.sent.length,processed:0,published:0,running:true,failures:[]}};
+        },
+      });
+    },{prepared,duplicate:items[1]});
+    const button = action=>page.locator("[data-action="+action+"]");
+    const publish = button("publish-selected");
+    await button("editor").first().click();
+    assert.deepEqual(await page.evaluate(()=>window.actions),["items/EB-X000/prepare","private-id"]);
+    await page.locator("[data-page-select]").check();
+    assert.match(await publish.innerText(),/\(15\)/);
+    await button("next").click();
+    await page.locator("[data-select-item]").first().check();
+    assert.match(await publish.innerText(),/\(16\)/);
+    await button("review-selection").click();
+    assert.equal(await publish.evaluate(el=>el===document.activeElement),true);
+    await page.locator("[data-search]").fill("Norte");
+    assert.equal(await publish.isHidden(),true);
+    await button("select-all").click();
+    assert.match(await publish.innerText(),/\(20\)/);
+    await page.locator("[data-search]").fill("");
+    await button("select-all").click();
+    assert.match(await publish.innerText(),/\(114\)/);
+    await page.locator("[data-select-item]").first().uncheck();
+    const offer = page.locator("[data-batch-options] select");
+    await publish.click();
+    assert.equal(await offer.evaluate(el=>el.validity.valueMissing),true);
+    await offer.selectOption("rent");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > document.documentElement.clientWidth),false);
+    await publish.click();
+    assert.equal(await page.evaluate(()=>window.actions.length),2);
+    await page.evaluate(()=>window.approve=true);
+    await publish.click();
+    const sent=await page.evaluate(()=>window.sent);
+    assert.equal(sent.length,113);
+    assert.ok(sent.every(item=>!["EB-M2","EB-X000"].includes(item.id)));
+    assert.deepEqual(sent.find(i=>i.id==="EB-X110"),{id:"EB-X110",revision:"v110",operationKey:"rent"});
+    assert.equal(await page.locator("[data-batch-report] progress").isVisible(),true);
+    assert.equal(await button("sync").isDisabled(),true);
+  } finally { await browser.close(); }
+});
+
 test("EasyBroker hides duplicate activation, edits pending entries and opens activated entries in the inventory editor", {
   skip: !process.env.PCC_EASYBROKER_BROWSER_QA, timeout: 90000,
 }, async () => {

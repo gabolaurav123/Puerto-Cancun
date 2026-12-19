@@ -137,6 +137,11 @@ function assemble(rows, locals) {
       title: own?.title_es || record.title,
       location: own?.zone ?? record.location,
       propertyId: row.property_id,
+      localDraft: own?.status === "draft" && !own.is_public,
+      batchRevision: status === "pending" && !row.property_id && !duplicate && row.source_available && record.sourceStatus === "published" &&
+        record.title?.trim() && record.type?.trim() && record.location?.trim() && record.photoCount > 0 &&
+        record.descriptionPreview.trim() && !record.selectionChanged && !record.detailError &&
+        record.operationOptions?.some(op => op.compatible) ? row.revision : null,
       status,
       sourceAvailable: row.source_available,
       duplicate,
@@ -147,7 +152,7 @@ function assemble(rows, locals) {
 
 async function inventory(db) {
   const listings = await db.query(
-    "SELECT source_id, summary, overrides, decision, source_available, property_id FROM easybroker_items"
+    "SELECT xmin::text AS revision, source_id, summary, overrides, decision, source_available, property_id FROM easybroker_items"
   );
   if (!listings.rows.length) return [];
   const locals = await db.query(
@@ -260,6 +265,11 @@ function registerRoutes(
     if (!row) throw fail(404, "Propiedad de EasyBroker no encontrada.");
     return row;
   }
+  let syncing = false, progress = null;
+  const batches = require("./easybroker-batches").registerBatch({pool, route, inventory, publish: importListing, syncing: () => syncing});
+  async function requireIdleBatch(db) {
+    if ((await batches.status(db))?.running) throw fail(409, "Espera a que termine la publicación en grupo.");
+  }
   route("get", "", async () => {
     const row = await config();
     return {
@@ -267,6 +277,7 @@ function registerRoutes(
       configurationSource: envKey() ? "environment" : row.encrypted_key ? "panel" : "none",
       lastSyncAt: row.last_sync_at || null,
       progress: syncing ? progress : null,
+      batch: await batches.status(),
       items: await inventory(pool),
     };
   });
@@ -277,12 +288,12 @@ function registerRoutes(
       throw fail(400, "Introduce una clave válida de EasyBroker.");
     const sealed = encrypt(key, secret());
     await apiGet("properties?limit=1&page=1", key, fetcher);
-    await transaction(pool, (db) =>
-      db.query("UPDATE easybroker_connection SET encrypted_key=$1 WHERE singleton=true", [sealed])
-    );
+    await transaction(pool, async (db) => {
+      await requireIdleBatch(db);
+      await db.query("UPDATE easybroker_connection SET encrypted_key=$1 WHERE singleton=true", [sealed]);
+    });
     return { ok: true };
   });
-  let syncing = false, progress = null;
   async function readDetail(id, key) {
     if (!validId(id)) throw fail(400, "ID de EasyBroker inválido.");
     const url = "properties/" + encodeURIComponent(id);
@@ -302,6 +313,7 @@ function registerRoutes(
       revision: row.summary.updatedAt || "", linked: !!row.property_id };
   });
   async function syncInventory() {
+    await requireIdleBatch(pool);
     const key = await getKey();
     // On partial failures discard the entire feed; a failed page must never
     // be interpreted as a property being withdrawn.
@@ -366,6 +378,7 @@ function registerRoutes(
         await new Promise((resolve) => setTimeout(resolve, Math.max(0, 300 - (Date.now() - started))));
     }
     await transaction(pool, async (db) => {
+      await requireIdleBatch(db);
       const stored = await config(db);
       if (stored.last_sync_at && new Date(stored.last_sync_at) > start)
         throw fail(409, "Ya terminó otra sincronización más reciente.");
@@ -433,20 +446,29 @@ function registerRoutes(
     invalidate();
     return { ok: true };
   });
-  route("post", "/items/:id/activate", async (req) => {
-    const id = req.params.id;
+  async function checkPublished(id, key, cache = {}) {
+    if (!cache.statuses || cache.key !== key || Date.now() >= cache.expires) {
+      cache.statuses = await readPages("listing_statuses", key, fetcher);
+      cache.key = key;
+      cache.expires = Date.now() + 20000;
+    }
+    if (cache.statuses.get(id)?.status !== "published")
+      throw fail(409, "EasyBroker no confirma que esté publicada. Sincroniza el inventario para ver el estado actual.");
+  }
+  async function importListing(id, { operationKey, draft = false, job, revision, cache } = {}) {
     if (!validId(id)) throw fail(400, "ID de EasyBroker inválido.");
-    const original = (await pool.query("SELECT * FROM easybroker_items WHERE source_id=$1", [id])).rows[0];
+    const original = (await pool.query("SELECT xmin::text AS revision, * FROM easybroker_items WHERE source_id=$1", [id])).rows[0];
     if (!original) throw fail(404, "Sincroniza el inventario antes de activar la propiedad.");
     function assertAvailable(row) {
       if (row.decision === "removed" || !row.source_available)
         throw fail(409, "La ficha está retirada o no está publicada en EasyBroker.");
     }
     assertAvailable(original);
+    if (draft && original.property_id) return {propertyId:original.property_id};
+    if (job && (original.decision !== "pending" || original.property_id || original.revision !== revision))
+      throw fail(409, "La ficha cambió después de seleccionarla. Revísala antes de publicar.");
     const key = await getKey();
-    const statuses = await readPages("listing_statuses", key, fetcher);
-    if (statuses.get(id)?.status !== "published")
-      throw fail(409, "EasyBroker no confirma que esté publicada. Sincroniza el inventario para ver el estado actual.");
+    await checkPublished(id, key, cache);
     let detail, photos;
     if (!original.property_id) {
       detail = await readDetail(id, key);
@@ -455,7 +477,8 @@ function registerRoutes(
       // that could not be identified from the lightweight listing endpoint.
       await transaction(pool, async (db) => {
         const current = await lockItem(db, id);
-        if (!isDeepStrictEqual(current.summary, original.summary))
+        if (!isDeepStrictEqual(current.summary, original.summary) || current.decision !== original.decision ||
+            current.property_id !== original.property_id || !isDeepStrictEqual(current.overrides,original.overrides))
           throw fail(409, "La ficha cambió mientras se preparaba. Vuelve a revisarla.");
         await db.query("UPDATE easybroker_items SET summary=summary || $2::jsonb WHERE source_id=$1", [
           id,
@@ -466,10 +489,15 @@ function registerRoutes(
         throw fail(409, "EasyBroker actualizó la ficha. Comprueba los cambios antes de publicarla.");
       if ((await inventory(pool)).find((i) => i.id === id)?.duplicate)
         throw fail(409, "Esta propiedad ya existe en el inventario.");
-      listingInput(detail, original.overrides, [], req.body?.operationKey);
-      photos = await importPhotos(detail, fetcher, original.overrides);
+      const input = listingInput(detail, original.overrides, [], operationKey);
+      if (job && (!input.description?.trim() || !input.zone?.trim() || !input.type?.trim() || !input.title?.trim()))
+        throw fail(409, "Faltan datos para publicar esta ficha en grupo.");
+      photos = draft && !reviewDetails(details,original.overrides).photoKeys.length ? [] :
+        await importPhotos(detail, fetcher, original.overrides);
     }
-    await transaction(pool, async (db) => {
+    if (job) await checkPublished(id, key, cache);
+    const linkedId = await transaction(pool, async (db) => {
+      if (job) await batches.assertCurrent(db, job);
       const row = await lockItem(db, id);
       assertAvailable(row);
       if (row.decision !== original.decision || row.property_id !== original.property_id ||
@@ -479,14 +507,12 @@ function registerRoutes(
       await db.query("LOCK TABLE properties IN SHARE ROW EXCLUSIVE MODE");
       const item = (await inventory(db)).find((i) => i.id === id);
       if (item.duplicate) throw fail(409, "Esta propiedad ya existe en el inventario.");
-      await db.query("UPDATE easybroker_items SET decision='active' WHERE source_id=$1", [id]);
+      if (!draft) await db.query("UPDATE easybroker_items SET decision='active' WHERE source_id=$1", [id]);
       let propertyId = row.property_id;
       if (!propertyId) {
-        propertyId = await createListing(
-          db,
-          listingInput(detail, row.overrides, photos, req.body?.operationKey),
-          id
-        );
+        const input = listingInput(detail, row.overrides, photos, operationKey);
+        if (draft) Object.assign(input, {status:"draft", isPublic:false});
+        propertyId = await createListing(db, input, id);
         await db.query("UPDATE easybroker_items SET overrides=overrides || $2::jsonb WHERE source_id=$1", [
           id,
           JSON.stringify({ _sourceRevision: detail.updated_at || row.summary.updatedAt }),
@@ -499,14 +525,14 @@ function registerRoutes(
         );
         if (!activated.rowCount) throw fail(409, "La ficha vinculada ya no pertenece a esta importación.");
       }
-      await db.query("UPDATE easybroker_items SET property_id=$2,decision='active' WHERE source_id=$1", [
-        id,
-        propertyId,
-      ]);
+      await db.query("UPDATE easybroker_items SET property_id=$2 WHERE source_id=$1", [id,propertyId]);
+      return propertyId;
     });
     invalidate();
-    return { ok: true };
-  });
+    return draft ? { propertyId: linkedId } : { ok: true };
+  }
+  route("post", "/items/:id/activate", req => importListing(req.params.id, {operationKey:req.body?.operationKey}));
+  route("post", "/items/:id/prepare", req => importListing(req.params.id, {operationKey:req.body?.operationKey, draft:true}));
   async function deactivate(req, archive) {
     await transaction(pool, async (db) => {
       const row = await lockItem(db, req.params.id);
@@ -549,5 +575,31 @@ function registerRoutes(
     return { ok: true };
   });
   route("delete", "/items/:id", (req) => deactivate(req, true));
+
+  // A draft opened from EasyBroker uses the ordinary listing PUT. Check the
+  // provider before taking locks, then authorize only this linked property in
+  // the same transaction as the edit. The SQL visibility guard still runs.
+  return async function editorPublication(propertyId, body) {
+    if (body.isPublic !== true || !["active","featured"].includes(body.status)) return null;
+    const {rows:[entry]} = await pool.query(
+      `SELECT e.source_id,e.xmin::text AS revision, e.decision,e.source_available
+       FROM easybroker_items e JOIN properties p ON p.id=e.property_id
+       WHERE e.property_id=$1 AND (e.decision<>'active' OR NOT p.is_public OR p.status NOT IN ('active','featured'))`,
+      [propertyId]);
+    if (!entry) return null;
+    if (entry.decision === "removed" || !entry.source_available)
+      throw fail(409,"Esta ficha está retirada o no está publicada en EasyBroker.");
+    await checkPublished(entry.source_id, await getKey());
+    return async db => {
+      await db.query("SELECT pg_advisory_xact_lock(817244911)");
+      const locked = await db.query(
+        `SELECT source_id FROM easybroker_items WHERE source_id=$1 AND property_id=$2 AND xmin::text=$3
+         AND source_available AND decision<>'removed' FOR UPDATE`, [entry.source_id, propertyId, entry.revision]);
+      if (!locked.rowCount) throw fail(409,"Cambió la ficha de EasyBroker. Vuelve a revisarla.");
+      const item = (await inventory(db)).find(i=>i.id===entry.source_id);
+      if (!item || item.duplicate) throw fail(409,"Revisa la posible coincidencia en EasyBroker.");
+      await db.query("UPDATE easybroker_items SET decision='active' WHERE source_id=$1", [entry.source_id]);
+    };
+  };
 }
 module.exports = { migration, registerRoutes, assemble };

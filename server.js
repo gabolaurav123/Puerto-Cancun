@@ -3400,6 +3400,7 @@ async function initDatabase() {
     });
     await runMigration(client, require("./db/catalog-details"));
     await runMigration(client, require("./easybroker-store").migration);
+    await runMigration(client, require("./easybroker-batches").migration);
     await runMigration(client, {
       id: "20261126-guest-approval-status",
       description: "Admitir la aprobación de un anuncio sin registro",
@@ -8811,7 +8812,7 @@ async function insertPropertyRecord(client, property, idempotencyKey) {
   );
 }
 
-require("./easybroker-store").registerRoutes(app, {
+const checkEasyBrokerPublication = require("./easybroker-store").registerRoutes(app, {
   pool, requireRole, invalidate: invalidatePublicPropertyCache,
   async createListing(client, input, sourceId) {
     const property = normalizePropertyInput(input, uuid("prop"));
@@ -9006,9 +9007,11 @@ app.put("/api/admin/properties/:id", requireRole("admin"), async (req, res, next
   try {
     const safeBody = await sanitizePropertyImageBody(req.body);
     const preserveImages = safeBody.preserveImages === true || safeBody.preserveImages === "true";
+    const authorizeImport = await checkEasyBrokerPublication(req.params.id, safeBody);
     client = await pool.connect();
     await client.query("BEGIN");
     inTransaction = true;
+    if (authorizeImport) await authorizeImport(client);
     const versionSource = await client.query("SELECT * FROM properties WHERE id = $1 FOR UPDATE", [req.params.id]);
     if (safeBody.catalogData === undefined) safeBody.catalogData = versionSource.rows[0]?.catalog_data || {};
     if (safeBody.publicationSection === "developments" && !safeBody.developmentData && versionSource.rows[0]?.development_data) {

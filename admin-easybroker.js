@@ -64,6 +64,8 @@
     const tr = (es, en) => ctx.lang === "en" ? en : es;
     const statusLabel = code => labels[code] ? tr(...labels[code]) : code;
     let data = null, page = 1, view = "ready", busy = false;
+    const selected = new Map(), offersById = new Map();
+    let focusProperty = ctx.focusProperty;
     const q = selector => host.querySelector(selector);
     const button = (action, label, primary = false) =>
       `<button type="button" class="${primary ? "primary-button" : "ghost-button"}" data-action="${action}">${esc(label)}</button>`;
@@ -102,7 +104,18 @@
           ${button("clear",tr("Limpiar","Clear"))}
         </div>
       </div>
+      <section data-batch-report hidden></section>
       <div class="eb-actions"><p data-count aria-live="polite"></p>${button("remove-duplicates",tr("Retirar duplicados","Remove duplicates"))}</div>
+      <section class="eb-batch" data-batch hidden>
+        <div class="eb-actions">
+          <label><input type="checkbox" data-page-select>${tr("Esta página","This page")}</label>
+          ${button("select-all",tr("Seleccionar todas","Select all"))}
+          ${button("deselect",tr("Quitar selección","Clear selection"))}
+          ${button("publish-selected",tr("Publicar seleccionadas","Publish selected"),true)}
+        </div>
+        <div data-batch-options></div>
+        <p data-selection role="status"></p>
+      </section>
       <div data-rows></div>
       <div class="eb-actions" data-pages>${button("prev",tr("Anterior","Previous"))}<span data-page></span>${button("next",tr("Siguiente","Next"))}</div>`;
     const feedback = (message, isError = false) => {
@@ -119,14 +132,61 @@
         el.disabled = value || (el.hasAttribute("data-locked") || (!!q("[data-edit-form]") && !el.closest("[data-edit-form]")));
       });
       if (!value && !q("[data-edit-form]")) {
-        actionButton("sync").disabled = !data?.configured;
+        actionButton("sync").disabled = !data?.configured || !!data?.batch?.running;
         updatePaging();
+        lockBatchActions();
       }
+    }
+    function lockBatchActions() {
+      if (!data?.batch?.running) return;
+      host.querySelectorAll("[data-row-actions] button,[data-row-actions] select,[data-select-item],[data-action=remove-duplicates],[data-key-form] button").forEach(el=>el.disabled=true);
     }
     function selection() {
       return matchingRows(data?.items || [], view, q("[data-filter]").value, q("[data-search]").value, {
         type: q("[data-type]").value, operation: q("[data-operation]").value, media: q("[data-media]").value,
       });
+    }
+    function offerPicker(item, batch = false) {
+      const offers = item.operationOptions.map((offer, index, options) =>
+        `<option value="${esc(offer.key)}"${selectable(offer,index,options) ? "" : " disabled"}${offersById.get(item.id) === offer.key ? " selected" : ""}>${esc(offerLabel(offer))}</option>`);
+      const title = batch ? esc(item.title)+" · "+esc(item.id) : tr("Operación a publicar","Offer to publish");
+      return `<label>${title}<select required data-offer="${esc(item.id)}"><option value="">${tr("Elige una operación","Choose an offer")}</option>${offers.join("")}</select></label>`;
+    }
+    function paintSelection(rows = selection()) {
+      const panel = q("[data-batch]");
+      panel.hidden = view !== "ready" || !rows.length || !!data?.batch?.running;
+      if (panel.hidden) return;
+      const boxes = [...host.querySelectorAll("[data-select-item]")];
+      for (const box of boxes) {
+        box.checked = selected.has(box.dataset.selectItem);
+        const primary = box.closest("[data-item]").querySelector("[data-action=activate],[data-action=review-selection]");
+        if (!primary) continue;
+        primary.dataset.action = box.checked ? "review-selection" : "activate";
+        primary.textContent = box.checked ? tr("Ver selección","Review selection")+" ("+selected.size+")" :
+          selected.size ? tr("Publicar solo esta","Publish only this one") : tr("Publicar en la web","Publish to site");
+      }
+      const pageCheck = q("[data-page-select]");
+      pageCheck.checked = boxes.length > 0 && boxes.every(box=>box.checked);
+      pageCheck.indeterminate = !pageCheck.checked && boxes.some(box=>box.checked);
+      const all = actionButton("select-all");
+      const filtered = data.items.some(i=>group(i)==="ready" && !rows.includes(i));
+      all.textContent = (filtered ? tr("Seleccionar resultados","Select results") : tr("Seleccionar todas","Select all")) + " ("+rows.length+")";
+      all.hidden = selected.size === rows.length;
+      actionButton("deselect").hidden = !selected.size;
+      const publish = actionButton("publish-selected");
+      publish.textContent = tr("Publicar seleccionadas","Publish selected")+" ("+selected.size+")";
+      publish.hidden = !selected.size;
+      const multiple = rows.filter(i=>selected.has(i.id) && i.operationOptions.length > 1);
+      q("[data-batch-options]").innerHTML = multiple.map(item=>offerPicker(item,true)).join("");
+      q("[data-selection]").textContent = selected.size
+        ? tr(`${selected.size} de ${rows.length} seleccionadas en todas las páginas. Al cambiar los filtros se limpia la selección.`,
+          `${selected.size} of ${rows.length} selected across pages. Changing filters clears your selection.`)
+        : tr("Elige fichas individuales, esta página o todos los resultados.","Choose individual listings, this page or all results.");
+    }
+    function selectItem(item, checked) {
+      if (group(item) !== "ready") return;
+      if (checked) selected.set(item.id, item.batchRevision);
+      else selected.delete(item.id);
     }
     function updatePaging() {
       const pages = Math.max(1, Math.ceil(selection().length / pageSize));
@@ -159,18 +219,17 @@
       const needsOfferReview = !item.propertyId && !item.operationOptions?.some(selectable);
       const usable = view === "ready" || (view === "list" && !needsOfferReview &&
         (item.propertyId || (item.photoCount !== 0 && !item.selectionChanged && !item.detailError)));
-      if (usable && ["disabled","pending"].includes(item.status)) {
-        if (multipleOffers) {
-          const offers = item.operationOptions.map((offer, index, options) =>
-            `<option value="${esc(offer.key)}"${selectable(offer,index,options) ? "" : " disabled"}>${esc(offerLabel(offer))}</option>`);
-          actions.push(`<label>${tr("Operación a publicar","Offer to publish")}<select required data-offer><option value="">${tr("Elige una operación","Choose an offer")}</option>${offers.join("")}</select></label>`);
-        }
+      if (usable && !item.localDraft && ["disabled","pending"].includes(item.status)) {
+        if (multipleOffers) actions.push(offerPicker(item));
         actions.push(button("activate",tr("Publicar en la web","Publish to site"),true));
       }
       if (isRemoved) actions.push(button("restore",tr("Restaurar para revisión","Restore for review")));
       else {
-        actions.push(button(item.propertyId ? "editor" : "edit",item.propertyId ? tr("Editar ficha local","Edit local listing") : tr("Revisar y editar","Review & edit")));
+        const canPrepare = !item.propertyId && ["ready","list"].includes(view) && !needsOfferReview && !item.selectionChanged && !item.detailError;
+        if (canPrepare && multipleOffers && !usable) actions.push(offerPicker(item));
+        if (item.propertyId || canPrepare) actions.push(button("editor",tr("Editar publicación","Edit listing"),item.localDraft));
         if (item.propertyId) actions.push(button("source",tr("Ver original","View source")));
+        else actions.push(button("edit",canPrepare ? tr("Ajustes rápidos","Quick edits") : tr("Revisar y editar","Review & edit")));
         if (["active","pending","duplicate"].includes(item.status) && view !== "unavailable")
           actions.push(button("disable",isDuplicate(item) && !possible ? tr("Deshabilitar copia","Disable copy") : tr("Desactivar","Disable")));
         actions.push(button("remove",isDuplicate(item) && !possible ? tr("Retirar copia","Remove copy") : tr("Retirar","Remove")));
@@ -183,9 +242,11 @@
       const sourceLabel = statusLabel(item.sourceStatus || "unknown");
       const state = view === "ready" || view === "unavailable" ? view :
         view === "list" && item.status === "pending" ? "review" : item.status;
-      const badge = view === "unavailable" ? sourceLabel : possible && item.status === "duplicate" ? tr("Posible duplicada","Possible duplicate") : statusLabel(state);
+      const badge = view === "unavailable" ? sourceLabel : possible && item.status === "duplicate" ? tr("Posible duplicada","Possible duplicate") :
+        item.localDraft && !isDuplicate(item) && !isRemoved ? tr("Borrador privado","Private draft") : statusLabel(state);
       const photoLabel = count == null ? tr("Revisar fotos","Check photos") : count === 1 ? tr("1 foto","1 photo") : count + tr(" fotos"," photos");
       return `<article class="eb-row" data-item="${esc(item.id)}">
+        ${view === "ready" && !data.batch?.running ? `<label class="eb-pick"><input type="checkbox" data-select-item="${esc(item.id)}" aria-label="${esc(tr("Seleccionar ","Select ")+(item.title || item.id)+" · "+item.id)}">${tr("Seleccionar","Select")}</label>` : ""}
         <div class="eb-card">
           <div class="eb-cover">${item.imageUrl ? img(item.imageUrl) : ""}<span>${esc(photoLabel)}</span></div>
           <div class="eb-info"><div class="eb-heading"><h3>${esc(item.title || item.id)}</h3><span class="eb-status" data-status="${esc(state)}">${esc(badge)}</span></div>
@@ -236,8 +297,8 @@
       }
       q("[data-filters]").hidden = !all.some(item => group(item) === view);
       const guides = {
-        ready: tr("Sin duplicados detectados, con fotos y descripción. Elige qué fichas publicar en tu web.",
-          "No duplicates detected. All listings have photos and a description. Choose which ones to publish."),
+        ready: tr("Sin duplicados detectados. «Editar publicación» crea un borrador privado con las fotos y abre el editor completo con IA.",
+          "No duplicates detected. Edit listing creates a private draft with the photos and opens the full editor with AI tools."),
         list: tr("Aquí aparecen las fichas que necesitan revisión y las que desactivaste. Usa el filtro de estado para separarlas.",
           "Review listings that need attention or that you disabled. Use the status filter to separate them."),
         active: tr("Estas propiedades ya se ven en tu web. Puedes editar la ficha local o desactivarla.",
@@ -268,15 +329,26 @@
             "No listings are ready to publish. Open Needs review to complete pending listings.")
         : tr("No hay propiedades en esta vista.","No listings in this view.");
       q("[data-rows]").innerHTML = rows.length ? rows.slice((page-1)*pageSize, page*pageSize).map(row).join("") : `<p class="eb-empty">${empty}</p>`;
+      paintSelection(rows);
+      lockBatchActions();
     }
     async function load() {
       const next = await ctx.api(base, {cache:"no-store"});
       if (!current()) return;
       if (!Array.isArray(next.items)) throw new Error(tr("No se pudo leer el inventario.","Unable to read the inventory."));
       data = next;
+      const currentItems = new Map(data.items.map(i=>[i.id,i]));
+      for (const [id, revision] of selected) {
+        const item = currentItems.get(id);
+        if (!item || group(item) !== "ready" || item.batchRevision !== revision) selected.delete(id);
+      }
       const rank = i => i.status === "pending" ? 0 : i.status === "active" ? 1 : 2;
       data.items.sort((a,b) => rank(a)-rank(b) || (Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0) || a.id.localeCompare(b.id));
-      choices();
+      const focus = focusProperty && data.items.find(i=>i.propertyId === focusProperty);
+      focusProperty = null;
+      if (focus) view = group(focus);
+      choices(Boolean(focus));
+      if (focus) page = 1+Math.floor(selection().indexOf(focus)/pageSize);
       const step = !next.configured ? 0 : next.lastSyncAt || next.items.length ? 2 : 1;
       host.querySelectorAll(".eb-steps li").forEach((li, index) => {
         if (index === step) li.setAttribute("aria-current", "step");
@@ -295,7 +367,13 @@
         config.open = !next.configured;
         q("[data-key-form] button").className = next.configured ? "ghost-button" : "primary-button";
       }
+      renderReport(next.batch);
       showRows();
+      if (next.batch?.running) schedulePoll();
+      if (focus) {
+        const back = [...host.querySelectorAll("[data-item]")].find(el=>el.dataset.item === focus.id);
+        back?.scrollIntoView({block:"center",behavior:"instant"});
+      }
       return next.progress;
     }
     function showGallery(form, listing, sourceOnly) {
@@ -436,6 +514,78 @@
       if (listing.selectionChanged || selected !== JSON.stringify(listing.photoKeys)) patch.photoKeys=JSON.parse(selected);
       return Object.keys(patch).length ? { ...patch,revision } : null;
     }
+    function renderReport(batch) {
+      const report = q("[data-batch-report]");
+      report.hidden = !batch;
+      if (!batch) return;
+      const title = batch.running ? tr("Publicando en la web","Publishing to the site") :
+        batch.interrupted ? tr("Publicación interrumpida","Publication interrupted") : tr("Publicación finalizada","Publication complete");
+      const summary = tr(`${batch.processed} de ${batch.total} procesadas · ${batch.published} publicadas · ${batch.failures.length} con errores`,
+        `${batch.processed} of ${batch.total} processed · ${batch.published} published · ${batch.failures.length} failed`);
+      const expanded = report.querySelector("details")?.open;
+      report.innerHTML = `<div role="status"><strong>${title}</strong><p>${summary}</p></div>
+        ${batch.running ? `<progress max="${batch.total}" value="${batch.processed}" aria-label="${title}"></progress>
+          <p>${tr("Puedes salir del panel. Las fichas se actualizarán al terminar.","You can leave the panel. Listings will refresh when finished.")}</p>` : ""}
+        ${batch.failures.length ? `<details ${expanded || !batch.running ? "open" : ""}><summary>${tr("Revisar errores","Review errors")}</summary><ul>
+          ${batch.failures.map(f=>`<li><strong>${esc(f.id)}</strong> · ${esc(f.message)}</li>`).join("")}</ul></details>` : ""}`;
+    }
+    let pollTimer;
+    function schedulePoll() {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(async () => {
+        if (!current()) return;
+        try {
+          const {batch} = await ctx.api(base+"/publications",{cache:"no-store"});
+          if (!current()) return;
+          if (batch?.running) {
+            data.batch = batch;
+            renderReport(batch);
+            feedback("");
+            schedulePoll();
+          } else {
+            ctx.invalidateInventory();
+            await load();
+            if (current()) { setBusy(false); feedback(""); }
+          }
+        } catch (error) {
+          if (!current()) return;
+          feedback(tr("Reconectando para consultar el progreso…","Reconnecting to check progress…"),true);
+          schedulePoll();
+        }
+      }, 2500);
+    }
+    async function publishSelected() {
+      if (!selected.size || view !== "ready" || data.batch?.running) return;
+      for (const select of host.querySelectorAll("[data-batch-options] select")) {
+        if (!select.reportValidity()) return;
+      }
+      const items = selection().filter(i=>selected.has(i.id)).map(i=>({
+        id:i.id, revision:selected.get(i.id), ...(i.operationOptions.length>1 ? {operationKey:offersById.get(i.id)} : {}),
+      }));
+      if (!items.length || items.length !== selected.size) return;
+      const confirmed = await ctx.confirmAction(
+        tr(`Se publicarán en tu web las ${items.length} fichas seleccionadas, incluidas las de otras páginas, con sus fotos y descripciones. Se comprobarán la disponibilidad y los duplicados antes de cada publicación.`,
+          `Publish the ${items.length} selected listings across all pages with photos and descriptions? Availability and duplicates will be checked before each publication.`),
+        tr(`Publicar en la web (${items.length})`,`Publish to site (${items.length})`));
+      if (!confirmed || !current() || busy) return;
+      setBusy(true);
+      try {
+        const result = await ctx.api(base+"/publications",{method:"POST",body:{items},timeoutMs:90000});
+        if (!current()) return;
+        selected.clear();
+        offersById.clear();
+        data.batch = result.batch;
+        renderReport(result.batch);
+        showRows();
+        feedback("");
+        q("[data-batch-report]").scrollIntoView({block:"center"});
+        schedulePoll();
+      } catch (error) {
+        if (!current()) return;
+        await load().catch(()=>{});
+        if (current()) feedback(error.message,true);
+      } finally { if (current()) setBusy(false); }
+    }
     async function syncProgress(job) {
       while (job?.running && current()) {
         feedback(job.total
@@ -475,10 +625,24 @@
       }
     },{capture:true,signal:controller.signal});
     host.addEventListener("input", event => {
-      if (event.target.matches("[data-search]")) { page = 1; showRows(); }
+      if (event.target.matches("[data-search]")) { selected.clear(); page = 1; showRows(); }
     }, {signal: controller.signal});
     host.addEventListener("change", event => {
-      if (event.target.matches("[data-filters] select")) { page = 1; showRows(); }
+      const el = event.target;
+      if (el.matches("[data-filters] select")) { selected.clear(); page = 1; showRows(); }
+      if (el.matches("[data-offer]")) {
+        offersById.set(el.dataset.offer,el.value);
+        for (const select of host.querySelectorAll("[data-offer]")) {
+          if (select.dataset.offer===el.dataset.offer) select.value=el.value;
+        }
+      }
+      if (el.matches("[data-select-item],[data-page-select]")) {
+        const rows = selection();
+        const targets = el.matches("[data-page-select]") ? rows.slice((page-1)*pageSize,page*pageSize) :
+          rows.filter(item=>item.id===el.dataset.selectItem);
+        for (const item of targets) selectItem(item,el.checked);
+        paintSelection(rows);
+      }
     }, {signal: controller.signal});
     host.addEventListener("submit", async event => {
       event.preventDefault();
@@ -507,7 +671,20 @@
       if (!control || busy || !current()) return;
       const action = control.dataset.action;
       if (action === "retry") { open(host,ctx); return; }
+      if (action === "review-selection") {
+        const target = q("[data-batch-options] select:invalid") || actionButton("publish-selected");
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:"center"});
+        return;
+      }
+      if (action === "publish-selected") { await publishSelected(); return; }
+      if (action === "select-all" || action === "deselect") {
+        selected.clear();
+        if (action==="select-all") selection().forEach(item=>selectItem(item,true));
+        paintSelection(); return;
+      }
       if (Object.hasOwn(views,action) || action === "clear") {
+        selected.clear();
         if (action !== "clear") view = action;
         choices(true); showRows(); return;
       }
@@ -516,6 +693,7 @@
         showRows(); q("[data-count]").scrollIntoView({block:"center"}); return;
       }
       if (action === "sync") {
+        selected.clear(); offersById.clear();
         await act(async () => {
           const job=await ctx.api(base+"/sync",{method:"POST",body:{background:true},timeoutMs:600000});
           await syncProgress(job);
@@ -546,8 +724,25 @@
         return;
       }
       if (action === "editor") {
-        try { await ctx.editProperty(item.propertyId); }
-        catch (error) { if (current()) feedback(error.message,true); }
+        const offer = container.querySelector("[data-offer]");
+        if (offer && !offer.reportValidity()) return;
+        setBusy(true);
+        control.textContent = item.propertyId ? tr("Abriendo editor…","Opening editor…") : tr("Preparando fotos y ficha…","Preparing photos and listing…");
+        try {
+          let id = item.propertyId;
+          if (!id) {
+            const draft = await ctx.api(itemPath(item)+"/prepare",{method:"POST",body:{operationKey:offer?.value},timeoutMs:480000});
+            id = draft.propertyId;
+            ctx.invalidateInventory();
+          }
+          if (current()) await ctx.editProperty(id);
+        } catch (error) {
+          if (!current()) return;
+          await load().catch(()=>{});
+          if (current()) { feedback(error.message,true); q("[data-feedback]").scrollIntoView({block:"center"}); }
+        } finally {
+          if (current()) { control.textContent = tr("Editar publicación","Edit listing"); setBusy(false); }
+        }
         return;
       }
       const path = base+"/items/"+encodeURIComponent(item.id);
