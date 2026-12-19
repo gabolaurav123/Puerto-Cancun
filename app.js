@@ -8549,7 +8549,8 @@ function updateInventoryBackLinks() {
     externalBack.dataset.adminSectionLink = fromMap ? "external-property-map" : "external-properties";
     setLabel(externalBack, fromMap ? "inventoryBackToMap" : "externalBack");
   }
-  setLabel(internalBack, ["property-map","development-map"].includes(state.listingReturnContext?.section)
+  setLabel(internalBack, state.listingReturnContext?.section === "easybroker" ? "editorBackToEasyBroker" :
+    ["property-map","development-map"].includes(state.listingReturnContext?.section)
     ? "inventoryBackToMap" : "editorBackToInventory");
 }
 
@@ -8822,7 +8823,7 @@ function captureListingReturnContext(section) {
   const list = $("#adminListings");
   state.listingReturnContext = {
     userId: state.session?.id,
-    section: fromList || ["property-map","development-map"].includes(state.adminSection) ? state.adminSection : section === "new-development" ? "developments" : "properties",
+    section: fromList || ["property-map","development-map","easybroker"].includes(state.adminSection) ? state.adminSection : section === "new-development" ? "developments" : "properties",
     filters: fromList ? structuredClone(state.adminListingFilters || {}) : {},
     sort: state.adminListingSort,
     page: state.adminListingPage,
@@ -8838,9 +8839,10 @@ function restoreListingReturnContext(fallback = "properties", listingFilters) {
   const saved = state.listingReturnContext;
   const context = !listingFilters && saved?.userId === state.session?.id ? saved : null;
   const section = context?.section || fallback;
+  if (section === "easybroker") state.easyBrokerReturn = { userId: context.userId, propertyId: context.focusId };
   setAdminSection(section, listingFilters);
   if (state.adminSection !== section) return false;
-  if (context && !["property-map","development-map"].includes(section)) {
+  if (context && !["property-map","development-map","easybroker"].includes(section)) {
     state.adminListingFilters = structuredClone(context.filters);
     state.adminListingSort = context.sort;
     if (context.page !== undefined) state.adminListingPage = context.page;
@@ -9093,8 +9095,11 @@ function renderActiveAdminSection(section) {
     case "easybroker": {
       const user = state.session;
       if (!canManageListings()) break;
+      const focusProperty = state.easyBrokerReturn?.userId === user.id ? state.easyBrokerReturn.propertyId : null;
+      state.easyBrokerReturn = null;
       window.PccEasyBroker?.open($("#easyBrokerPanel"), {
         lang: state.lang,
+        focusProperty,
         canConfigure: user.id === "admin-prueba" || ["super_admin", "admin"].includes(user.internalRole),
         active: () => state.session?.id === user.id && state.adminSection === "easybroker" && canManageListings(),
         api, confirmAction,
@@ -9103,7 +9108,13 @@ function renderActiveAdminSection(section) {
         },
         editProperty: async id => {
           await readAdminResource("properties", undefined, true);
-          if (state.session?.id === user.id && state.adminSection === "easybroker") editListing(id);
+          if (state.session?.id !== user.id || state.adminSection !== "easybroker") return;
+          if (!state.properties.some(p => p.id === id)) throw new Error("No se pudo abrir la ficha. Actualiza el inventario.");
+          editListing(id);
+          if (listingFormRecordId() === id) {
+            const gallery = $("#listingImagePreview")?.closest("details");
+            if (gallery) gallery.open = true;
+          }
         },
       });
       break;
