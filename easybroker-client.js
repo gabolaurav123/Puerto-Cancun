@@ -222,7 +222,9 @@ function reviewDetails(source, overrides = {}) {
   return record;
 }
 function listingInput(raw, overrides, images, operationKey) {
-  const source = fullSummary(raw);
+  return listingInputFromSummary(fullSummary(raw), overrides, images, operationKey);
+}
+function listingInputFromSummary(source, overrides, images, operationKey) {
   const s = reviewDetails(source, overrides);
   const options = operationKey
     ? s.operationOptions.filter((op) => op.key === operationKey)
@@ -289,8 +291,11 @@ async function readImage(url, fetcher) {
   throw new Error("image");
 }
 async function importPhotos(raw, fetcher = fetch, overrides = {}) {
-  const source = fullSummary(raw);
-  const urls = selectPhotos(source, overrides).map(photo => photo.url);
+  return importSummaryPhotos(fullSummary(raw), fetcher, overrides);
+}
+async function importSummaryPhotos(source, fetcher, overrides) {
+  const urls = selectPhotos(source, overrides).map(photo => imageUrl(photo.url));
+  if (urls.some(url=>!url)) throw fail(422, "Revisa las direcciones de las fotos en EasyBroker.");
   if (overrides.photoKeys && overrides.photoKeys.length !== urls.length)
     throw fail(409, "La galería cambió en EasyBroker. Vuelve a seleccionar las fotografías.");
   if (!urls.length) throw fail(422, "EasyBroker no tiene fotografías disponibles para publicar esta ficha.");
@@ -372,7 +377,9 @@ module.exports = {
   reviewDetails,
   selectPhotos,
   listingInput,
+  listingInputFromSummary,
   importPhotos,
+  importSummaryPhotos,
   findDuplicate,
   encrypt,
   decrypt,

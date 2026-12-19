@@ -8814,6 +8814,10 @@ async function insertPropertyRecord(client, property, idempotencyKey) {
 
 const checkEasyBrokerPublication = require("./easybroker-store").registerRoutes(app, {
   pool, requireRole, invalidate: invalidatePublicPropertyCache,
+  async readEditorProperty(id) {
+    const record = await getPropertySummary(id);
+    return record && toProperty(record);
+  },
   async createListing(client, input, sourceId) {
     const property = normalizePropertyInput(input, uuid("prop"));
     const result = await insertPropertyRecord(client, property, "easybroker:" + sourceId);
@@ -9006,6 +9010,10 @@ app.put("/api/admin/properties/:id", requireRole("admin"), async (req, res, next
   let inTransaction = false;
   try {
     const safeBody = await sanitizePropertyImageBody(req.body);
+    if (safeBody.savePrivately === true) {
+      safeBody.isPublic = false;
+      safeBody.status = "draft";
+    }
     const preserveImages = safeBody.preserveImages === true || safeBody.preserveImages === "true";
     const authorizeImport = await checkEasyBrokerPublication(req.params.id, safeBody);
     client = await pool.connect();
@@ -9124,7 +9132,7 @@ app.put("/api/admin/properties/:id", requireRole("admin"), async (req, res, next
     invalidatePublicPropertyCache();
     if (updatedProperty.isPublic && PUBLIC_PROPERTY_STATUSES.has(updatedProperty.status)) void notifyIndexNow(propertyIndexPaths(updatedProperty));
     void createSavedSearchAlertsForProperty(updatedProperty).catch((error) => console.warn("Saved-search alert failed:", error.message));
-    void automaticallyTranslateProperty(updatedProperty.id).catch((error) => console.warn("Automatic translation failed:", error.message));
+    if (safeBody.savePrivately !== true) void automaticallyTranslateProperty(updatedProperty.id).catch((error) => console.warn("Automatic translation failed:", error.message));
     res.json({ property: updatedProperty });
   } catch (error) {
     if (client && inTransaction) await client.query("ROLLBACK").catch(() => null);

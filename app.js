@@ -8790,12 +8790,17 @@ function configureListingFormMode(section = state.adminSection) {
   if (submitButton) {
     const live = editing && original?.isPublic && ["active", "featured"].includes(original.status);
     const inactive = !["draft", "active", ""].includes(formField(form, "status").value);
+    const privateEdit = Boolean(original && !live && !inactive);
+    if ($("#savePrivateChanges")) $("#savePrivateChanges").hidden = !privateEdit;
+    if ($("#saveListingProgress")) $("#saveListingProgress").hidden = privateEdit;
     const key = live || inactive ? "editorUpdatePublic" : developmentMode ? "editorPublishDevelopment" : "editorPublishProperty";
     submitButton.dataset.intent = live || inactive ? "update" : "publish";
     submitButton.dataset.i18n = key;
     submitButton.textContent = t(key);
     const note = $("#listingVisibilityNote");
-    if (note) note.textContent = live
+    if (note) note.textContent = privateEdit
+      ? (state.lang === "en" ? "Save without publishing." : "Puedes guardar sin publicar.")
+      : live
       ? (state.lang === "en" ? "Published · drafts stay private" : "Publicada · los borradores son privados")
       : (state.lang === "en" ? "Private until you publish" : "Privada hasta que publiques");
   }
@@ -9106,14 +9111,17 @@ function renderActiveAdminSection(section) {
         invalidateInventory: () => {
           for (const key of ["properties", "stats", "portalDirectory", "quality"]) adminResourceReads.delete(key);
         },
-        editProperty: async id => {
-          await readAdminResource("properties", undefined, true);
+        editProperty: async (id, draft, sourceId) => {
           if (state.session?.id !== user.id || state.adminSection !== "easybroker") return;
-          if (!state.properties.some(p => p.id === id)) throw new Error("No se pudo abrir la ficha. Actualiza el inventario.");
+          if (!id || draft.property?.id !== id) throw new Error("No se pudo abrir la ficha. Actualiza el inventario.");
+          const index = state.properties.findIndex(p=>p.id===id);
+          if (index < 0) state.properties.unshift(draft.property);
+          else state.properties[index] = draft.property;
           editListing(id);
           if (listingFormRecordId() === id) {
             const gallery = $("#listingImagePreview")?.closest("details");
             if (gallery) gallery.open = true;
+            if (draft.pendingPhotos) void loadEasyBrokerGallery(sourceId, id, draft.pendingPhotos);
           }
         },
       });
@@ -10884,7 +10892,8 @@ async function restoreListingDraft(slot = listingDraftSlot()) {
     const missingMedia = Boolean(draft.missingDraftMedia || (draft.mediaDirty && (Number.isInteger(draft.imageCount) ? availableImages.length !== draft.imageCount : !availableImages.length)));
     const restoredImages = draft.mediaDirty && !missingMedia ? availableImages : sourceProperty ? storedImages(sourceProperty) : [];
     form.dataset.currentImages = JSON.stringify(restoredImages);
-    form.dataset.imageMetadata = JSON.stringify(normalizedImageMetadata(missingMedia ? sourceProperty?.imageMetadata : draft.imageMetadata ?? sourceProperty?.imageMetadata, restoredImages.length));
+    const restoreCaptions = !missingMedia && draft.imageMetadata?.length === restoredImages.length;
+    form.dataset.imageMetadata = JSON.stringify(normalizedImageMetadata(restoreCaptions ? draft.imageMetadata : sourceProperty?.imageMetadata, restoredImages.length));
     form.dataset.galleryRevision = draft.galleryRevision || "";
     form.dataset.missingDraftMedia = String(missingMedia);
     if (missingMedia) form.dataset.unavailableDraftGallery = JSON.stringify({ images: [], imageCount: draft.imageCount, imageMetadata: draft.imageMetadata, galleryRevision: draft.galleryRevision || "" });
@@ -10911,6 +10920,12 @@ async function restoreListingDraft(slot = listingDraftSlot()) {
 
 function resetListingForm(clearDraft = true) {
   const form = $("#listingForm");
+  if ($("#listingPhotoImport")) {
+    $("#listingPhotoImport").hidden = true;
+    $("#listingPhotoImport button").onclick = null;
+    formField(form, "imageFile").disabled = false;
+    $("#listingSubmitButton").disabled = false;
+  }
   cancelFormImageProcessing(form);
   if (clearDraft) clearListingDraft();
   window.clearTimeout(listingDraftTimer);
@@ -11046,6 +11061,63 @@ function updateSellerImagePreview(images) {
   renderImagePreview($("#sellerImagePreview"), images);
 }
 
+async function loadEasyBrokerGallery(sourceId, id, count, refresh = false) {
+  const form = $("#listingForm");
+  const generation = form.dataset.draftGeneration;
+  const userId = state.session?.id;
+  const current = () => state.session?.id === userId && form.dataset.draftGeneration === generation &&
+    listingFormRecordId(form) === id;
+  const notice = $("#listingPhotoImport");
+  const retry = notice.querySelector("button");
+  const en = state.lang === "en";
+  notice.hidden = false;
+  notice.querySelector("span").textContent = en
+    ? `Loading photos (${count}). You can edit and save now.`
+    : `Cargando fotos (${count}). Ya puedes editar y guardar tus cambios.`;
+  retry.hidden = true;
+  formField(form, "imageFile").disabled = true;
+  $("#listingSubmitButton").disabled = true;
+  try {
+    const { property } = await api("/api/admin/easybroker/items/"+encodeURIComponent(sourceId)+"/photos", {
+      method:"POST", body:{propertyId:id,refresh}, timeoutMs:480000, retry:false,
+    });
+    if (state.session?.id !== userId) return;
+    const inventoryRead = adminResourceReads.get("properties");
+    // Expire the cached result without cancelling a navigation already in flight.
+    if (inventoryRead) void inventoryRead.promise.then(()=>{ inventoryRead.expiresAt = 0; },()=>{});
+    if (!current()) return;
+    if (property.id !== id || !property.images?.length)
+      throw new Error(en ? "Could not import the gallery." : "No se pudo completar la galería.");
+    // The user can keep typing or restore a saved draft during the transfer.
+    // Never replace the form, a manually changed gallery or another version.
+    if (property.updatedAt !== form.dataset.expectedUpdatedAt && form.dataset.saving !== "true") {
+      notice.querySelector("span").textContent = en ? "The listing changed. Reopen it to see the latest photos." :
+        "La ficha cambió. Vuelve a abrirla para ver las fotos actualizadas.";
+      return;
+    }
+    if (form.dataset.mediaDirty !== "true") {
+      const saved = state.properties.find(p=>p.id===id);
+      if (saved) Object.assign(saved,{images:property.images,image:property.image,imageMetadata:property.imageMetadata});
+      form.dataset.currentImages = JSON.stringify(property.images);
+      form.dataset.imageMetadata = JSON.stringify(property.imageMetadata);
+      form.dataset.persistentMediaDirty = "true";
+      updateListingImagePreview(property.images);
+    }
+    notice.hidden = true;
+  } catch (error) {
+    if (!current()) return;
+    notice.querySelector("span").textContent = error.message;
+    retry.textContent = en ? "Retry photos" : "Reintentar fotos";
+    retry.hidden = false;
+    retry.onclick = () => void loadEasyBrokerGallery(sourceId, id, count, true);
+  } finally {
+    if (current()) {
+      formField(form, "imageFile").disabled = false;
+      $("#listingSubmitButton").disabled = false;
+    }
+  }
+}
+
 function updateListingImagePreview(images) {
   const form = $("#listingForm");
   renderImagePreview($("#listingImagePreview"), images, true, safeParseImageMetadata(form?.dataset.imageMetadata));
@@ -11055,6 +11127,7 @@ function updateListingImagePreview(images) {
 
 function setListingImages(images, metadata = null) {
   const form = $("#listingForm");
+  if ($("#listingPhotoImport")) $("#listingPhotoImport").hidden = true;
   const list = Array.isArray(images) ? images.filter(Boolean).slice(0, IMAGE_MAX_COUNT) : [];
   if (JSON.stringify(list) !== form.dataset.currentImages) form.dataset.galleryRevision = globalThis.crypto.randomUUID();
   form.dataset.currentImages = JSON.stringify(list);
@@ -11370,14 +11443,16 @@ async function getListingImagePayload(form) {
 async function listingSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  if (event.submitter !== $("#listingSubmitButton")) return;
+  const submit = event.submitter;
+  const privateSave = Boolean(submit && submit === $("#savePrivateChanges") && !submit.hidden);
+  if (!privateSave && submit !== $("#listingSubmitButton")) return;
   if (form.dataset.savingDraft === "true") return;
   if (!formImagesReady(form, $("#listingFormMessage"))) return;
   const field = (name) => formField(form, name);
   if (form.dataset.saving === "true" || $("#listingPublishDialog").open) return;
-  const submit = form.querySelector('[type="submit"]');
   const id = listingFormRecordId(form);
   const currentProperty = id ? state.properties.find((property) => property.id === id) : null;
+  if (privateSave && (!currentProperty || (currentProperty.isPublic && ["active","featured"].includes(currentProperty.status)))) return;
   const developmentMode = listingFormIsDevelopment(form);
   field("publicationSection").value = developmentMode ? "developments" : "properties";
   const message = $("#listingFormMessage");
@@ -11421,8 +11496,8 @@ async function listingSubmit(event) {
   }
   const keywords = parseKeywordInput(field("keywords").value);
   saveListingDraft();
-  if (!await confirmListingPublication(form)) return;
-  if (field("isPublic").checked && form.dataset.currentImages === "[]") {
+  if (!privateSave && !await confirmListingPublication(form)) return;
+  if (!privateSave && field("isPublic").checked && form.dataset.currentImages === "[]") {
     const photos = field("imageFile");
     const panel = photos.closest("details");
     if (panel) panel.open = true;
@@ -11451,8 +11526,9 @@ async function listingSubmit(event) {
     locationPrecision: field("publicLocationPrecision")?.value || "approximate",
     googleMapsUrl: googleMapsSearchUrl(mapQueryFromForm(form)),
     operation: developmentMode ? "sale" : field("operation").value,
-    status: field("status").value,
-    isPublic: field("isPublic").checked,
+    status: privateSave ? "draft" : field("status").value,
+    isPublic: !privateSave && field("isPublic").checked,
+    ...(privateSave ? { savePrivately:true } : {}),
     ...priceFields,
     beds: developmentMode ? 0 : Number(field("beds").value || 0),
     baths: developmentMode ? 0 : Number(field("baths").value || 0),

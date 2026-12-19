@@ -49,14 +49,14 @@ function editor(property) {
     }
     return fields.get(name);
   };
-  const submit = { dataset: {} }, message = {}, dialog = { open: false };
+  const submit = { dataset: {} }, savePrivate = { hidden: true }, message = {}, dialog = { open: false };
   const form = { dataset: {}, querySelector: selector => selector === '[type="submit"]' ? submit : null,
     querySelectorAll: () => [], scrollIntoView() {}, setAttribute() {}, removeAttribute() {},
     reportValidity: () => [...fields.values()].every(item => !item.required || item.value !== "") };
   const state = { properties: property ? [property] : [], adminSection: "new-property", lang: "es", session: { id: "admin" }, adminListingFilters: {} };
   const bindings = {
     state, Option: function (text, value) { return { text, value }; },
-    $: selector => ({ "#listingForm": form, "#listingSubmitButton": submit, "#listingFormMessage": message, "#listingPublishDialog": dialog })[selector] || null,
+    $: selector => ({ "#listingForm": form, "#listingSubmitButton": submit, "#savePrivateChanges":savePrivate, "#listingFormMessage": message, "#listingPublishDialog": dialog })[selector] || null,
     formField: (_, name) => field(name), canManageListings: () => true,
     setAdminSection: section => { state.adminSection = section; }, developmentRecordId: p => p.id, displayLocation: p => p.zone,
     selectedDevelopmentPropertyIds: () => [],
@@ -65,7 +65,7 @@ function editor(property) {
     setLocationFormValues: (_, p) => ["state", "city", "zone"].forEach(key => { field(key).value = p[key]; }),
     storedImages: p => p.images || [], normalizedImageMetadata: () => [],
     formImagesReady: () => true, DESCRIPTION_MAX_LENGTH: 10000, parseKeywordInput: () => [],
-    confirmListingPublication: async () => true, getListingImagePayload: async () => ({ preserveImages: true }),
+    confirmListingPublication: async () => { dialog.prompted=true; return true; }, getListingImagePayload: async () => ({ preserveImages: true }),
     beginOperation: () => ({ remove() {} }), window: { setTimeout: () => 1, clearTimeout() {} },
     setFormMessage: (_, text, error) => messages.push({ text, error }), t: key => key,
     api: async (url, options) => { if (!options) return {}; requests.push({ url, ...copy(options) }); return { property: property || { id: "created", status: "draft" } }; },
@@ -73,9 +73,28 @@ function editor(property) {
   for (const name of ["resetListingForm", "setSelectedDevelopmentPropertyIds", "applyListingDevelopmentLocation", "updateMapPickerForForm", "updateListingImagePreview", "clearListingVideoObjectUrl", "renderListingVideoPreview", "renderListingKeywordChips", "updateListingDescriptionCounter", "setListingQualityPreview", "restoreListingDraft", "saveListingDraft", "setButtonLoading", "updateFormProgress", "clearListingDraft", "renderAdminListingFilters", "renderAdminListings", "renderProperties", "renderStats", "showToast", "restoreListingReturnContext", "renderDevelopmentPropertyLinker"]) bindings[name] = () => {};
   const runtime = extract(app, ["editListing", "listingSubmit", "configureListingFormMode", "listingEditorTitle", "googleMapsSearchUrl", "mapQueryFromForm", "mapAddressQueryFromForm"], bindings);
   if (property) runtime.editListing(property.id);
-  return { ...runtime, field, form, state, requests, messages,
+  return { ...runtime, field, form, state, requests, messages, savePrivate, dialog,
     submit: () => runtime.listingSubmit({ preventDefault() {}, currentTarget: form, submitter: submit }) };
 }
+
+test("Guardar cambios persists a private listing without the publication dialog or a gallery replacement", async () => {
+  const h = editor(dto(stored({status:"draft",is_public:false,images:[]})));
+  assert.equal(h.savePrivate.hidden,false);
+  h.field("description").value = "Nuevo texto";
+  h.field("isPublic").checked = true;
+  h.field("status").value = "active";
+  await h.listingSubmit({preventDefault(){},currentTarget:h.form,submitter:h.savePrivate});
+  assert.equal(h.dialog.prompted,undefined);
+  const request=h.requests[0];
+  assert.equal(request.method,"PUT");
+  assert.equal(request.body.isPublic,false);
+  assert.equal(request.body.status,"draft");
+  assert.equal(request.body.savePrivately,true);
+  assert.equal(request.body.preserveImages,true);
+  assert.equal(request.body.description,"Nuevo texto");
+  assert.equal(editor(dto(stored())).savePrivate.hidden,true);
+  assert.equal(editor(null).savePrivate.hidden,true);
+});
 
 function normalizer() {
   return extract(server, ["normalizePropertyInput", "parseOptionalPrice", "parseOptionalCoordinate", "parseNonNegativeInteger", "parseNonNegativeNumber"], {

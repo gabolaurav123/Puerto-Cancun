@@ -297,10 +297,10 @@
       }
       q("[data-filters]").hidden = !all.some(item => group(item) === view);
       const guides = {
-        ready: tr("Sin duplicados detectados. «Editar publicación» crea un borrador privado con las fotos y abre el editor completo con IA.",
-          "No duplicates detected. Edit listing creates a private draft with the photos and opens the full editor with AI tools."),
-        list: tr("Aquí aparecen las fichas que necesitan revisión y las que desactivaste. Usa el filtro de estado para separarlas.",
-          "Review listings that need attention or that you disabled. Use the status filter to separate them."),
+        ready: tr("Sin duplicados detectados. «Editar publicación» abre una ficha privada. Puedes guardar los cambios y publicar después.",
+          "No duplicates detected. Edit listing opens a private draft. Save your changes and publish later."),
+        list: tr("Aquí están tus borradores privados, las fichas por completar y las desactivadas.",
+          "Your private drafts, incomplete listings and disabled listings appear here."),
         active: tr("Estas propiedades ya se ven en tu web. Puedes editar la ficha local o desactivarla.",
           "These properties are already on your site. Edit the local listing or disable it."),
         duplicates: tr("Estas fichas están ocultas. Si solo coinciden el título y la ubicación, compara el MLS, la superficie y el precio. Esas fichas se revisan una por una.",
@@ -727,15 +727,14 @@
         const offer = container.querySelector("[data-offer]");
         if (offer && !offer.reportValidity()) return;
         setBusy(true);
-        control.textContent = item.propertyId ? tr("Abriendo editor…","Opening editor…") : tr("Preparando fotos y ficha…","Preparing photos and listing…");
+        control.textContent = tr("Abriendo editor…","Opening editor…");
         try {
-          let id = item.propertyId;
-          if (!id) {
-            const draft = await ctx.api(itemPath(item)+"/prepare",{method:"POST",body:{operationKey:offer?.value},timeoutMs:480000});
-            id = draft.propertyId;
-            ctx.invalidateInventory();
-          }
-          if (current()) await ctx.editProperty(id);
+          const draft = item.propertyId
+            ? await ctx.api(itemPath(item)+"/editor",{cache:"no-store"})
+            : await ctx.api(itemPath(item)+"/prepare",{method:"POST",body:{operationKey:offer?.value,openEditor:true}});
+          if (!current()) return;
+          if (!item.propertyId) ctx.invalidateInventory();
+          await ctx.editProperty(item.propertyId || draft.propertyId, draft, item.id);
         } catch (error) {
           if (!current()) return;
           await load().catch(()=>{});
