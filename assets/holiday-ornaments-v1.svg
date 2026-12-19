@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 170 252" fill="none">
+  <defs>
+    <linearGradient id="gold" x2="1" y2=".4">
+      <stop stop-color="#b37e30"/><stop offset=".18" stop-color="#f4cf79"/><stop offset=".46" stop-color="#fff3bf"/>
+      <stop offset=".74" stop-color="#d69d47"/><stop offset="1" stop-color="#ffe2a3"/>
+    </linearGradient>
+    <radialGradient id="brass" cx=".32" cy=".24" r=".82">
+      <stop stop-color="#fff9ce"/><stop offset=".24" stop-color="#f7d787"/>
+      <stop offset=".55" stop-color="#d8a549"/><stop offset=".84" stop-color="#89531c"/><stop offset="1" stop-color="#edc67a"/>
+    </radialGradient>
+    <radialGradient id="jade" cx=".3" cy=".23" r=".81">
+      <stop stop-color="#47988a"/><stop offset=".27" stop-color="#147468"/><stop offset=".7" stop-color="#014842"/>
+      <stop offset=".92" stop-color="#022c2b"/><stop offset="1" stop-color="#1b6960"/>
+    </radialGradient>
+    <radialGradient id="gleam"><stop stop-color="#fff9d8" stop-opacity=".8"/><stop offset="1" stop-color="#ffd684" stop-opacity="0"/></radialGradient>
+    <path id="sprig" d="M0 0Q21 5 65 0M0 0Q20-6 35-1M2 0Q17 7 37 4M9 1Q25-9 48-5M15 1Q31 10 47 8M25 2Q42-7 57-5M27 1Q44 8 56 5M38 1Q50-5 68-3M40 1Q54 6 65 4"/>
+    <g id="pine" stroke="currentColor" stroke-linecap="round" stroke-width="1.65">
+      <path d="M-8 0Q62 4 121 0" stroke-width="2.4"/>
+      <use xlink:href="#sprig" transform="rotate(41)"/><use xlink:href="#sprig" transform="rotate(-48)"/>
+      <use xlink:href="#sprig" transform="translate(12 1) rotate(31)"/><use xlink:href="#sprig" transform="translate(12 1) rotate(-32)"/>
+      <use xlink:href="#sprig" transform="translate(28 1) rotate(21)"/><use xlink:href="#sprig" transform="translate(28 1) rotate(-26)"/>
+      <use xlink:href="#sprig" transform="translate(43 1) rotate(16) scale(.9)"/><use xlink:href="#sprig" transform="translate(43 1) rotate(-16) scale(.95)"/>
+      <use xlink:href="#sprig" transform="translate(60) scale(.94)"/>
+    </g>
+    <g id="light">
+      <circle r="13" fill="url(#gleam)"/><path d="M0-10 1.5-1.5 8 0 1.5 1.5 0 10-1.5 1.5-8 0-1.5-1.5Z" fill="#fff3bb"/>
+    </g>
+    <g id="cap" stroke="url(#gold)">
+      <circle cy="-11" r="4" stroke-width="1.4"/>
+      <path d="M-7-8Q0-11 7-8L8 0H-8Z" fill="url(#gold)"/>
+      <path d="M-6-5H6M-6-3H6" stroke="#926226" stroke-width=".8"/>
+    </g>
+    <g id="leaf" stroke="url(#gold)" stroke-width="1.25">
+      <path d="M0-31 4-12 0-6-4-12Z" fill="url(#gold)"/>
+      <path d="m-7-26 2 8m12-8-2 8M-6-8-15-17-8-5"/>
+      <circle cy="-35" r="1.4" fill="#ffeeb3"/>
+    </g>
+    <g id="pair">
+      <use xlink:href="#leaf"/><use xlink:href="#leaf" transform="rotate(45)"/>
+    </g>
+  </defs>
+  <!-- Fine cords and a fluted champagne bauble. -->
+  <g stroke="#f9d893" stroke-width="1.25">
+    <path d="M52 0V130M121 0V62M87 0V89" /><path d="M22 0V76M151 0V38" stroke-dasharray="2 4"/>
+  </g>
+  <g transform="translate(121 91)">
+    <use xlink:href="#cap" transform="translate(0 -22) scale(.78)"/>
+    <circle r="23" fill="url(#brass)" stroke="url(#gold)" stroke-width="1.2"/>
+    <g stroke="url(#gold)" stroke-width="1.3">
+      <ellipse rx="16" ry="23"/><ellipse rx="6" ry="23"/>
+      <path d="M-22-6Q0 6 22-6M-22 5Q0 17 22 5" stroke-width="2.2" stroke-dasharray="1 2.5"/>
+    </g>
+    <use xlink:href="#light" transform="translate(-12 -13) scale(.65)"/>
+  </g>
+  <!-- Jade enamel with a gilded compass rose. -->
+  <g transform="translate(52 182)">
+    <use xlink:href="#cap" transform="translate(0 -40)"/>
+    <circle r="41" fill="url(#jade)" stroke="url(#gold)" stroke-width="1.7"/>
+    <circle r="38" stroke="url(#gold)" stroke-width=".85" stroke-dasharray="1.6 3.3"/>
+    <use xlink:href="#pair"/><use xlink:href="#pair" transform="rotate(90)"/>
+    <use xlink:href="#pair" transform="rotate(180)"/><use xlink:href="#pair" transform="rotate(270)"/>
+    <circle r="6" fill="url(#brass)"/>
+    <use xlink:href="#light" transform="translate(-28 -25) scale(.72)"/>
+  </g>
+  <use xlink:href="#light" transform="translate(87 90)"/>
+  <use xlink:href="#light" transform="translate(22 76) scale(.72)"/>
+  <use xlink:href="#light" transform="translate(151 42) scale(.61)"/>
+  <use xlink:href="#light" transform="translate(112 148) scale(.8)"/>
+  <use xlink:href="#light" transform="translate(92 222) scale(.42)"/>
+  <use xlink:href="#light" transform="translate(15 235) scale(.6)"/>
+  <g fill="url(#brass)">
+    <circle cx="52" cy="99" r="4"/><circle cx="52" cy="111" r="2"/>
+    <circle cx="82" cy="127" r="2"/><circle cx="132" cy="133" r="1.7"/><circle cx="21" cy="115" r="1.9"/>
+  </g>
+  <use xlink:href="#pine" color="#012f30" transform="translate(3 -9) rotate(54) scale(1.06)"/>
+  <use xlink:href="#pine" color="#10594d" transform="translate(3 -14) rotate(45)"/>
+  <use xlink:href="#pine" color="#003b38" transform="translate(-9 4) scale(1.36 .95)"/>
+  <use xlink:href="#pine" color="#286953" transform="translate(6 -10) rotate(14) scale(.96 .8)"/>
+  <use xlink:href="#pine" color="#084438" transform="translate(-4 16) rotate(17) scale(.8 .62)"/>
+  <g stroke="url(#gold)" stroke-width="1.1" opacity=".9">
+    <use xlink:href="#sprig" transform="translate(6 23) rotate(37) scale(.8)"/>
+    <use xlink:href="#sprig" transform="translate(64 8) rotate(16) scale(.95)"/>
+  </g>
+  <g fill="url(#brass)"><circle cx="34" cy="24" r="6"/><circle cx="22" cy="27" r="5"/><circle cx="30" cy="35" r="4.5"/><circle cx="72" cy="12" r="4.5"/></g>
+  <use xlink:href="#light" transform="translate(15 47) scale(.74)"/>
+  <use xlink:href="#light" transform="translate(48 18) scale(.97)"/>
+  <use xlink:href="#light" transform="translate(103 14) scale(.56)"/>
+</svg>

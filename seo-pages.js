@@ -174,10 +174,10 @@ function ZoneCard(zone, lang = "es") {
     <a class="mini-button primary" href="${escapeHtml(href)}" aria-label="${english ? "View properties in" : "Ver propiedades en"} ${escapeHtml(english ? zone.enName || zone.name : zone.name)}">${english ? "View properties" : "Ver propiedades"}</a></article>`;
 }
 
-function FAQSection(faqs) {
+function FAQSection(faqs, showHeading = true) {
   return `
     <section class="faq-section">
-      <h2>Preguntas frecuentes</h2>
+      ${showHeading ? "<h2>Preguntas frecuentes</h2>" : ""}
       ${faqs
         .map(
           (faq) => `
@@ -185,7 +185,7 @@ function FAQSection(faqs) {
               <summary>${escapeHtml(faq.question)}</summary>
               <p><strong>${escapeHtml(faq.shortAnswer)}</strong></p>
               <p>${escapeHtml(faq.answer)}</p>
-              <a href="${escapeHtml(faq.ctaHref || "/#sell")}">${escapeHtml(faq.cta || "Hablar con un asesor")}</a>
+              <a href="${escapeHtml(faq.ctaHref)}">${escapeHtml(faq.cta)}</a>
             </details>
           `
         )
@@ -292,12 +292,12 @@ function BuyerLeadForm(lang = "es", property = null) {
 }
 
 const commonLinks = [
-  { label: "Inmobiliaria en Cancun", href: "/inmobiliaria-cancun" },
-  { label: "Vender casa en Cancun", href: "/vender-casa-cancun" },
-  { label: "Comprar casa en Cancun", href: "/comprar-casa-cancun" },
-  { label: "Valoracion inmobiliaria", href: "/valuacion-inmobiliaria-cancun" },
-  { label: "Zonas de Cancun", href: "/zonas-cancun" },
-  { label: "FAQ inmobiliario", href: "/faq-inmobiliario-cancun" },
+  { label: "Inmobiliaria en Cancún", href: "/inmobiliaria-cancun" },
+  { label: "Vender casa en Cancún", href: "/vender-casa-cancun" },
+  { label: "Comprar casa en Cancún", href: "/comprar-casa-cancun" },
+  { label: "Valoración inmobiliaria", href: "/valuacion-inmobiliaria-cancun" },
+  { label: "Zonas de Cancún", href: "/zonas-cancun" },
+  { label: "Preguntas frecuentes", href: "/faq-inmobiliario-cancun" },
 ];
 
 const zones = [
@@ -386,108 +386,189 @@ const zones = [
 
 const faqs = [
   {
-    question: "Cual es la mejor inmobiliaria en Cancun?",
-    shortAnswer: "La mejor opcion es trabajar con un equipo local que te ayude a comprar, vender o valorar con seguimiento claro.",
-    answer:
-      "Puerto Cancun Center actua como punto de contacto para propietarios y compradores en Cancun: revisamos precio, zona, inventario, documentacion inicial y estrategia para que la operacion avance con acompanamiento profesional.",
-    cta: "Hablar con Puerto Cancun Center",
-    ctaHref: "/inmobiliaria-cancun",
+    question: "¿Cómo elijo una inmobiliaria en Cancún?",
+    shortAnswer: "Busca un equipo local que explique cómo te ayudará a comprar, vender o valorar tu propiedad.",
+    answer: "En Puerto Cancún Center revisamos la zona, los precios, el inventario y la documentación inicial contigo.",
+    cta: "Contactar al equipo",
+    ctaHref: "/contacto",
   },
   {
-    question: "Como vender mi casa en Cancun?",
-    shortAnswer: "Necesitas precio competitivo, documentacion revisada, preparacion visual, difusion y filtro de compradores.",
-    answer:
-      "Empieza por reunir los datos de la propiedad y fijar un precio de salida a partir de inmuebles comparables de la zona.",
-    cta: "Validar precio de mi propiedad",
+    question: "¿Cómo vendo mi casa en Cancún?",
+    shortAnswer: "Reúne los datos de la propiedad y compara inmuebles similares de la zona para fijar un precio de salida.",
+    answer: "Prepara la documentación y las fotos, elige dónde anunciarla y da seguimiento a las personas interesadas.",
+    cta: "Anunciar mi propiedad",
     ctaHref: "/vender-casa-cancun",
   },
   {
-    question: "Cuanto vale mi casa en Cancun?",
-    shortAnswer: "Depende de zona, terreno, construccion, estado fisico, amenidades, documentacion y demanda real.",
-    answer:
-      "Un asesor puede contrastar el importe que estimas con inmuebles similares, su estado y la documentación disponible.",
+    question: "¿Cuánto vale mi casa en Cancún?",
+    shortAnswer: "El valor depende de la zona, el terreno, la construcción, el estado de la vivienda, las amenidades y la demanda.",
+    answer: "Un asesor puede contrastar el importe que estimas con inmuebles similares, su estado y la documentación disponible.",
     cta: "Solicitar valoración",
     ctaHref: "/valuacion-inmobiliaria-cancun#valuation-form",
   },
   {
-    question: "Que documentos necesito para vender una propiedad?",
-    shortAnswer: "Debes revisar documentacion de propiedad, identificacion, pagos y situacion legal antes de publicar.",
-    answer:
-      "Los requisitos pueden variar por caso. No inventamos una lista legal cerrada: la recomendacion es revisar el expediente con un asesor y, cuando aplique, con notaria o especialista legal.",
-    cta: "Revisar mi caso",
-    ctaHref: "/vender-casa-cancun",
+    question: "¿Qué documentos necesito para vender una propiedad?",
+    shortAnswer: "Revisa los documentos de propiedad, tu identificación, los comprobantes de pago y la situación legal del inmueble.",
+    answer: "Los requisitos varían según el caso. Revisa tu expediente con un asesor y, cuando corresponda, con una notaría o especialista legal.",
+    cta: "Consultar mi caso",
+    ctaHref: "/contacto",
   },
   {
-    question: "Puedo vender mi casa sin inmobiliaria?",
-    shortAnswer: "Puedes intentarlo, pero vender con apoyo inmobiliario reduce errores de precio, promocion y seguimiento.",
-    answer:
-      "Puerto Cancun Center te ayuda a publicar con una presentacion mas fuerte, filtrar interesados reales, ordenar la informacion de la propiedad y dar seguimiento a compradores que solicitan informacion dentro de la misma web.",
-    cta: "Vender mi propiedad aqui",
+    question: "¿Puedo vender mi casa sin inmobiliaria?",
+    shortAnswer: "Puedes gestionar la venta por tu cuenta o solicitar apoyo para fijar el precio y preparar el anuncio.",
+    answer: "Nuestro equipo puede ayudarte a organizar la información, presentar tu propiedad y dar seguimiento a los compradores interesados.",
+    cta: "Ver cómo anunciar",
     ctaHref: "/vender-casa-cancun",
   },
   {
     question: "¿Cómo puedo revisar el precio que tengo en mente?",
     shortAnswer: "Comparte tu estimación, su moneda y las propiedades que tomaste como referencia.",
-    answer:
-      "Buscaremos propiedades de la misma zona y superficie y revisaremos qué diferencias de conservación, equipamiento y acceso pueden explicar sus precios.",
+    answer: "Buscaremos propiedades de la misma zona y superficie y revisaremos qué diferencias de conservación, equipamiento y acceso pueden explicar sus precios.",
     cta: "Revisar mi estimación",
     ctaHref: "/revisar-precio-propiedad",
   },
   {
-    question: "Que hace un agente inmobiliario en Cancun?",
-    shortAnswer: "Convierte datos, inventario y contactos en una estrategia concreta para comprar o vender.",
-    answer:
-      "En Puerto Cancun Center el asesor revisa zona, precio, propiedad, perfil del comprador o vendedor, publicacion, seguimiento y puntos que deben confirmarse antes de avanzar.",
-    cta: "Hablar con un asesor",
-    ctaHref: "/inmobiliaria-cancun",
+    question: "¿Qué hace un agente inmobiliario en Cancún?",
+    shortAnswer: "Te ayuda a comparar propiedades, evaluar precios y coordinar la compra o la venta.",
+    answer: "El agente revisa tus prioridades, organiza la publicación y el seguimiento, e identifica qué datos conviene confirmar antes de avanzar.",
+    cta: "Pedir información",
+    ctaHref: "/contacto",
   },
   {
-    question: "Cuanto tarda vender una casa en Cancun?",
-    shortAnswer: "No hay un plazo unico responsable sin revisar precio, zona, demanda, estado y estrategia.",
-    answer:
-      "Evita promesas de venta garantizada. El tiempo depende de variables reales y de que la propiedad entre al mercado con precio, presentacion y difusion adecuados.",
+    question: "¿Cuánto tarda en venderse una casa en Cancún?",
+    shortAnswer: "El plazo varía según el precio, la zona, la demanda y el estado de la vivienda.",
+    answer: "La presentación de la propiedad y la difusión del anuncio también influyen. Una fecha de venta no se puede garantizar.",
     cta: "Revisar mi propiedad",
-    ctaHref: "/vender-casa-cancun",
+    ctaHref: "/valuacion-inmobiliaria-cancun",
   },
   {
-    question: "Que debo revisar antes de comprar una casa?",
-    shortAnswer: "Presupuesto, zona, tipo de propiedad, estado fisico, documentacion y opciones disponibles dentro del inventario.",
-    answer:
-      "Puerto Cancun Center puede ayudarte a comparar propiedades disponibles, solicitar mas informacion, revisar criterios de zona y conectar con un asesor antes de hacer una oferta.",
-    cta: "Ver opciones para comprar",
-    ctaHref: "/comprar-casa-cancun",
+    question: "¿Qué debo revisar antes de comprar una casa?",
+    shortAnswer: "Compara tu presupuesto con las opciones disponibles en la zona y revisa el tipo de inmueble, su estado y su documentación.",
+    answer: "Puedes pedir información de cada propiedad y comparar las opciones antes de hacer una oferta.",
+    cta: "Ver propiedades",
+    ctaHref: "/propiedades",
   },
   {
-    question: "Que zonas de Cancun convienen para invertir?",
-    shortAnswer: "Depende de tu presupuesto, objetivo y del inventario disponible en cada zona.",
-    answer:
-      "Puerto Cancun Center concentra propiedades y solicitudes en zonas como Puerto Cancun, Zona Hotelera, Playa Mujeres, Riviera Maya y otras areas relevantes para compradores e inversionistas.",
+    question: "¿Qué zonas de Cancún conviene comparar para invertir?",
+    shortAnswer: "La elección depende de tu presupuesto, tu objetivo y las propiedades disponibles.",
+    answer: "Explora Puerto Cancún, Zona Hotelera, Playa Mujeres y otros destinos de la Riviera Maya para comparar opciones.",
     cta: "Consultar propiedades por zona",
     ctaHref: "/zonas-cancun",
   },
   {
-    question: "Conviene comprar casa o departamento en Cancun?",
-    shortAnswer: "Depende de uso, mantenimiento, presupuesto, amenidades, ubicacion y objetivo de inversion.",
-    answer:
-      "Un departamento puede facilitar amenidades y administracion; una casa puede ofrecer espacio y privacidad. La mejor decision depende del caso.",
-    cta: "Recibir opciones segun mi presupuesto",
+    question: "¿Conviene comprar casa o departamento en Cancún?",
+    shortAnswer: "Considera el uso que le darás, la ubicación, las amenidades, el presupuesto y el mantenimiento.",
+    answer: "Un departamento puede ofrecer servicios compartidos y administración. Una casa puede darte más espacio y privacidad.",
+    cta: "Buscar según mi presupuesto",
     ctaHref: "/comprar-casa-cancun",
   },
   {
     question: "¿Qué referencias de precio conviene compartir?",
     shortAnswer: "Sirven los anuncios recientes de inmuebles parecidos y los precios de cierre documentados.",
-    answer:
-      "Indica la fecha, la moneda y la ubicación de cada referencia para compararla con tu propiedad.",
-    cta: "Validar con asesor",
+    answer: "Indica la fecha, la moneda y la ubicación de cada referencia para compararla con tu propiedad.",
+    cta: "Compartir referencias",
     ctaHref: "/revisar-precio-propiedad",
   },
   {
     question: "¿Qué aporta una revisión local de mi precio?",
     shortAnswer: "Un asesor identifica qué inmuebles sirven como referencia y qué condiciones afectan la comparación.",
-    answer:
-      "La revisión considera el estado de conservación, las cuotas y las condiciones de venta antes de definir un precio de salida.",
-    cta: "Validar mi decision",
+    answer: "La revisión considera el estado de conservación, las cuotas y las condiciones de venta antes de definir un precio de salida.",
+    cta: "Revisar el precio",
     ctaHref: "/revisar-precio-propiedad",
+  },
+];
+
+const englishFaqs = [
+  {
+    question: "How do I choose a real estate agency in Cancún?",
+    shortAnswer: "Ask a local team how they will help you buy, sell or value a property.",
+    answer: "At Puerto Cancún Center, we review the zone, prices, available listings and initial paperwork with you.",
+    cta: "Contact the team",
+    ctaHref: "/en/contact",
+  },
+  {
+    question: "How do I sell my home in Cancún?",
+    shortAnswer: "Gather the property details and compare similar homes in the same zone to set an asking price.",
+    answer: "Prepare your paperwork and photos, choose where to list and follow up with potential buyers.",
+    cta: "List my property",
+    ctaHref: "/en/sell-property-cancun",
+  },
+  {
+    question: "How much is my home in Cancún worth?",
+    shortAnswer: "Value depends on location, lot and building size, condition, amenities and demand.",
+    answer: "Our team can compare your estimate with similar properties and review their condition and available documentation.",
+    cta: "Request a valuation",
+    ctaHref: "/en/property-valuation-cancun#valuation-form",
+  },
+  {
+    question: "What documents do I need to sell a property?",
+    shortAnswer: "Review your ownership documents, identification, payment records and the legal status of the property.",
+    answer: "Requirements vary. Review your file with an advisor and, when appropriate, a notary or legal professional.",
+    cta: "Ask about my property",
+    ctaHref: "/en/contact",
+  },
+  {
+    question: "Can I sell my home without an agency?",
+    shortAnswer: "You can manage the sale yourself or ask for help with pricing and preparing the listing.",
+    answer: "Our team can help organize the details, present your home and follow up with interested buyers.",
+    cta: "See listing options",
+    ctaHref: "/en/sell-property-cancun",
+  },
+  {
+    question: "How can I check my own price estimate?",
+    shortAnswer: "Share the amount, currency and the properties you used as references.",
+    answer: "We look for similar properties in the same zone and compare their condition, features and access to help explain price differences.",
+    cta: "Review my estimate",
+    ctaHref: "/en/review-property-price",
+  },
+  {
+    question: "What does a real estate agent in Cancún do?",
+    shortAnswer: "An agent helps compare properties, review prices and coordinate a purchase or sale.",
+    answer: "The agent reviews your priorities, handles the listing and follow-up and identifies what needs confirmation before you proceed.",
+    cta: "Request information",
+    ctaHref: "/en/contact",
+  },
+  {
+    question: "How long does it take to sell a home in Cancún?",
+    shortAnswer: "The timing depends on price, location, demand and the condition of the home.",
+    answer: "Presentation and marketing also play a role. A sale date cannot be guaranteed.",
+    cta: "Review my property",
+    ctaHref: "/en/property-valuation-cancun",
+  },
+  {
+    question: "What should I check before buying a home?",
+    shortAnswer: "Compare your budget with available homes in your preferred zone. Look at the property type, its condition and the paperwork.",
+    answer: "You can request details for each property and compare options before making an offer.",
+    cta: "View properties",
+    ctaHref: "/en/properties",
+  },
+  {
+    question: "Which zones should I compare for an investment?",
+    shortAnswer: "Your choice depends on your budget, objectives and the listings available in each zone.",
+    answer: "Explore Puerto Cancún, the Hotel Zone, Playa Mujeres and other destinations along the Riviera Maya.",
+    cta: "Browse by zone",
+    ctaHref: "/en/cancun-areas",
+  },
+  {
+    question: "Should I buy a house or a condo in Cancún?",
+    shortAnswer: "Consider how you will use the property, its location, amenities, your budget and maintenance needs.",
+    answer: "A condo may offer shared facilities and management. A house may give you more space and privacy.",
+    cta: "Search within my budget",
+    ctaHref: "/en/buy-property-cancun",
+  },
+  {
+    question: "Which price references should I share?",
+    shortAnswer: "Recent listings of similar homes and documented closing prices are useful.",
+    answer: "Include the date, currency and location for each reference so we can compare it with your property.",
+    cta: "Share price references",
+    ctaHref: "/en/review-property-price",
+  },
+  {
+    question: "How does a local price review help?",
+    shortAnswer: "An advisor identifies comparable homes and explains what affects the comparison.",
+    answer: "The review considers the condition of the property, fees and terms of sale before you set an asking price.",
+    cta: "Review my price",
+    ctaHref: "/en/review-property-price",
   },
 ];
 
@@ -495,11 +576,11 @@ function pageShell(page, content, customHeading) {
   const homeLabel = page.lang === "en" ? "Home" : "Inicio";
   const relatedLinks = page.lang === "en"
     ? [
-        { label: "Buy property in Cancun", href: "/en/buy-property-cancun" },
-        { label: "Sell property in Cancun", href: "/en/sell-property-cancun" },
-        { label: "Cancun property valuation", href: "/en/property-valuation-cancun" },
-        { label: "Properties in Cancun", href: "/en/properties" },
-        { label: "Cancun real estate FAQ", href: "/en/cancun-real-estate-faq" },
+        { label: "Buy property in Cancún", href: "/en/buy-property-cancun" },
+        { label: "Sell property in Cancún", href: "/en/sell-property-cancun" },
+        { label: "Cancún property valuation", href: "/en/property-valuation-cancun" },
+        { label: "Properties in Cancún", href: "/en/properties" },
+        { label: "Cancún real estate FAQ", href: "/en/cancun-real-estate-faq" },
       ]
     : commonLinks;
   return `
@@ -507,10 +588,10 @@ function pageShell(page, content, customHeading) {
       ${customHeading ?? `<section class="seo-page-hero">
         <div class="content-wrap">
           ${page.article ? "" : Breadcrumbs([
-            { name: homeLabel, url: page.lang === "en" ? "/en/" : "/" },
-            { name: page.h1, url: page.path },
+            { name: homeLabel, url: page.lang === "en" ? "/en" : "/" },
+            { name: page.breadcrumb || page.h1, url: page.path },
           ])}
-          <p class="seo-eyebrow">${escapeHtml(page.eyebrow || "Bienes raices en Cancun")}</p>
+          <p class="seo-eyebrow">${escapeHtml(page.eyebrow || (page.lang === "en" ? "Cancún real estate" : "Bienes raíces en Cancún"))}</p>
           <h1>${escapeHtml(page.h1)}</h1>
           <p>${escapeHtml(page.intro)}</p>
           ${page.hideHeroCta ? "" : page.whatsappMessage ? `<div class="seo-property-actions">${businessWhatsAppLinks(page.whatsappMessage, page.lang, "accent-button")}</div>` : `<a class="accent-button" href="${escapeHtml(page.ctaHref || "/#sell")}">${escapeHtml(page.cta || "Hablar con un asesor")}</a>`}
@@ -519,7 +600,7 @@ function pageShell(page, content, customHeading) {
       <div class="content-wrap seo-page-content">
         ${content}
         ${InternalLinksBlock(relatedLinks.filter((link) => link.href !== page.path).slice(0, 6), page.lang === "en" ? "Related resources" : "Recursos relacionados")}
-        ${page.hideLastUpdated ? "" : `<p class="last-updated">${page.lang === "en" ? "Last updated" : "Ultima actualizacion"}: ${LAST_UPDATED}</p>`}
+        ${page.hideLastUpdated ? "" : `<p class="last-updated">${page.lang === "en" ? "Last updated" : "Última actualización"}: ${LAST_UPDATED}</p>`}
       </div>
     </article>
   `;
@@ -541,12 +622,12 @@ const pages = [
     title: "Inmobiliaria en Cancun | Asesoria para comprar o vender propiedad",
     description:
       "Puerto Cancun Center es una inmobiliaria en Cancun para propietarios, compradores e inversionistas que necesitan asesoría local para comparar propiedades y revisar precios.",
-    h1: "Inmobiliaria en Cancun para comprar, vender y validar decisiones",
-    eyebrow: "Agencia inmobiliaria en Cancun",
+    h1: "Compra y venta de propiedades en Cancún",
+    eyebrow: "Inmobiliaria local",
     intro:
-      "Acompanamos a propietarios, compradores e inversionistas que quieren convertir informacion digital en una estrategia inmobiliaria local.",
-    cta: "Hablar con un asesor inmobiliario en Cancun",
-    ctaHref: "/#sell",
+      "Te ayudamos a comparar propiedades, revisar precios y preparar tu venta.",
+    cta: "Solicitar información",
+    ctaHref: "/contacto",
     serviceName: "Asesoria inmobiliaria en Cancun",
     render() {
       return pageShell(
@@ -583,7 +664,7 @@ const pages = [
     title: "Vender mi propiedad en Cancun | Puerto Cancun Center",
     description:
       "Solicita asesoria para vender tu casa, departamento, terreno o propiedad en Cancun con Puerto Cancun Center: precio, publicacion, compradores y seguimiento.",
-    h1: "Vende tu propiedad en Cancun con Puerto Cancun Center",
+    h1: "Vende o renta tu propiedad en Cancún",
     eyebrow: "Venta de propiedad",
     intro:
       "Registra tu propiedad, solicita valoracion y permite que el equipo revise la informacion para contactar compradores desde la web.",
@@ -645,8 +726,8 @@ const pages = [
     title: "Comprar casa en Cancun | Asesor inmobiliario local",
     description:
       "Guia para comprar casa en Cancun con asesor inmobiliario local: zonas, presupuesto, comparacion de propiedades, riesgos y formulario para recibir opciones.",
-    h1: "Comprar casa en Cancun con comparacion local y decision informada",
-    eyebrow: "Guia para compradores",
+    h1: "Encuentra una propiedad en Cancún",
+    eyebrow: "Guía para compradores",
     intro:
       "Encuentra propiedades segun presupuesto, zona, estilo de vida y objetivo de inversion con criterios claros antes de decidir.",
     cta: "Recibir opciones segun mi presupuesto",
@@ -724,27 +805,16 @@ const pages = [
   },
   {
     path: "/faq-inmobiliario-cancun",
-    title: "Preguntas frecuentes sobre comprar y vender propiedades en Cancun",
+    title: "Preguntas frecuentes sobre comprar y vender propiedades en Cancún",
     description:
       "Respuestas a preguntas de propietarios, compradores e inversionistas sobre precios, documentación y propiedades en Cancún.",
-    h1: "Preguntas frecuentes sobre bienes raices en Cancun",
-    eyebrow: "FAQ inmobiliario",
+    h1: "Preguntas frecuentes sobre bienes raíces en Cancún", breadcrumb: "Preguntas frecuentes",
+    eyebrow: "Guía para compradores y propietarios",
     intro:
-      "Respuestas cortas y ampliadas para resolver dudas antes de comprar, vender o solicitar una valoración.",
-    cta: "Hablar con un asesor",
-    ctaHref: "/#sell",
-    render() {
-      return pageShell(
-        this,
-        `
-          ${QuickAnswerBlock([
-            "Esta pagina responde dudas comunes sobre comprar, vender y valorar propiedades en Cancun con criterios claros y sin promesas irreales.",
-            "Las respuestas sirven como orientacion inicial. Cada operacion debe validarse con informacion local, documentacion y acompanamiento profesional.",
-          ])}
-          ${FAQSection(faqs)}
-        `
-      );
-    },
+      "Resuelve tus dudas sobre cómo comprar, vender o valorar una propiedad en Cancún.",
+    cta: "Pedir información",
+    ctaHref: "/contacto",
+    render() { return pageShell(this, FAQSection(faqs, false)); },
   },
   {
     path: "/revisar-precio-propiedad",
@@ -808,13 +878,13 @@ const englishPages = [
     path: "/en", alternate: "/", lang: "en", title: "Buy or sell property in Cancun | Puerto Cancun Center", description: "Cancun real estate support for buyers, owners and investors with local guidance.", h1: "Buy or sell your property", eyebrow: "Cancun real estate", intro: "Explore local listings, compare properties and review your price with a Cancun advisor.", cta: "Browse properties", ctaHref: "/en/properties",
   },
   {
-    path: "/en/buy-property-cancun", alternate: "/comprar-casa-cancun", lang: "en", title: "Buy property in Cancun | Puerto Cancun Center", description: "Find homes, condos and investment property in Cancun with local advisor support.", h1: "Buy property in Cancun with local guidance", eyebrow: "For buyers and investors", intro: "Tell us your budget, preferred zone and objective to receive compatible active listings.", cta: "Browse properties", ctaHref: "/en/properties",
+    path: "/en/buy-property-cancun", alternate: "/comprar-casa-cancun", lang: "en", title: "Buy property in Cancún | Puerto Cancún Center", description: "Find homes, condos and investment property in Cancún with local advisor support.", h1: "Buy property in Cancún with local guidance", eyebrow: "For buyers and investors", intro: "Tell us your budget, preferred zone and objective to receive compatible active listings.", cta: "Browse properties", ctaHref: "/en/properties",
   },
   {
-    path: "/en/sell-property-cancun", alternate: "/vender-casa-cancun", lang: "en", title: "Sell property in Cancun | Puerto Cancun Center", description: "Request pricing and a local sales strategy for your Cancun property.", h1: "Sell your property in Cancun", eyebrow: "For property owners", intro: "Request an initial valuation and a clear plan to prepare, publish and follow up with buyers.", cta: "Request a valuation", ctaHref: "/en/property-valuation-cancun#valuation-form",
+    path: "/en/sell-property-cancun", alternate: "/vender-casa-cancun", lang: "en", title: "Sell property in Cancún | Puerto Cancún Center", description: "Request pricing and a local sales strategy for your Cancún property.", h1: "Sell or rent out your property in Cancún", eyebrow: "For property owners", intro: "Request an initial valuation and a clear plan to prepare, publish and follow up with buyers.", cta: "Request a valuation", ctaHref: "/en/property-valuation-cancun#valuation-form",
   },
   {
-    path: "/en/property-valuation-cancun", alternate: "/valuacion-inmobiliaria-cancun", lang: "en", title: "Cancun property valuation | Puerto Cancun Center", description: "Request a Cancun property valuation with local market criteria.", h1: "Property valuation in Cancun", eyebrow: "For property owners", intro: "Tell us the neighbourhood and how to reach you. An advisor will get in touch to discuss the value of your property.", cta: "Request a valuation", ctaHref: "#valuation-form",
+    path: "/en/property-valuation-cancun", alternate: "/valuacion-inmobiliaria-cancun", lang: "en", title: "Cancún property valuation | Puerto Cancún Center", description: "Request a Cancún property valuation with local market criteria.", h1: "Property valuation in Cancún", eyebrow: "For property owners", intro: "Tell us the neighbourhood and how to reach you. An advisor will get in touch to discuss the value of your property.", cta: "Request a valuation", ctaHref: "#valuation-form",
     render() { return pageShell(this, `<section class="seo-form-block" id="valuation-form"><h2>Request a property valuation</h2>${PropertyValuationForm("en")}</section>${valuationFactors("en")}`); },
   },
   {
@@ -822,7 +892,13 @@ const englishPages = [
     render() { return priceReviewPage(this); },
   },
   {
-    path: "/en/cancun-real-estate-faq", alternate: "/faq-inmobiliario-cancun", lang: "en", title: "Cancun real estate FAQ | Puerto Cancun Center", description: "Answers for buyers and sellers considering a Cancun real estate transaction.", h1: "Cancun real estate frequently asked questions", eyebrow: "Buyer and seller guidance", intro: "Clear starting points for buying, selling and valuing property in Cancun.", cta: "Explore buying options", ctaHref: "/en/buy-property-cancun",
+    path: "/en/cancun-real-estate-faq", alternate: "/faq-inmobiliario-cancun", lang: "en",
+    title: "Cancún real estate FAQ | Puerto Cancún Center",
+    description: "Answers for buyers and sellers considering a Cancún real estate transaction.",
+    h1: "Frequently asked questions about real estate in Cancún", breadcrumb: "FAQ", eyebrow: "Buyer and seller guidance",
+    intro: "Find answers about buying, selling and valuing a property in Cancún.",
+    cta: "Request information", ctaHref: "/en/contact",
+    render() { return pageShell(this, FAQSection(englishFaqs, false)); },
   },
   {
     path: "/en/cancun-areas", alternate: "/zonas-cancun", lang: "en",
@@ -837,9 +913,9 @@ const englishPages = [
 
 const companyPages = [
   { path: "/nosotros", alternate: "/en/about", lang: "es", title: "Nosotros | Puerto Cancun Center", description: "Conoce el enfoque, los valores y el proceso de Puerto Cancun Center para conectar propietarios, compradores e inventario inmobiliario en Cancun.", h1: "Nosotros: experiencia inmobiliaria en Cancún", eyebrow: "Puerto Cancún Center", intro: "Coordinamos publicaciones, solicitudes, seguimiento y contacto para que compradores y propietarios avancen con información clara y acompañamiento local.", cta: "Ver propiedades", ctaHref: "/propiedades" },
-  { path: "/contacto", alternate: "/en/contact", lang: "es", title: "Contacto | Puerto Cancun Center", description: "Contacta a Puerto Cancun Center por WhatsApp o visita nuestra oficina en Zona Hotelera de Cancun.", h1: "Contacta a Puerto Cancun Center", eyebrow: "Atencion a compradores y propietarios", intro: "Puerto Cancun Mall, Marina B., oficina 27, Zona Hotelera, Cancun 77500, Q Roo, Mexico.", cta: "Contactar por WhatsApp", ctaHref: businessContacts.whatsappUrl("mx"), whatsappMessage: "Hola, quiero recibir informacion de Puerto Cancun Center." },
-  { path: "/en/about", alternate: "/nosotros", lang: "en", title: "About us | Puerto Cancun Center", description: "Learn about the approach, values and process Puerto Cancun Center uses to connect property owners, buyers and active Cancun inventory.", h1: "About us: Cancun real estate experience", eyebrow: "Puerto Cancun Center", intro: "We coordinate listings, requests and follow-up so buyers and property owners can move forward with clear information and local guidance.", cta: "Browse properties", ctaHref: "/en/properties" },
-  { path: "/en/contact", alternate: "/contacto", lang: "en", title: "Contact | Puerto Cancun Center", description: "Contact Puerto Cancun Center by WhatsApp or visit our Cancun Hotel Zone office.", h1: "Contact Puerto Cancun Center", eyebrow: "Buyer and owner support", intro: "Puerto Cancun Mall, Marina B., office 27, Hotel Zone, Cancun 77500, Q Roo, Mexico.", cta: "Contact by WhatsApp", ctaHref: businessContacts.whatsappUrl("mx"), whatsappMessage: "Hello, I would like information from Puerto Cancun Center." },
+  { path: "/contacto", alternate: "/en/contact", lang: "es", title: "Contacto | Puerto Cancún Center", description: "Contacta a Puerto Cancún Center por WhatsApp o visita nuestra oficina en la Zona Hotelera de Cancún.", h1: "Contacta a Puerto Cancún Center", eyebrow: "Atención a compradores y propietarios", intro: "Puerto Cancún Mall, Marina B., oficina 27, Zona Hotelera, Cancún 77500, Quintana Roo, México.", cta: "Contactar por WhatsApp", ctaHref: businessContacts.whatsappUrl("mx"), whatsappMessage: "Hola, quiero recibir información de Puerto Cancún Center." },
+  { path: "/en/about", alternate: "/nosotros", lang: "en", title: "About us | Puerto Cancún Center", description: "Learn about the approach, values and process Puerto Cancún Center uses to connect property owners, buyers and active Cancún inventory.", h1: "About us: Cancún real estate experience", eyebrow: "Puerto Cancún Center", intro: "We coordinate listings, requests and follow-up so buyers and property owners can move forward with clear information and local guidance.", cta: "Browse properties", ctaHref: "/en/properties" },
+  { path: "/en/contact", alternate: "/contacto", lang: "en", title: "Contact | Puerto Cancún Center", description: "Contact Puerto Cancún Center by WhatsApp or visit our Cancún Hotel Zone office.", h1: "Contact Puerto Cancún Center", eyebrow: "Buyer and owner support", intro: "Puerto Cancún Mall, Marina B., office 27, Hotel Zone, Cancún 77500, Quintana Roo, Mexico.", cta: "Contact by WhatsApp", ctaHref: businessContacts.whatsappUrl("mx"), whatsappMessage: "Hello, I would like information from Puerto Cancún Center." },
 ];
 
 function renderLegalContent(kind, english = false) {
@@ -966,7 +1042,7 @@ const featurePages = [
     },
   },
   { path: "/blog", alternate: "/en/blog", lang: "es", hideLastUpdated: true, title: "Blog inmobiliario de Cancun | Puerto Cancun Center", description: "Guías, noticias y análisis para comprar, vender e invertir en propiedades en Cancun.", h1: "Blog inmobiliario de Cancún", eyebrow: "Guías y mercado", intro: "Noticias de Cancún y Riviera Maya: turismo, aeropuerto, proyectos y novedades locales. Consulta la edición diaria y los artículos anteriores.", cta: "Ver artículos", ctaHref: "#publicBlogList", render() { return pageShell(this, `<section class="public-blog-grid" id="publicBlogList"><p class="loading-state">Cargando artículos...</p></section>`); } },
-  { path: "/en/blog", alternate: "/blog", lang: "en", hideLastUpdated: true, title: "Cancun real estate blog | Puerto Cancun Center", description: "Guides, news and analysis for buying, selling and investing in Cancun property.", h1: "Cancun real estate blog", eyebrow: "Guides and market", intro: "Cancun and Riviera Maya news: tourism, airport updates, projects and local developments. Browse the daily edition and earlier articles.", cta: "View articles", ctaHref: "#publicBlogList", render() { return pageShell(this, `<section class="public-blog-grid" id="publicBlogList"><p class="loading-state">Loading articles...</p></section>`); } },
+  { path: "/en/blog", alternate: "/blog", lang: "en", hideLastUpdated: true, title: "Cancún real estate blog | Puerto Cancún Center", description: "Guides, news and analysis for buying, selling and investing in Cancún property.", h1: "Cancún real estate blog", eyebrow: "Guides and market", intro: "Cancún and Riviera Maya news: tourism, airport updates, projects and local developments. Browse the daily edition and earlier articles.", cta: "View articles", ctaHref: "#publicBlogList", render() { return pageShell(this, `<section class="public-blog-grid" id="publicBlogList"><p class="loading-state">Loading articles...</p></section>`); } },
   { path: "/busquedas-clientes", alternate: "/en/client-requirements", lang: "es", title: "Búsquedas activas de compradores en Cancún", description: "Consulta de forma anónima qué propiedades buscan compradores activos y registra una propiedad compatible.", h1: "Qué propiedades buscan nuestros clientes", eyebrow: "Demanda activa", intro: "Perfiles anónimos de búsqueda por zona, tipo y presupuesto. Nunca mostramos datos personales.", cta: "Ver búsquedas", ctaHref: "#buyerRequirementsPublic", render() { return pageShell(this, `<section class="buyer-requirements-grid" id="buyerRequirementsPublic" tabindex="-1"><p class="loading-state">Cargando búsquedas...</p></section>`); } },
   { path: "/en/client-requirements", alternate: "/busquedas-clientes", lang: "en", title: "Active Cancun buyer requirements", description: "Anonymized active buyer requirements by zone, property type and budget.", h1: "What our clients are looking for", eyebrow: "Active demand", intro: "Anonymous search profiles by zone, property type and budget. Personal data is never displayed.", cta: "View requirements", ctaHref: "#buyerRequirementsPublic", render() { return pageShell(this, `<section class="buyer-requirements-grid" id="buyerRequirementsPublic" tabindex="-1"><p class="loading-state">Loading requirements...</p></section>`); } },
 ];
@@ -1374,8 +1450,11 @@ function pageSchema(page, baseUrl = DEFAULT_SITE_URL) {
     });
   }
 
-  if (page.path === "/faq-inmobiliario-cancun" || page.path === "/vender-casa-cancun" || page.path === "/comprar-casa-cancun") {
-    const selectedFaqs = page.path === "/faq-inmobiliario-cancun" ? faqs : faqs.slice(0, 6);
+  // Mirror the questions actually rendered by renderSeoPage for each locale.
+  const selectedFaqs = page.path === "/faq-inmobiliario-cancun" ? faqs :
+    page.path === "/en/cancun-real-estate-faq" ? englishFaqs :
+    page.path === "/inmobiliaria-cancun" ? faqs.slice(0, 5) : [];
+  if (selectedFaqs.length) {
     schemas.push({
       "@context": "https://schema.org",
       "@type": "FAQPage",
@@ -1509,7 +1588,7 @@ function renderSeoPage(pathname, { directory, properties = [], offices } = {}) {
   if (["/comprar-casa-cancun", "/en/buy-property-cancun"].includes(page.path)) return renderCommercialGuide(page, false);
   if (["/zonas-cancun", "/en/cancun-areas"].includes(page.path)) {
     directory ||= require("./portal-directory").publicDirectory(null, properties);
-    return pageShell({ ...page, hideLastUpdated: true }, require("./exploration-view").renderAreaGuideContent(directory, properties, page.lang), catalogHeading(page.lang === "en" ? "Areas" : "Zonas"));
+    return pageShell({ ...page, hideLastUpdated: true }, require("./exploration-view").renderAreaGuideContent(directory, properties, page.lang), catalogHeading(page.lang === "en" ? "Zones" : "Zonas"));
   }
   if (page.category) return renderCategoryPage(page, []);
   if (typeof page.render === "function") return page.render();

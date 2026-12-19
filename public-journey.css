@@ -233,12 +233,12 @@ body:is([data-page="home"], [data-page="seo"], [data-page="property"]) .office-i
   }
   .owner-contact-copy {
     margin-right: -7px; padding: 6px 15px 6px 10px;
+    gap: 1px; text-align: center;
     border: 1px solid #d2ae54; border-radius: 18px;
     background: white; box-shadow: 0 2px 8px #00333b24;
   }
   .owner-contact-copy small { color: #07515d; }
-  .owner-contact-copy strong { display: none; color: #07515d; }
-  #ownerContactButton:is(:active, :focus-visible) strong { display: block; }
+  .owner-contact-copy strong { color: #07515d; }
   .owner-contact-icon {
     width: 46px; height: 46px; border: 1px solid #d2ae54; border-radius: 50%;
     background: #07515d; box-shadow: 0 3px 12px #00333b3d;
@@ -795,5 +795,98 @@ body[data-page="blog-post"] .seo-page-hero .content-wrap, body[data-page="blog-p
   .blog-post-public .blog-post-cover { aspect-ratio:16/10; }
 }
 
+.seo-page .faq-section details { border-radius: 12px; padding: 0 18px; }
+.seo-page .faq-section summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-block: 14px;
+  min-height: 48px;
+  line-height: 1.4;
+}
+.seo-page .faq-section summary::-webkit-details-marker { display: none; }
+.seo-page .faq-section summary::after { content: "+"; font-size: 1.35rem; line-height: 1; }
+.seo-page .faq-section details[open] summary::after { content: "−"; }
+.seo-page .faq-section details[open] { border-color: var(--blue-900); }
+.seo-page .faq-section details p { margin: 0 0 8px; max-width: 76ch; }
+.seo-page .faq-section details a { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 6px; }
+
 /* Keep the whole map, its attribution and the missing listings link accessible. */
 body:has(.catalog-map-open .is-map-visible) #ownerContactButton:not(:focus-within) { visibility: hidden; }
+#ownerContactButton { translate: 0 calc(-1 * var(--owner-lift, 0px)); }
+#ownerContactButton.owner-obstructed:not(:focus-visible),
+body:has(main :is(input, textarea, select):focus) #ownerContactButton {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The star fits beside the shorter first line of the wordmark. No extra hit area. */
+.holiday-trim { display: none; }
+@media screen {
+  [data-holiday="christmas"] :is(#mainHeader, .footer) .brand-copy > span:first-child::after {
+    content: "";
+    position: absolute;
+    margin-inline-start: .34em;
+    width: 2em;
+    height: 1em;
+    background: url("/assets/holiday-star-v1.svg") left center / contain no-repeat;
+    pointer-events: none;
+  }
+  body[data-holiday="christmas"][data-page="home"] .holiday-trim {
+    display: block;
+    position: absolute;
+    inset: var(--public-header-height, 104px) 0 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+  .holiday-trim::before, .holiday-trim::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: min(9.5%, 174px);
+    aspect-ratio: 170 / 252;
+    background: url("/assets/holiday-ornaments-v1.svg") center top / contain no-repeat;
+    filter: drop-shadow(0 3px 4px #032f3a66);
+  }
+  .holiday-trim::before { left: 0; }
+  .holiday-trim::after { right: 0; transform: scaleX(-1); }
+  [data-holiday="christmas"] .compact-catalog-heading { position: relative; }
+  [data-holiday="christmas"] .compact-catalog-heading h1 { padding-inline-end: 48px; }
+  [data-holiday="christmas"] .compact-catalog-heading::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: clamp(42px, 6vw, 64px);
+    height: 100%;
+    background: url("/assets/holiday-ornaments-v1.svg") left top / contain no-repeat;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+  @media (max-width: 940px) {
+    body[data-holiday="christmas"][data-page="home"] .hero {
+      padding-top: calc(var(--public-header-height, 115px) + 38px);
+    }
+    .holiday-trim::before, .holiday-trim::after { width: 44px; }
+    body[data-holiday="christmas"][data-page="home"] .hero h1 {
+      max-width: min(20ch, calc(100% - 36px));
+      font-size: min(8.2vw, 2.8rem);
+    }
+  }
+  @media (min-width: 701px) and (max-width: 940px) {
+    body[data-holiday="christmas"][data-page="home"] .hero h1 {
+      max-width: calc(100% - 28px);
+      font-size: min(5.3vw, 2.7rem);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-holiday="christmas"] #mainHeader .brand-copy > span:first-child::after {
+      animation: pcc-starlight 2.2s ease-in-out 2;
+    }
+    @keyframes pcc-starlight {
+      50% { filter: brightness(1.35) drop-shadow(0 0 4px #ffe0a9a8); }
+    }
+  }
+}

@@ -12512,7 +12512,7 @@ function replaceMetaTag(html, pattern, replacement) {
   return html.replace(pattern, replacement);
 }
 
-function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noindex = false, includePrivatePanel = false, offices, homeProperties = [] }) {
+function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noindex = false, includePrivatePanel = false, offices, homeProperties = [], now = Date.now() }) {
   let html = fs.readFileSync(indexPath, "utf8");
   if (["/contacto", "/en/contact"].includes(page?.path)) html = html.replace(/\s*<h3 class="footer-location"[^>]*>[\s\S]*?<\/h3>\s*<p>[\s\S]*?<\/p>/, "");
   if (!publicAdvisorEnabled) html = html.replace(/\s*<(?:script|link)\b[^>]*(?:src|href)="\/advisor-widget\.(?:js|css)[^"]*"[^>]*>(?:<\/script>)?/g, "");
@@ -12621,7 +12621,10 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
   html = html.replace('<html lang="es">', `<html lang="${seo.lang === "en" ? "en" : "es-MX"}">`);
   const showOwnerContact = bodyPage === "home" || (bodyPage === "seo" && page?.category);
   html = html.replace('<body data-page="home">', `<body data-page="${bodyPage}" data-lang="${seo.lang === "en" ? "en" : "es"}" data-release="${escapeHtml(releaseInfo.shortRelease)}" data-alternate-url="${escapeHtml(seo.alternate || "/")}"${showOwnerContact ? " data-owner-contact" : ""}>`);
-  html = html.replace('<body', `<body data-public-advisor-enabled="${publicAdvisorEnabled}"`);
+  // One holiday season, through Día de Reyes in Cancún. Keep the workspace unchanged.
+  const christmas = bodyPage !== "panel" && !includePrivatePanel &&
+    now >= Date.parse("2026-12-01T00:00:00-05:00") && now < Date.parse("2027-01-07T00:00:00-05:00");
+  html = html.replace('<body', `<body data-public-advisor-enabled="${publicAdvisorEnabled}"${christmas ? ' data-holiday="christmas"' : ''}`);
   return html;
 }
 
