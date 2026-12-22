@@ -1864,12 +1864,23 @@ async function getPublicProperties() {
   if (publicPropertyCache.expiresAt > Date.now()) return publicPropertyCache.items;
   const generation = publicPropertyGeneration;
   const result = await query(
-    `SELECT ${PROPERTY_SUMMARY_COLUMNS} FROM properties p WHERE p.is_public = TRUE AND p.status = ANY($1::text[]) ORDER BY p.featured DESC, p.updated_at DESC`,
+    `SELECT ${PROPERTY_SUMMARY_COLUMNS}, (SELECT e.approved_terms FROM easybroker_items e WHERE e.property_id=p.id) AS approved_terms
+       FROM properties p WHERE p.is_public = TRUE AND p.status = ANY($1::text[]) ORDER BY p.featured DESC, p.updated_at DESC`,
     [Array.from(PUBLIC_PROPERTY_STATUSES)]
   );
   const publicRows = result.rows.filter(inventoryContract.isPublic);
   const publicDevelopmentIds = new Set(publicRows.filter(row => inventoryContract.entityOf(row) === "developments").map(row => row.id));
-  const items = publicRows.map(withPropertyMediaPlaceholders).map(toProperty).map(item => {
+  const items = publicRows.map(withPropertyMediaPlaceholders).map(toProperty).map((item,index) => {
+    // Only explicitly approved terms may augment an existing public search.
+    const approved = publicRows[index].approved_terms;
+    if (approved?.length) {
+      const terms=new Map();
+      for(const word of [...(item.keywords || []), ...approved]){
+        const key=word.trim().normalize("NFC").toLowerCase();
+        if(!terms.has(key)) terms.set(key,word);
+      }
+      item.keywords=[...terms.values()];
+    }
     const hiddenParent = Boolean(item.developmentId || item.parentDevelopment) && !publicDevelopmentIds.has(item.parentDevelopment?.propertyId);
     if (hiddenParent) {
       item.parentDevelopment = null;
@@ -3401,6 +3412,7 @@ async function initDatabase() {
     await runMigration(client, require("./db/catalog-details"));
     await runMigration(client, require("./easybroker-store").migration);
     await runMigration(client, require("./easybroker-batches").migration);
+    await runMigration(client, require("./easybroker-tracking").migration);
     await runMigration(client, {
       id: "20261126-guest-approval-status",
       description: "Admitir la aprobación de un anuncio sin registro",
@@ -4590,7 +4602,14 @@ app.get("/api/properties", async (req, res, next) => {
 app.get("/api/admin/properties", requireRole("admin"), async (_req, res, next) => {
   try {
     const [result,stored] = await Promise.all([query(`SELECT ${PROPERTY_SUMMARY_COLUMNS} FROM properties p ORDER BY p.created_at DESC`), portalDirectoryStore.readStored({query})]);
-    res.json(portalDirectoryModel.adminInventory(stored,result.rows.map(withPropertyMediaPlaceholders).map(toProperty)));
+    const admin = portalDirectoryModel.adminInventory(stored,result.rows.map(withPropertyMediaPlaceholders).map(toProperty));
+    const imports = await query("SELECT property_id,source_id,overrides->'_independentLocation' AS saved FROM easybroker_items WHERE property_id IS NOT NULL");
+    const byId = new Map(imports.rows.map(row=>[row.property_id,row]));
+    for (const p of admin.properties) {
+      const link=byId.get(p.id);
+      if (link) { p.easyBrokerId=link.source_id; p.independentLocation=link.saved; }
+    }
+    res.json(admin);
   } catch (error) {
     next(error);
   }
@@ -8858,6 +8877,7 @@ app.post("/api/admin/properties", requireRole("admin"), async (req, res, next) =
       if (duplicate.rows[0]) throw Object.assign(new Error("Ya existe un desarrollo con ese nombre en esta zona. Abre la ficha existente o selecciónalo en el campo Desarrollo de la propiedad. Tu borrador se conserva."), { status: 409 });
     }
     await validateParentDevelopment(property, client);
+    await portalDirectoryStore.reconcileListing(client,property,req.session.user.id,null,safeBody.classificationChanged);
     const result = await insertPropertyRecord(client, property, idempotencyKey);
     await syncDevelopmentEntity(property, client);
     await syncDevelopmentLinks(property, client);
@@ -9020,6 +9040,7 @@ app.put("/api/admin/properties/:id", requireRole("admin"), async (req, res, next
     await client.query("BEGIN");
     inTransaction = true;
     if (authorizeImport) await authorizeImport(client);
+    else if (safeBody.classificationChanged) await client.query("SELECT pg_advisory_xact_lock(817244911)");
     const versionSource = await client.query("SELECT * FROM properties WHERE id = $1 FOR UPDATE", [req.params.id]);
     if (safeBody.catalogData === undefined) safeBody.catalogData = versionSource.rows[0]?.catalog_data || {};
     if (safeBody.publicationSection === "developments" && !safeBody.developmentData && versionSource.rows[0]?.development_data) {
@@ -9040,8 +9061,13 @@ app.put("/api/admin/properties/:id", requireRole("admin"), async (req, res, next
     const existingImages = preserveImages
       ? Array.from({ length: Number(existing.rows[0].image_count || 0) }, (_value, index) => `preserved-media-${index}`)
       : mergeLegacyImages(existing.rows[0].images, existing.rows[0].image);
+    delete safeBody.restoreIndependentLocation;
+    if (safeBody.classificationChanged) await require("./easybroker-tracking").prepareGeography(client,req.params.id,safeBody,versionSource.rows[0]);
     const property = normalizePropertyInput(safeBody, req.params.id, existingImages, versionSource.rows[0]);
     await validateParentDevelopment(property, client);
+    if (safeBody.classificationChanged || (property.developmentId || "") !== (versionSource.rows[0].parent_development_id || "") ||
+        (property.catalogData.locationId || "") !== (versionSource.rows[0].catalog_data?.locationId || ""))
+      await portalDirectoryStore.reconcileListing(client,property,req.session.user.id,versionSource.rows[0],safeBody.classificationChanged);
     const result = await client.query(
       `UPDATE properties
        SET title_es = $2, title_en = $3, type = $4, state = $5, city = $6, zone = $7, neighborhood = $8, address = $9,
@@ -12232,9 +12258,9 @@ function normalizePropertyInput(body, id, existingImages = [], existingProperty 
     }
     if (!body.publicationSection && existingProperty.type === "Desarrollo") body.publicationSection = "developments";
     for (const key of ["state", "city", "zone", "neighborhood", "address", "mapPlace", "googleMapsUrl"]) {
-      if (!String(body[key] ?? "").trim() && existingProperty[columns[key]]) body[key] = existingProperty[columns[key]];
+      if (!body.restoreIndependentLocation && !String(body[key] ?? "").trim() && existingProperty[columns[key]]) body[key] = existingProperty[columns[key]];
     }
-    if ((body.latitude == null || body.latitude === "") && (body.longitude == null || body.longitude === "")) {
+    if (!body.restoreIndependentLocation && (body.latitude == null || body.latitude === "") && (body.longitude == null || body.longitude === "")) {
       body.latitude = existingProperty.latitude;
       body.longitude = existingProperty.longitude;
     }

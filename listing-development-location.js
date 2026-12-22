@@ -43,5 +43,26 @@
     return property;
   }
 
-  return { fromDevelopment, inheritMissing };
+  function areaOf(record) {
+    if (!record) return "";
+    return record.portalAreaId || record.catalogData?.locationId || inventory.resolveLocation(record).id || "";
+  }
+  function choices(records, area, selected = "", query = "") {
+    if (!area) return [];
+    const byTitle = new Map();
+    const search = inventory.fold(query);
+    for (const record of records) {
+      if (record.publicationSection !== "developments" || areaOf(record) !== area) continue;
+      const id = record.developmentData?.id || "dev-" + record.id;
+      const title = text(record.titleEs || record.titleEn).replace(/\s+/g, " ");
+      const name = inventory.fold(title);
+      if (!name || (search && !inventory.fold([title, record.titleEn, record.zone, record.mls].join(" ")).includes(search))) continue;
+      const other = byTitle.get(name);
+      if (!other || id === selected || (other.id !== selected && other.archived && record.status !== "archived"))
+        byTitle.set(name,{id,title,archived:record.status==="archived"});
+    }
+    return [...byTitle.values()].filter(row=>!row.archived || row.id===selected)
+      .sort((a,b)=>a.title.localeCompare(b.title,"es",{sensitivity:"base",numeric:true}));
+  }
+  return { fromDevelopment, inheritMissing, areaOf, choices };
 });

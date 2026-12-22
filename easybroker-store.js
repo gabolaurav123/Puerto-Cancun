@@ -19,6 +19,7 @@ const {
   validId,
 } = require("./easybroker-client");
 
+const tracking = require("./easybroker-tracking");
 const { priceOf } = require("./inventory-contract");
 const { isDeepStrictEqual } = require("node:util");
 
@@ -74,7 +75,8 @@ function assemble(rows, locals) {
   }
   // Preserve the visible listing if a later sync makes two entries coincide.
   const sorted = [...rows].sort(
-    (a, b) => publicationPriority(b) - publicationPriority(a) || a.source_id.localeCompare(b.source_id)
+    (a, b) => publicationPriority(b) - publicationPriority(a) ||
+      (Date.parse(a.first_imported_at) || 0) - (Date.parse(b.first_imported_at) || 0) || a.source_id.localeCompare(b.source_id)
   );
   const items = [];
   for (const row of sorted) {
@@ -122,6 +124,10 @@ function assemble(rows, locals) {
     const localPrice = own && priceOf(own);
     items.push({
       ...record,
+      ...tracking.itemFields(row, duplicate, published),
+      areaId: own?.catalog_data?.locationId || "",
+      developmentId: own?.parent_development_id || "",
+      manualKeywords: own?.keywords || [],
       ...(own && {
         type: own.type,
         operation: own.operation,
@@ -159,12 +165,12 @@ function assemble(rows, locals) {
 
 async function inventory(db) {
   const listings = await db.query(
-    "SELECT xmin::text AS revision, source_id, summary, overrides, decision, source_available, property_id FROM easybroker_items"
+    "SELECT xmin::text AS revision, * FROM easybroker_items"
   );
   if (!listings.rows.length) return [];
   const locals = await db.query(
     `SELECT id,title_es,type,zone,neighborhood,mls,status,is_public,area,lot,price_amount,price_currency,price_unit,
-       price_usd,price_mxn,operation,catalog_data,updated_at,
+       price_usd,price_mxn,operation,catalog_data,updated_at,parent_development_id,keywords,
        CASE WHEN idempotency_key LIKE 'easybroker:%' THEN left(description_es,300) END AS excerpt,
        CASE WHEN idempotency_key LIKE 'easybroker:%' AND jsonb_typeof(image_metadata)='array'
             THEN jsonb_array_length(image_metadata) END AS photo_count
@@ -254,7 +260,7 @@ function registerRoutes(
   }
   async function config(db = pool) {
     return (
-      (await db.query("SELECT encrypted_key,last_sync_at FROM easybroker_connection WHERE singleton=true"))
+      (await db.query("SELECT encrypted_key,last_sync_at,last_report FROM easybroker_connection WHERE singleton=true"))
         .rows[0] || {}
     );
   }
@@ -288,6 +294,7 @@ function registerRoutes(
       configured: !!(envKey() || row.encrypted_key),
       configurationSource: envKey() ? "environment" : row.encrypted_key ? "panel" : "none",
       lastSyncAt: row.last_sync_at || null,
+      lastReport: row.last_report || null,
       progress: syncing ? progress : null,
       batch: await batches.status(),
       items: await inventory(pool),
@@ -324,6 +331,98 @@ function registerRoutes(
     return { listing: reviewDetails(source, row.overrides), original: reviewDetails(source),
       revision: row.summary.updatedAt || "", linked: !!row.property_id };
   });
+  route("post", "/items/:id/review", async req => {
+    return transaction(pool, async db => {
+      const row = await lockItem(db, req.params.id);
+      if (!row.reviewed_at)
+        await db.query("UPDATE easybroker_items SET reviewed_at=now() WHERE source_id=$1", [row.source_id]);
+      return {ok:true};
+    });
+  });
+  route("get", "/items/:id/keywords", async req => {
+    const {rows:[row]}=await pool.query("SELECT imported_terms,keyword_edits,approved_terms FROM easybroker_items WHERE source_id=$1 AND decision<>'removed'",[req.params.id]);
+    if (!row) throw fail(404,"Ficha de EasyBroker no encontrada.");
+    return tracking.keywordState(row);
+  });
+  route("patch", "/items/:id/keywords", async req => {
+    const result = await transaction(pool, async db => {
+      const row = await lockItem(db, req.params.id);
+      if (row.decision === "removed") throw fail(409,"Restaura la ficha antes de editar.");
+      const {edits, approved} = tracking.editTerms(row, req.body || {});
+      const {rows:[updated]}=await db.query("UPDATE easybroker_items SET keyword_edits=$2::jsonb,approved_terms=$3::jsonb WHERE source_id=$1 RETURNING xmin::text AS revision",
+        [row.source_id, JSON.stringify(edits), JSON.stringify(approved)]);
+      return {...tracking.keywordState({...row,keyword_edits:edits,approved_terms:approved}),revision:updated.revision};
+    });
+    invalidate();
+    return result;
+  });
+
+  // Keep the public listing projection independent from private terms. Merge
+  // against the latest local decisions under the same transaction lock as sync.
+  async function updateTerms(db, records, report) {
+    const current = await db.query("SELECT source_id, imported_terms, keyword_edits, approved_terms FROM easybroker_items WHERE source_id=ANY($1::text[])", [records.map(row=>row.source_id)]);
+    const byId = new Map(current.rows.map(row=>[row.source_id,row]));
+    const changes = [];
+    let received = 0, withTerms = 0, checked = 0;
+    for (const record of records) {
+      const row = byId.get(record.source_id);
+      if (!row) continue;
+      const {source_id,created,imported} = record;
+      const change = {source_id,created,checked:!!record.checked};
+      if (record.checked) checked++;
+      if (imported) {
+        received++;
+        if (imported.length) withTerms++;
+        change.imported = imported;
+        change.approved = tracking.keywordState({...row,imported_terms:imported}).approved;
+      }
+      changes.push(change);
+    }
+    Object.assign(report,{checked,received,withTerms,fieldPresent:records.filter(record=>record.present).length});
+    if (!changes.length) return;
+    await db.query(`UPDATE easybroker_items e SET
+      last_synced_at=CASE WHEN $2 THEN now() ELSE e.last_synced_at END,
+      source_created_at=COALESCE(e.source_created_at,r.created),
+      terms_checked_at=CASE WHEN r.checked THEN now() ELSE e.terms_checked_at END,
+      terms_received=CASE WHEN r.checked THEN r.imported IS NOT NULL ELSE e.terms_received END,
+      imported_terms=COALESCE(r.imported,e.imported_terms),approved_terms=COALESCE(r.approved,e.approved_terms)
+      FROM jsonb_to_recordset($1) AS r(source_id text,created timestamptz,checked boolean,imported jsonb,approved jsonb)
+      WHERE e.source_id=r.source_id`, [JSON.stringify(changes),report.kind==="inventory"]);
+  }
+  async function refreshTerms() {
+    await requireIdleBatch(pool);
+    const key = await getKey(), start = new Date();
+    if (!key) throw fail(409,"Configura primero la conexión con EasyBroker.");
+    const {rows} = await pool.query("SELECT source_id FROM easybroker_items ORDER BY source_available DESC,source_id");
+    const records = [], report = {kind:"keywords",errors:0};
+    progress.total=rows.length;
+    for (let index=0; index<rows.length; index+=4) {
+      const started = Date.now();
+      await Promise.all(rows.slice(index,index+4).map(async row=>{
+        try {
+          const raw = await readDetail(row.source_id,key);
+          records.push({source_id:row.source_id,...tracking.fromProvider(raw)});
+        } catch (error) {
+          if (error.status!==404) throw error;
+          report.errors++;
+        }
+        progress.processed++;
+      }));
+      if (index+4<rows.length) await new Promise(resolve=>setTimeout(resolve,Math.max(0,300-(Date.now()-started))));
+    }
+    await transaction(pool, async db=>{
+      await requireIdleBatch(db);
+      const stored = await config(db);
+      if ((!envKey() && (!stored.encrypted_key || decrypt(stored.encrypted_key,secret())!==key)) ||
+          (stored.last_sync_at && new Date(stored.last_sync_at)>start))
+        throw fail(409,"Cambió la conexión o el inventario. Actualiza las palabras clave de nuevo.");
+      await updateTerms(db,records,report);
+      await db.query("UPDATE easybroker_connection SET last_report=$1::jsonb WHERE singleton=true",[JSON.stringify(report)]);
+    });
+    progress.report=report;
+    invalidate();
+    return {synced:records.length,report};
+  }
   async function syncInventory() {
     await requireIdleBatch(pool);
     const key = await getKey();
@@ -332,7 +431,7 @@ function registerRoutes(
     const start = new Date();
     const listings = await readPages("properties", key, fetcher);
     const statuses = await readPages("listing_statuses", key, fetcher);
-    const existing = await pool.query("SELECT source_id,summary,source_available,decision FROM easybroker_items");
+    const existing = await pool.query("SELECT source_id,summary,source_available,decision,terms_checked_at,imported_terms FROM easybroker_items");
     if (existing.rows.length && !listings.size && !statuses.size)
       throw fail(409, "EasyBroker devolvió dos listas vacías. Se conservó el inventario anterior.");
     if (listings.size && ![...listings.keys()].some(id => statuses.has(id)))
@@ -342,6 +441,7 @@ function registerRoutes(
     if (existing.rows.some(row => row.source_available && row.decision === "active" &&
         listings.has(row.source_id) && !statuses.has(row.source_id)))
       throw fail(409, "Falta el estado de una propiedad publicada. La web conserva la última sincronización.");
+    const storedRows = new Map(existing.rows.map(row=>[row.source_id,row]));
     const previous = new Map(existing.rows.map((row) => [row.source_id, row.summary]));
     // Only an explicit published status admits a new record to the public queue.
     // Read all pages first. A missing status is not evidence of a sale.
@@ -355,9 +455,10 @@ function registerRoutes(
       const summary = summaryOf(raw);
       const row = { source_id: id, summary: { ...summary, sourceStatus }, available };
       // Migrate previous (code-only) reviews, even when updated_at is unchanged.
-      if (old?.detail && old.detailsChecked && old.detail.photos.length && !old.detailError &&
+      if (storedRows.get(id)?.terms_checked_at && old?.detail && old.detailsChecked && old.detail.photos.length && !old.detailError &&
           summary.updatedAt && summary.updatedAt === old.indexRevision && old.sourceStatus === sourceStatus) {
         row.summary = { ...old, imageUrl: summary.imageUrl || old.imageUrl };
+        if (typeof raw.private_description === "string") Object.assign(row,tracking.fromProvider(raw));
         progress.processed++;
       } else changed.push(row);
       records.push(row);
@@ -377,6 +478,7 @@ function registerRoutes(
         const { sourceStatus, updatedAt: indexRevision } = record.summary;
         try {
           const detail = await readDetail(id, key);
+          Object.assign(record,tracking.fromProvider(detail,listings.get(id)));
           record.summary = { ...fullSummary(detail, listings.get(id)), sourceStatus, indexRevision };
         } catch (e) {
           if (e.status !== 404) throw e;
@@ -396,13 +498,26 @@ function registerRoutes(
         throw fail(409, "Ya terminó otra sincronización más reciente.");
       if (!envKey() && (!stored.encrypted_key || decrypt(stored.encrypted_key, secret()) !== key))
         throw fail(409, "La conexión cambió durante la consulta. Sincroniza otra vez.");
+      const before = new Map((await inventory(db)).map(item=>[item.id,item]));
       await db.query(
-        `INSERT INTO easybroker_items(source_id,summary,source_available)
-        SELECT source_id,summary,available FROM jsonb_to_recordset($1) AS r(source_id text,summary jsonb,available boolean)
+        `INSERT INTO easybroker_items(source_id,summary,source_available,new_candidate)
+        SELECT source_id,summary,available,available FROM jsonb_to_recordset($1) AS r(source_id text,summary jsonb,available boolean)
         ON CONFLICT(source_id) DO UPDATE SET summary=EXCLUDED.summary, source_available=EXCLUDED.source_available`,
-        [JSON.stringify(records)]
+        [JSON.stringify(records.map(({source_id,summary,available})=>({source_id,summary,available})))]
       );
+      const report = {kind:"inventory", added:0, updated:0, withdrawn:0, duplicates:0, errors:0};
+      const incoming = new Map(records.map(record=>[record.source_id,record]));
+      await updateTerms(db, records, report);
+      const excluded = [];
       for (const item of await inventory(db)) {
+        const prior = before.get(item.id), old = storedRows.get(item.id), record = incoming.get(item.id);
+        if (!record) continue;
+        if (!prior && item.isNew) report.added++;
+        if (prior?.sourceAvailable && !item.sourceAvailable) report.withdrawn++;
+        else if (prior && old && (!isDeepStrictEqual(old.summary, record.summary) ||
+          (record.imported && !isDeepStrictEqual(old.imported_terms,record.imported)))) report.updated++;
+        if (item.duplicate && !prior?.duplicate && item.sourceAvailable && item.status !== "removed") report.duplicates++;
+        if (item.duplicate || !item.sourceAvailable) excluded.push(item.id);
         if (item.propertyId && (!item.sourceAvailable || item.duplicate) && item.status !== "removed") {
           await hideOwned(db, item, false);
           // A withdrawn record requires an explicit decision to publish again.
@@ -412,17 +527,21 @@ function registerRoutes(
           );
         }
       }
-      await db.query("UPDATE easybroker_connection SET last_sync_at=now() WHERE singleton=true");
+      if (excluded.length) await db.query("UPDATE easybroker_items SET new_candidate=false WHERE new_candidate AND source_id=ANY($1::text[])", [excluded]);
+      report.errors = records.filter(record => record.summary.detailError && listings.has(record.source_id)).length;
+      await db.query("UPDATE easybroker_connection SET last_sync_at=now(), last_report=$1::jsonb WHERE singleton=true", [JSON.stringify(report)]);
+      progress.report = report;
     });
     invalidate();
-    return { synced: listings.size };
+    return { synced: listings.size, report: progress.report };
   }
   route("get", "/sync", async () => ({ ...progress, running: syncing }));
   route("post", "/sync", async req => {
     if (syncing) throw fail(409, "Ya hay una sincronización en curso.");
     syncing = true;
-    progress = { processed: 0, total: 0 };
-    const job = syncInventory().then(result => {
+    const termsOnly = req.body?.keywordsOnly === true;
+    progress = { processed: 0, total: 0, keywordsOnly: termsOnly };
+    const job = (termsOnly ? refreshTerms() : syncInventory()).then(result => {
       progress.synced = result.synced;
       return result;
     }).catch(error => {
@@ -499,6 +618,7 @@ function registerRoutes(
           id,
           JSON.stringify({ ...details, sourceStatus: "published", detailError: false }),
         ]);
+        await updateTerms(db,[{source_id:id,...tracking.fromProvider(detail)}],{kind:"detail"});
       });
       if (original.summary.updatedAt && details.updatedAt && details.updatedAt !== original.summary.updatedAt)
         throw fail(409, "EasyBroker actualizó la ficha. Comprueba los cambios antes de publicarla.");
@@ -523,7 +643,7 @@ function registerRoutes(
       await db.query("LOCK TABLE properties IN SHARE ROW EXCLUSIVE MODE");
       const item = (await inventory(db)).find((i) => i.id === id);
       if (item.duplicate) throw fail(409, "Esta propiedad ya existe en el inventario.");
-      if (!draft) await db.query("UPDATE easybroker_items SET decision='active' WHERE source_id=$1", [id]);
+      if (!draft) await db.query("UPDATE easybroker_items SET decision='active',reviewed_at=COALESCE(reviewed_at,now()) WHERE source_id=$1", [id]);
       let propertyId = row.property_id;
       if (!propertyId) {
         const input = staged ? listingInputFromSummary(row.summary, row.overrides, [], operationKey) :
@@ -556,10 +676,12 @@ function registerRoutes(
   route("post", "/items/:id/activate", req => importListing(req.params.id, {operationKey:req.body?.operationKey}));
   async function editor(id) {
     const {rows:[entry]} = await pool.query(
-      "SELECT property_id, overrides->'_draftPhotoKeys' AS pending FROM easybroker_items WHERE source_id=$1", [id]);
+      "SELECT property_id, summary, overrides, overrides->'_draftPhotoKeys' AS pending FROM easybroker_items WHERE source_id=$1", [id]);
     const property = entry?.property_id && await readEditorProperty(entry.property_id);
     if (!property) throw fail(404, "No se encontró la ficha vinculada.");
     const pendingPhotos = property.images.length || property.isPublic || property.status !== "draft" ? 0 : entry.pending?.length || 0;
+    property.easyBrokerId=id;
+    if (property.developmentId) property.independentLocation=tracking.independentLocation(entry);
     return { propertyId:property.id, property, pendingPhotos };
   }
   route("get", "/items/:id/editor", req => editor(req.params.id));
@@ -610,7 +732,7 @@ function registerRoutes(
     await transaction(pool, async (db) => {
       const row = await lockItem(db, req.params.id);
       await hideOwned(db, { id: row.source_id, propertyId: row.property_id }, archive);
-      await db.query("UPDATE easybroker_items SET decision=$2 WHERE source_id=$1", [
+      await db.query("UPDATE easybroker_items SET decision=$2,new_candidate=false WHERE source_id=$1", [
         row.source_id,
         archive ? "removed" : "disabled",
       ]);
@@ -630,7 +752,7 @@ function registerRoutes(
       if (copies.some(item => !item?.sourceAvailable || item.duplicate?.kind !== "code" || item.status === "removed"))
         throw fail(409, "Solo se pueden retirar en grupo las fichas vigentes que coinciden por MLS o código de EasyBroker.");
       for (const item of copies) await hideOwned(db, item, true);
-      await db.query("UPDATE easybroker_items SET decision='removed' WHERE source_id = ANY($1::text[])", [ids]);
+      await db.query("UPDATE easybroker_items SET decision='removed',new_candidate=false WHERE source_id = ANY($1::text[])", [ids]);
     });
     invalidate();
     return { removed: ids.length };
@@ -671,7 +793,7 @@ function registerRoutes(
       if (!locked.rowCount) throw fail(409,"Cambió la ficha de EasyBroker. Vuelve a revisarla.");
       const item = (await inventory(db)).find(i=>i.id===entry.source_id);
       if (!item || item.duplicate) throw fail(409,"Revisa la posible coincidencia en EasyBroker.");
-      await db.query("UPDATE easybroker_items SET decision='active', overrides=overrides-'_draftPhotoKeys' WHERE source_id=$1", [entry.source_id]);
+      await db.query("UPDATE easybroker_items SET decision='active', reviewed_at=COALESCE(reviewed_at,now()), overrides=overrides-'_draftPhotoKeys' WHERE source_id=$1", [entry.source_id]);
     };
   };
 }

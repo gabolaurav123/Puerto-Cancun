@@ -253,7 +253,7 @@ test(
       await pool.query(
         `CREATE TABLE properties(id text PRIMARY KEY, title_es text,zone text,neighborhood text,mls text,status text,is_public boolean DEFAULT false,type text,operation text,area numeric,lot numeric,price_amount numeric,price_currency text,price_unit text,price_usd numeric,price_mxn numeric,catalog_data jsonb,publication_section text DEFAULT 'properties',idempotency_key text UNIQUE,updated_at timestamptz,archived_at timestamptz,published_at timestamptz,images jsonb)`
       );
-      await pool.query("ALTER TABLE properties ADD COLUMN image text, ADD COLUMN image_metadata jsonb, ADD COLUMN description_es text");
+      await pool.query("ALTER TABLE properties ADD COLUMN image text, ADD COLUMN image_metadata jsonb, ADD COLUMN description_es text, ADD COLUMN parent_development_id text, ADD COLUMN keywords jsonb");
       await migration.up(pool);
       await require("../easybroker-batches").migration.up(pool);
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
@@ -273,6 +273,10 @@ test(
         const u = new URL(url);
         const listing = extras.find(i=>u.pathname.endsWith("/"+i.public_id));
         if (listing) return Response.json(listing);
+        if (extras.length && u.pathname.endsWith("properties")) {
+          const content=extras.map(({private_description,...item})=>item);
+          return Response.json({content,pagination:{page:1,next_page:null,total:content.length}});
+        }
         if (extras.length && u.pathname.endsWith("listing_statuses")) {
           const content = extras.map(i=>({public_id:i.public_id,status:i.status}));
           return Response.json({content,pagination:{page:1,next_page:null,total:content.length}});
@@ -335,9 +339,13 @@ test(
       const item = "/items/" + detail.public_id;
       await pool.query("INSERT INTO easybroker_items(source_id,summary,overrides) VALUES($1,$2,$3)",
         [detail.public_id,{...summaryOf(detail),detailsChecked:true},{title:"Edición anterior"}]);
+      // A pre-migration row should never inherit a fresh arrival timestamp.
+      await require("../easybroker-tracking").migration.up(pool);
       await call("POST", "/sync");
       const inbox = (await call("GET","")).items[0];
       assert.equal(inbox.status,"pending");
+      assert.equal(inbox.firstImportedAt,null);
+      assert.equal(inbox.isNew,false);
       assert.equal(inbox.sourceStatus,"published");
       assert.equal(inbox.photoCount,3);
       assert.equal(inbox.title,"Edición anterior");
@@ -509,6 +517,61 @@ test(
       const after = providerCalls;
       assert.deepEqual(await call("POST",path+"/photos",values),filled);
       assert.equal(providerCalls,after);
+
+      const fresh={...detail, public_id:"EB-ARRIVAL", title:"Casa del canal", internal_id:"TEST-NEW",
+        private_description:"Riva, interno; RIVA",status:"published",created_at:"2026-11-21T12:00:00Z"};
+      extras.push(fresh);
+      const current=async()=> (await call("GET","")).items.find(i=>i.id===fresh.public_id);
+      const summary=await call("POST","/sync");
+      assert.equal(summary.report.added,1);
+      const initial=await current();
+      assert.equal(initial.isNew,true);
+      assert.equal(initial.createdAtSource,"2026-11-21T12:00:00.000Z");
+      assert.deepEqual(initial.privateKeywords.words,["Riva","interno"]);
+      assert.deepEqual(initial.privateKeywords.approved,[]);
+      const endpoint="/items/"+fresh.public_id;
+      assert.doesNotMatch(JSON.stringify(await call("GET",endpoint)),/interno|private_description/);
+      assert.equal((await current()).isNew,true);
+      await call("PATCH",endpoint+"/keywords",{action:"approve",word:"Riva"});
+      await call("PATCH",endpoint+"/keywords",{action:"add",value:"personal"});
+      await call("PATCH",endpoint+"/keywords",{action:"remove",word:"interno"});
+      await call("POST",endpoint+"/review");
+      const reviewed=await current();
+      assert.ok(reviewed.reviewedAt);
+      assert.equal(reviewed.status,initial.status);
+      assert.equal(reviewed.isNew,false);
+      fresh.private_description="Riva, interno, playa";
+      fresh.updated_at="2026-12-18T03:20:01Z";
+      fresh.operations=[{...fresh.operations[0],amount:7999999}];
+      const next=await call("POST","/sync");
+      assert.equal(next.report.added,0);
+      assert.equal(next.report.updated,1);
+      const edited=await current();
+      assert.equal(edited.firstImportedAt,initial.firstImportedAt);
+      assert.equal(edited.reviewedAt,reviewed.reviewedAt);
+      assert.equal(edited.isNew,false);
+      assert.equal(edited.price,7999999);
+      assert.deepEqual(edited.privateKeywords.words,["personal","Riva","playa"]);
+      assert.deepEqual(edited.privateKeywords.approved,["Riva"]);
+      delete fresh.private_description;
+      await call("POST","/sync",{keywordsOnly:true});
+      assert.deepEqual((await current()).privateKeywords,edited.privateKeywords);
+      fresh.private_description="otro";
+      await call("POST","/sync",{keywordsOnly:true});
+      assert.deepEqual((await current()).privateKeywords,{words:["personal","otro"],manual:["personal"],approved:[]});
+      assert.equal((await current()).status,initial.status);
+      assert.equal((await call("POST","/sync")).report.updated,0);
+      assert.equal((await pool.query("SELECT count(*) FROM easybroker_items WHERE source_id=$1",[fresh.public_id])).rows[0].count,"1");
+      const duplicate={...fresh,public_id:"EB-AAA"};
+      extras.push(duplicate);
+      assert.equal((await call("POST","/sync")).report.duplicates,1);
+      assert.equal((await call("GET","")).items.find(i=>i.id===duplicate.public_id).isNew,false);
+      assert.equal((await current()).status,initial.status);
+      fresh.status="sold";
+      assert.equal((await call("POST","/sync")).report.withdrawn,1);
+      fresh.status="published";
+      assert.equal((await call("POST","/sync")).report.added,0);
+      assert.equal((await current()).isNew,false);
     } finally {
       if (server) await new Promise((resolve) => server.close(resolve));
       await pool.end();
