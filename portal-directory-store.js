@@ -53,4 +53,34 @@ function registerPortalDirectory({app, pool, query, requireRole, getPublicProper
     } finally { client?.release(); }
   });
 }
-module.exports = {readStored,registerPortalDirectory};
+// Apply an intentional editor change to a pre-existing directory override in
+// the same transaction. Preserve hidden blocks, evidence and unrelated edits.
+async function reconcileListing(client, property, userId, previous, explicit) {
+  if (property.publicationSection !== "properties") return;
+  const areaId = property.catalogData?.locationId || "";
+  const changed = previous && (areaId !== (previous.catalog_data?.locationId || "") ||
+    (property.developmentId || "") !== (previous.parent_development_id || ""));
+  if (!explicit && !changed && (previous || !property.developmentId)) return;
+  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[KEY]);
+  const stored = await readStored(client);
+  const override = stored?.assignments?.[property.id];
+  let parentId = "";
+  if (property.developmentId) {
+    const records = await readRecords(client);
+    const master=records.find(row=>row.publicationSection === "developments" && row.developmentData?.id === property.developmentId);
+    if (!master) throw Object.assign(new Error("El desarrollo seleccionado ya no está disponible."),{status:409});
+    parentId = master.id;
+    const effective=directory.adminAssignments(stored || directory.initialConfig(),records)[parentId];
+    if (effective?.areaId && areaId && effective.areaId !== areaId)
+      throw Object.assign(new Error("El desarrollo pertenece a otra zona. Actualiza la selección."),{status:409});
+    if (effective?.areaId) property.catalogData.locationId=effective.areaId;
+  }
+  if (!override) return;
+  const zone = property.catalogData.locationId;
+  const next = {...override, areaId:zone,subareaId:zone===override.areaId ? override.subareaId || "" : ""};
+  if (Object.hasOwn(override,"developmentId")) next.developmentId=parentId;
+  stored.assignments[property.id]=next;
+  stored.revision=(stored.revision || 0)+1;
+  await client.query("UPDATE app_settings SET value=$2::jsonb,updated_by=$3,updated_at=now() WHERE key=$1",[KEY,JSON.stringify(stored),userId]);
+}
+module.exports = {readStored,registerPortalDirectory,reconcileListing};

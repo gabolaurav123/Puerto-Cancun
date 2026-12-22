@@ -37,10 +37,88 @@
       !item.selectionChanged && !item.detailError && item.photoCount > 0 && item.descriptionPreview?.trim() &&
       item.operationOptions?.some(selectable);
   }
+  function editorKeywords(host,id,ctx,initial,onSaved) {
+    const tr=(es,en)=>ctx.lang==="en"?en:es;
+    host.hidden=false;
+    host.innerHTML=`<details class="eb-terms"><summary></summary>
+      <p>${tr("Solo el equipo puede buscar estos términos. Aprueba uno para que se pueda encontrar y ver en la web. Los cambios se guardan aquí al instante.",
+        "Only your team can search these terms. Approve a term to make it searchable and visible on the website. Changes save here immediately.")}</p>
+      <div data-terms-list></div>
+      <div class="eb-word-entry"><input type="text" maxlength="100" autocomplete="off" aria-label="${tr("Palabra clave interna","Private keyword")}" placeholder="${tr("Nueva palabra interna","New private term")}">
+      <button type="button" class="ghost-button" data-word-action="add">${tr("Agregar","Add")}</button>
+      <button type="button" class="ghost-button" data-word-action="cancel" hidden>${tr("Cancelar","Cancel")}</button></div>
+      <p role="status"></p></details>`;
+    const panel=host.firstElementChild, q=selector=>panel.querySelector(selector);
+    const input=q("input"), message=q("[role=status]"), add=q("[data-word-action=add]"), cancel=q("[data-word-action=cancel]");
+    const url=base+"/items/"+encodeURIComponent(id)+"/keywords";
+    let state=initial, editing="", saving=false;
+    function reset() {
+      input.value="";editing="";cancel.hidden=true;add.textContent=tr("Agregar","Add");
+    }
+    function render(){
+      q("summary").textContent=tr("Keywords internas · EasyBroker","Private keywords · EasyBroker")+(state?" ("+state.words.length+")":"");
+      if(!state)return;
+      q("[data-terms-list]").innerHTML=state.words.map((word,index)=>{
+        const approved=state.approved.includes(word);
+        const tag=state.manual.includes(word)?tr("Manual","Manual"):"EasyBroker";
+        return `<div class="eb-term" data-word-index="${index}">
+          <span><strong>${esc(word)}</strong><small>${tag} · ${approved?tr("Pública","Public"):tr("Interna","Private")}</small></span>
+          <button type="button" data-word-action="${approved?"private":"approve"}">${approved?tr("Hacer interna","Make private"):tr("Aprobar para la web","Approve for site")}</button>
+          <button type="button" data-word-action="rename">${tr("Editar","Edit")}</button>
+          <button type="button" data-word-action="remove">${tr("Quitar","Remove")}</button></div>`;
+      }).join("");
+    }
+    function busy(value) {
+      saving=value;panel.setAttribute("aria-busy",String(value));
+      panel.querySelectorAll("input,button").forEach(b=>{b.disabled=value;});
+    }
+    panel.addEventListener("toggle",async()=>{
+      if(!panel.open || state || saving)return;
+      busy(true);message.textContent=tr("Cargando…","Loading…");
+      try {state=await ctx.api(url,{cache:"no-store"});render();message.textContent="";}
+      catch(error){message.textContent=error.message;}
+      finally {busy(false);}
+    });
+    input.addEventListener("keydown",event=>{
+      if(event.key==="Enter"){event.preventDefault();event.stopPropagation();add.click();}
+    });
+    panel.addEventListener("input",event=>event.stopPropagation());
+    panel.addEventListener("change",event=>event.stopPropagation());
+    panel.addEventListener("click",async event=>{
+      const button=event.target.closest("[data-word-action]");
+      if(!button || !state || saving)return;
+      const action=button===add && editing?"rename":button.dataset.wordAction;
+      const word=button===add?editing:state.words[button.closest("[data-word-index]")?.dataset.wordIndex];
+      if(action==="cancel"){reset();return;}
+      if(action==="rename" && button!==add){
+        editing=word;input.value=word;cancel.hidden=false;add.textContent=tr("Guardar","Save");input.focus();return;
+      }
+      if(action==="approve" && !await ctx.confirmAction(tr("Este término será visible en las búsquedas y en los datos públicos de la propiedad. Confirma que no contiene información privada.","This term will be visible in search and public listing data. Confirm it contains no private information."),tr("Aprobar para la web","Approve for site"))) return;
+      if(action==="remove" && !await ctx.confirmAction(tr("Se quitará de esta ficha y se omitirá en futuras sincronizaciones. EasyBroker conservará el original.","Remove it here and skip it on future syncs. The source listing is unchanged."),tr("Quitar palabra","Remove term")))return;
+      busy(true);message.textContent=tr("Guardando…","Saving…");
+      try{
+        state=await ctx.api(url,{method:"PATCH",body:{action,word,value:input.value}});
+        if(button===add || word===editing)reset();
+        render();onSaved?.(state);
+        message.textContent=tr("Cambios guardados.","Changes saved.");
+      }catch(error){message.textContent=error.message;}
+      finally{busy(false);}
+    });
+    render();
+  }
+  const inView=(item,view)=>view==="new"?item.isNew===true:group(item)===view;
+  function byDate(order){
+    const date=item=>Date.parse(order==="updated"?item.updatedAt:item.firstImportedAt)||0;
+    return (a,b)=>{
+      const left=date(a),right=date(b);
+      if(!left || !right)return right-left || (Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0) || a.id.localeCompare(b.id);
+      return (order==="oldest"?left-right:right-left) || a.id.localeCompare(b.id);
+    };
+  }
   function matchingRows(items, view, status, search, filters = {}) {
     const words = fold(search).trim().split(/\s+/).filter(Boolean);
-    return items.filter(item => {
-      if (group(item) !== view) return false;
+    const filtered = items.filter(item => {
+      if (!inView(item,view) || (filters.onlyNew && !item.isNew)) return false;
       if (status && stateIn(item, view) !== status) return false;
       if (filters.type && item.type !== filters.type) return false;
       if (filters.operation && !(item.operation ? item.operation === filters.operation :
@@ -50,9 +128,10 @@
       if (filters.media === "description" && item.descriptionPreview) return false;
       if (filters.media === "edited" && !item.edited) return false;
       if (filters.media === "changed" && !item.sourceChanged) return false;
-      const haystack = fold([item.id, item.internalId, item.title, item.type, item.location, item.duplicate?.title, item.duplicate?.mls, item.duplicate?.sourceId].join(" "));
+      const haystack = fold([item.id, item.internalId, item.title, item.type, item.location, item.areaName, item.developmentName, ...(item.manualKeywords || []), ...(item.privateKeywords?.words || []), item.duplicate?.title, item.duplicate?.mls, item.duplicate?.sourceId].join(" "));
       return words.every(word => haystack.includes(word) || haystack.replace(/[- ]/g,"").includes(word.replace(/-/g,"")));
     });
+    return view==="new" || filters.order ? filtered.sort(byDate(view==="new"?"recent":filters.order)) : filtered;
   }
   function open(host, ctx) {
     if (!host) return;
@@ -71,7 +150,7 @@
       `<button type="button" class="${primary ? "primary-button" : "ghost-button"}" data-action="${action}">${esc(label)}</button>`;
     const option = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
     const img = (url, alt = "") => `<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(url)}" alt="${esc(alt)}">`;
-    const views = { ready: tr("Listas para publicar","Ready to publish"), list: statusLabel("review"),
+    const views = { new: tr("Nuevas","New"), ready: tr("Listas para publicar","Ready to publish"), list: statusLabel("review"),
       active: statusLabel("active"), duplicates: tr("Duplicados","Duplicates"),
       unavailable: tr("No publicadas en EasyBroker","Unpublished on EasyBroker"), removed: tr("Retiradas","Removed") };
     const itemPath = item => base+"/items/"+encodeURIComponent(item.id);
@@ -87,12 +166,14 @@
         <form data-key-form class="eb-toolbar"><label>${tr("Clave API de EasyBroker", "EasyBroker API key")}<input type="password" name="apiKey" required maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
         <button type="submit" class="ghost-button">${tr("Guardar clave","Save key")}</button></form></details>` : ""}
       <div class="eb-sync">${button("sync", tr("Sincronizar inventario", "Sync inventory"), true)}
+        ${button("sync-terms",tr("Actualizar keywords","Refresh keywords"))}
         <p role="status" aria-live="polite" data-feedback></p></div>
+      <div data-sync-report hidden></div>
       <div data-review-tools>
         <div class="eb-views" role="group" aria-label="${tr("Vista de inventario","Inventory view")}">${Object.entries(views).map(([key,label]) => button(key,label)).join("")}</div>
         <p data-view-guide></p>
         <div class="eb-toolbar" data-filters hidden>
-          <label>${tr("Nombre, ubicación, MLS o código","Name, location, MLS or code")}<input type="search" data-search autocomplete="off"></label>
+          <label>${tr("Nombre, zona, MLS o keyword","Name, zone, MLS or keyword")}<input type="search" data-search autocomplete="off"></label>
           <label data-status-label><span data-status-caption></span><select data-filter></select></label>
           <label>${tr("Tipo","Type")}<select data-type></select></label>
           <label>${tr("Operación","Offer")}<select data-operation>
@@ -101,6 +182,9 @@
             ${option("",tr("Todas","All"))}${option("ready",tr("Con fotos y descripción","Photos & description"))}
             ${option("photos",tr("Revisar fotos","Check photos"))}${option("description",tr("Falta descripción","Missing description"))}
             ${option("edited",tr("Editadas aquí","Edited here"))}${option("changed",tr("Cambios en EasyBroker","EasyBroker updates"))}</select></label>
+          <label data-order-label>${tr("Ordenar por","Sort by")}<select data-order>
+            ${option("recent",tr("Más recientes primero","Newest first"))}${option("oldest",tr("Más antiguas primero","Oldest first"))}${option("updated",tr("Últimas actualizadas","Recently updated"))}</select></label>
+          <label data-new-label><input type="checkbox" data-only-new>${tr("Solo nuevas","New only")}</label>
           ${button("clear",tr("Limpiar","Clear"))}
         </div>
       </div>
@@ -133,6 +217,7 @@
       });
       if (!value && !q("[data-edit-form]")) {
         actionButton("sync").disabled = !data?.configured || !!data?.batch?.running;
+        actionButton("sync-terms").disabled = actionButton("sync").disabled || !data?.items.length;
         updatePaging();
         lockBatchActions();
       }
@@ -143,6 +228,7 @@
     }
     function selection() {
       return matchingRows(data?.items || [], view, q("[data-filter]").value, q("[data-search]").value, {
+        onlyNew:q("[data-only-new]").checked, order:q("[data-order]").value,
         type: q("[data-type]").value, operation: q("[data-operation]").value, media: q("[data-media]").value,
       });
     }
@@ -211,7 +297,31 @@
       const heading = matchKind(item) === "code" ? tr("Mismo MLS o código","Same MLS or ID") : tr("Mismo título y ubicación","Same name and location");
       return `<p class="eb-check"><strong>${heading}</strong> · ${reference.filter(Boolean).map(esc).join(" · ")}</p>`;
     }
-    function row(item) {
+    const stamp = value => new Date(value).toLocaleString(locale,{timeZone:"America/Cancun",dateStyle:"medium",timeStyle:"short"});
+    function arrival(item) {
+      if (!item.firstImportedAt) return "";
+      const mins=Math.max(0,Math.floor((Date.now()-Date.parse(item.firstImportedAt))/60000));
+      const unit=mins>=1440?"day":mins>=60?"hour":"minute", n=Math.floor(mins/(unit==="day"?1440:unit==="hour"?60:1));
+      const ago=mins?new Intl.RelativeTimeFormat(locale,{numeric:"auto"}).format(-n,unit):tr("ahora","just now");
+      return `<p class="eb-arrival">${tr("Importada ","Imported ")}${esc(ago)} · ${esc(stamp(item.firstImportedAt))} ${tr("(Cancún)","(Cancun)")}</p>`;
+    }
+    function syncReport(report) {
+      const node=q("[data-sync-report]");
+      node.hidden=!report;
+      if(!report)return;
+      const keywords=report.kind==="keywords";
+      const counts=keywords ? [] : [
+        [report.added,tr("nuevas","new")],[report.updated,tr("actualizadas","updated")],
+        [report.withdrawn,tr("retiradas","withdrawn")],[report.duplicates,tr("posibles duplicados","possible duplicates")]];
+      counts.push([report.errors,tr("errores","errors")]);
+      node.innerHTML=`<strong>${keywords?tr("Actualización de keywords","Keyword refresh"):tr("Última sincronización","Last sync")}</strong>
+        <p>${counts.map(([count,label])=>Number(count)+" "+label).join(" · ")}</p>
+        ${report.checked?`<p>${tr("Campo de descripción privada en ","Private description field in ")}${report.fieldPresent} ${tr("de","of")} ${report.checked} · ${report.received} ${tr("con texto o cadena vacía","string values")} · ${report.withTerms} ${tr("con palabras clave","with keywords")}</p>`:""}
+        ${report.checked>report.received?`<small>${tr("Donde no llegó texto se conservó la información anterior. Puedes agregar términos manuales.","Previous data was kept where no text was returned. You can add terms manually.")}</small>`:""}
+        ${!keywords?button("see-new",tr("Ver propiedades nuevas","View new listings")):""}`;
+    }
+    function row(item, listingView) {
+      const view=group(item);
       const isRemoved = item.status === "removed";
       const possible = isDuplicate(item) && matchKind(item) === "title";
       const actions = [];
@@ -235,6 +345,7 @@
         actions.push(button("remove",isDuplicate(item) && !possible ? tr("Retirar copia","Remove copy") : tr("Retirar","Remove")));
       }
       const meta = [item.id, item.internalId && item.internalId !== item.id && "MLS " + item.internalId, item.type, item.location];
+      const classification=[item.areaName,item.developmentName].filter(value=>value && !fold(item.location || "").includes(fold(value))).join(" · ");
       const facts = [item.beds && item.beds+tr(" rec."," beds"), item.baths && item.baths+tr(" baños"," baths"),
         item.area && item.area+" m²", !item.area && item.lot && item.lot+tr(" m² de terreno"," m² lot")].filter(Boolean);
       const offers = item.propertyId ? [{ type:item.operation === "sale" ? "sale" : "rental", price:item.price, currency:item.currency,unit:item.priceUnit,compatible:true }] : item.operationOptions || [];
@@ -246,14 +357,19 @@
         item.localDraft && !isDuplicate(item) && !isRemoved ? tr("Borrador privado","Private draft") : statusLabel(state);
       const photoLabel = count == null ? tr("Revisar fotos","Check photos") : count === 1 ? tr("1 foto","1 photo") : count + tr(" fotos"," photos");
       return `<article class="eb-row" data-item="${esc(item.id)}">
-        ${view === "ready" && !data.batch?.running ? `<label class="eb-pick"><input type="checkbox" data-select-item="${esc(item.id)}" aria-label="${esc(tr("Seleccionar ","Select ")+(item.title || item.id)+" · "+item.id)}">${tr("Seleccionar","Select")}</label>` : ""}
+        ${listingView === "ready" && !data.batch?.running ? `<label class="eb-pick"><input type="checkbox" data-select-item="${esc(item.id)}" aria-label="${esc(tr("Seleccionar ","Select ")+(item.title || item.id)+" · "+item.id)}">${tr("Seleccionar","Select")}</label>` : ""}
         <div class="eb-card">
           <div class="eb-cover">${item.imageUrl ? img(item.imageUrl) : ""}<span>${esc(photoLabel)}</span></div>
-          <div class="eb-info"><div class="eb-heading"><h3>${esc(item.title || item.id)}</h3><span class="eb-status" data-status="${esc(state)}">${esc(badge)}</span></div>
+          <div class="eb-info"><div class="eb-heading"><h3>${esc(item.title || item.id)}</h3>${item.isNew?`<span class="eb-new">${tr("NUEVA","NEW")}</span>`:""}<span class="eb-status" data-status="${esc(state)}">${esc(badge)}</span></div>
           <p>${meta.filter(Boolean).map(esc).join(" · ")}</p>
+          ${classification?`<p class="eb-classification">${esc(classification)}</p>`:""}
+          ${arrival(item)}
+          ${item.createdAtSource?`<small>${tr("Creada en EasyBroker","Created in EasyBroker")} · ${esc(stamp(item.createdAtSource))}</small>`:""}
+          ${item.isNew?button("review",tr("Marcar como revisada","Mark as reviewed")):""}
           <p><strong>${offers.map(offer => esc(offerLabel(offer))).join(" / ")}</strong>${facts.length ? " · "+facts.map(esc).join(" · ") : ""}</p>
           ${item.descriptionPreview ? `<p class="eb-excerpt">${esc(item.descriptionPreview)}</p>` : item.photoCount != null ? `<p class="eb-check">${tr("Falta descripción","Missing description")}</p>` : ""}
           ${matchNote(item)}
+          ${!isRemoved && item.privateKeywords?'<div data-private-terms></div>':""}
           ${view === "list" && !item.propertyId && (!item.title?.trim() || !item.type?.trim() || !item.location?.trim()) ? `<p class="eb-check">${tr("Completa el título, el tipo y la ubicación.","Complete the title, property type and location.")}</p>` : ""}
           ${item.sourceChanged ? `<p class="eb-check">${tr("Hay cambios en EasyBroker. Tu edición local se conserva.","EasyBroker has changes. Your local edits are preserved.")}</p>` : ""}
           ${item.selectionChanged || item.detailError || (view === "list" && !item.propertyId && !item.photoCount) ? `<p class="eb-check">${tr("Revisa la galería antes de publicar.","Check the gallery before publishing.")}</p>` : ""}
@@ -262,7 +378,7 @@
         </div><div class="eb-actions" data-row-actions>${actions.join("")}</div></article>`;
     }
     function choices(reset = false) {
-      const items = data?.items?.filter(item => group(item) === view) || [];
+      const items = data?.items?.filter(item => inView(item,view)) || [];
       const filter = q("[data-filter]"), type = q("[data-type]");
       const states = view === "unavailable"
         ? ["not_published","sold","rented","reserved","suspended","flagged","disapproved","unknown","missing"]
@@ -282,7 +398,11 @@
       type.innerHTML = option("",tr("Todos","All"))+[...new Set(items.map(i=>i.type).filter(Boolean))].sort().map(t=>option(t,t)).join("");
       if (old) filter.value = old;
       if (typeValue && [...type.options].some(opt=>opt.value===typeValue)) type.value=typeValue;
+      q("[data-new-label]").hidden = !["ready","list"].includes(view);
+      q("[data-order-label]").hidden = view==="new";
       if (reset) {
+        q("[data-only-new]").checked=false;
+        q("[data-order]").value="recent";
         q("[data-operation]").value = q("[data-search]").value = q("[data-media]").value = "";
         page=1;
       }
@@ -293,10 +413,11 @@
       for (const [key,label] of Object.entries(views)) {
         const tab = actionButton(key);
         tab.setAttribute("aria-pressed", String(view === key));
-        tab.textContent = firstSync ? label : `${label} (${all.filter(i=>group(i)===key).length})`;
+        tab.textContent = firstSync ? label : `${label} (${all.filter(i=>inView(i,key)).length})`;
       }
-      q("[data-filters]").hidden = !all.some(item => group(item) === view);
+      q("[data-filters]").hidden = !all.some(item => inView(item,view));
       const guides = {
+        new: tr("Últimos ingresos pendientes, del más reciente al más antiguo. Abrir una ficha no la marca como revisada.","Newest arrivals first. Opening a listing does not mark it as reviewed."),
         ready: tr("Sin duplicados detectados. «Editar publicación» abre una ficha privada. Puedes guardar los cambios y publicar después.",
           "No duplicates detected. Edit listing opens a private draft. Save your changes and publish later."),
         list: tr("Aquí están tus borradores privados, las fichas por completar y las desactivadas.",
@@ -328,7 +449,17 @@
         : view === "ready" ? tr("No quedan fichas listas para publicar. Consulta «Por revisar» para completar las pendientes.",
             "No listings are ready to publish. Open Needs review to complete pending listings.")
         : tr("No hay propiedades en esta vista.","No listings in this view.");
-      q("[data-rows]").innerHTML = rows.length ? rows.slice((page-1)*pageSize, page*pageSize).map(row).join("") : `<p class="eb-empty">${empty}</p>`;
+      q("[data-rows]").innerHTML = rows.length ? rows.slice((page-1)*pageSize, page*pageSize).map(item=>row(item,view)).join("") : `<p class="eb-empty">${empty}</p>`;
+      for (const host of q("[data-rows]").querySelectorAll("[data-private-terms]")){
+        const item=rows.find(i=>i.id===host.closest("[data-item]").dataset.item);
+        editorKeywords(host,item.id,ctx,item.privateKeywords,state=>{
+          item.privateKeywords=state;
+          selected.delete(item.id);
+          if(item.batchRevision) item.batchRevision=state.revision;
+          host.closest("[data-item]").querySelector("[data-select-item]")?.removeAttribute("checked");
+          paintSelection();
+        });
+      }
       paintSelection(rows);
       lockBatchActions();
     }
@@ -337,13 +468,13 @@
       if (!current()) return;
       if (!Array.isArray(next.items)) throw new Error(tr("No se pudo leer el inventario.","Unable to read the inventory."));
       data = next;
+      if (ctx.classify) await ctx.classify(data.items);
+      if (!current()) return;
       const currentItems = new Map(data.items.map(i=>[i.id,i]));
       for (const [id, revision] of selected) {
         const item = currentItems.get(id);
         if (!item || group(item) !== "ready" || item.batchRevision !== revision) selected.delete(id);
       }
-      const rank = i => i.status === "pending" ? 0 : i.status === "active" ? 1 : 2;
-      data.items.sort((a,b) => rank(a)-rank(b) || (Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0) || a.id.localeCompare(b.id));
       const focus = focusProperty && data.items.find(i=>i.propertyId === focusProperty);
       focusProperty = null;
       if (focus) view = group(focus);
@@ -356,7 +487,7 @@
       });
       q(".eb-steps").hidden = step === 2;
       const date = next.lastSyncAt && new Date(next.lastSyncAt);
-      const lastSync = date && Number.isFinite(date.getTime()) ? date.toLocaleString(locale) : "";
+      const lastSync = date && Number.isFinite(date.getTime()) ? stamp(date)+" (Cancún)" : "";
       const connection = next.configured ? tr("Conexión configurada.","Connection configured.")
         : ctx.canConfigure ? tr("Guarda la clave para habilitar la sincronización.","Save the API key to enable syncing.")
         : tr("Un administrador debe configurar la clave API.","An administrator needs to configure the API key.");
@@ -367,6 +498,7 @@
         config.open = !next.configured;
         q("[data-key-form] button").className = next.configured ? "ghost-button" : "primary-button";
       }
+      syncReport(next.lastReport);
       renderReport(next.batch);
       showRows();
       if (next.batch?.running) schedulePoll();
@@ -629,7 +761,7 @@
     }, {signal: controller.signal});
     host.addEventListener("change", event => {
       const el = event.target;
-      if (el.matches("[data-filters] select")) { selected.clear(); page = 1; showRows(); }
+      if (el.matches("[data-filters] select, [data-only-new]")) { selected.clear(); page = 1; showRows(); }
       if (el.matches("[data-offer]")) {
         offersById.set(el.dataset.offer,el.value);
         for (const select of host.querySelectorAll("[data-offer]")) {
@@ -683,6 +815,9 @@
         if (action==="select-all") selection().forEach(item=>selectItem(item,true));
         paintSelection(); return;
       }
+      if (action==="see-new") {
+        selected.clear(); view="new"; choices(true); showRows(); actionButton("new").focus(); return;
+      }
       if (Object.hasOwn(views,action) || action === "clear") {
         selected.clear();
         if (action !== "clear") view = action;
@@ -692,13 +827,13 @@
         page += action === "prev" ? -1 : 1;
         showRows(); q("[data-count]").scrollIntoView({block:"center"}); return;
       }
-      if (action === "sync") {
+      if (action === "sync" || action==="sync-terms") {
         selected.clear(); offersById.clear();
         await act(async () => {
-          const job=await ctx.api(base+"/sync",{method:"POST",body:{background:true},timeoutMs:600000});
+          const job=await ctx.api(base+"/sync",{method:"POST",body:{background:true,keywordsOnly:action==="sync-terms"},timeoutMs:600000});
           await syncProgress(job);
-          view="ready"; choices(true);
-        },tr("Inventario sincronizado.","Inventory synced."));
+          if (action==="sync") {view="ready"; choices(true);}
+        },action==="sync-terms"?tr("Keywords actualizadas.","Keywords refreshed."):tr("Inventario sincronizado.","Inventory synced."));
         return;
       }
       if (action === "remove-duplicates" && view === "duplicates") {
@@ -716,6 +851,10 @@
       const container = control.closest("[data-item]");
       const item = data?.items.find(entry=>entry.id === container?.dataset.item);
       if (!item) return;
+      if (action==="review") {
+        await act(()=>ctx.api(itemPath(item)+"/review",{method:"POST",body:{}}),tr("Marcada como revisada.","Marked as reviewed."));
+        return;
+      }
       if (action === "edit" || action === "source") { await editInline(container,item); return; }
       if (action === "cancel") {
         showRows(); setBusy(false); feedback("");
@@ -773,6 +912,6 @@
       q("[data-rows]").innerHTML = button("retry",tr("Reintentar","Retry"));
     }).finally(() => { if (current()) setBusy(false); });
   }
-  global.PccEasyBroker = {open};
+  global.PccEasyBroker = {open,editorKeywords};
   if (typeof module !== "undefined" && module.exports) module.exports = {matchingRows, group};
 })(typeof window !== "undefined" ? window : {});

@@ -242,6 +242,128 @@ function setSelectedDevelopmentPropertyIds(ids, form = $("#listingForm")) {
   return values;
 }
 
+function listingParentOptions(form, selected, area, original) {
+  const field = name => formField(form,name);
+  const link = form.querySelector("[data-property-development-link]");
+  if (!link) return;
+  const dev = listingFormIsDevelopment(form), en = state.lang === "en";
+  const zone = field("commercialLocationId"), select = field("developmentId");
+  const label = $("#listingAreaField"), slot = $("#developmentAreaSlot");
+  if (dev) slot.append(label);
+  else link.before(label);
+  slot.hidden = !dev;
+  label.querySelector("span").textContent = dev ? en ? "Commercial zone" : "Ubicación comercial" : en ? "Main zone" : "Zona principal";
+  const names = en ? ["Select a zone","Hotel Zone","Puerto Cancun","Cancun City","Outside Cancun"] :
+    ["Selecciona una zona","Zona Hotelera","Puerto Cancún","Ciudad de Cancún","Fuera de Cancún"];
+  Array.from(zone.options).forEach((o,i)=>{o.textContent = names[i];});
+  zone.value = area || "";
+  link.hidden = dev || area === "fuera-de-cancun";
+  const search = $("#listingParentSearch"), toggle=$("#listingParentToggle");
+  search.value="";
+  search.placeholder = en ? "Search by name" : "Buscar por nombre";
+  search.setAttribute("aria-label",search.placeholder);
+  $("#listingParentOptions").hidden=true;
+  toggle.setAttribute("aria-expanded","false");
+  toggle.disabled = !area || dev;
+  select.disabled = !area || dev;
+  const independent = en ? "Independent property" : "Propiedad independiente";
+  select.replaceChildren(new Option(independent,""));
+  const list = window.PccListingDevelopmentLocation.choices(state.properties,area,selected);
+  for (const row of list) select.append(new Option(row.title,row.id));
+  if (selected && !list.some(row=>row.id===selected)) {
+    const parent = state.properties.find(p=>developmentRecordId(p)===selected);
+    select.append(new Option(parent?.titleEs || original?.parentDevelopment?.nameEs || (en ? "Linked development" : "Desarrollo vinculado"),selected));
+  }
+  select.value = selected || "";
+  toggle.textContent = area || selected ? select.selectedOptions[0].textContent : en ? "Select a zone first" : "Selecciona primero una zona";
+  $("#listingParentResults").replaceChildren();
+}
+
+function paintListingParents() {
+  const select=$("#listingDevelopmentSelect"), text=window.PccInventory.fold($("#listingParentSearch").value);
+  const matches=Array.from(select.options).filter(o=>!o.value || window.PccInventory.fold(o.textContent).includes(text));
+  const results=$("#listingParentResults");
+  results.replaceChildren(...matches.map(o=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.parentId=o.value;
+    button.setAttribute("aria-pressed",String(o.selected));
+    button.textContent=o.textContent;
+    return button;
+  }));
+  if(matches.length===1){
+    const note=document.createElement("small");
+    note.textContent=state.lang==="en"?"No matching developments":"Sin desarrollos coincidentes";
+    results.append(note);
+  }
+}
+function initListingParentPicker() {
+  const form=$("#listingForm"), link=form.querySelector("[data-property-development-link]");
+  const toggle=$("#listingParentToggle"), search=$("#listingParentSearch"), options=$("#listingParentOptions");
+  const select=$("#listingDevelopmentSelect"), zone=$("#listingMainArea");
+  function close(focus=false) {
+    options.hidden=true;
+    toggle.setAttribute("aria-expanded","false");
+    if (focus) toggle.focus();
+  }
+  toggle.addEventListener("click",()=>{
+    if(!options.hidden) return close(true);
+    options.hidden=false;
+    toggle.setAttribute("aria-expanded","true");
+    search.value="";
+    paintListingParents();
+    search.focus();
+  });
+  search.addEventListener("input",paintListingParents);
+  link.addEventListener("keydown",event=>{
+    if(options.hidden) return;
+    if(event.key==="Escape"){event.preventDefault();event.stopPropagation();close(true);}
+    if(event.key==="Enter" && event.target===search){
+      event.preventDefault();
+      $("#listingParentResults button:not([data-parent-id=''])")?.click();
+    }
+    if(["ArrowDown","ArrowUp"].includes(event.key)){
+      event.preventDefault();
+      const buttons=Array.from(options.querySelectorAll("button")), i=buttons.indexOf(event.target);
+      (buttons[i+(event.key==="ArrowDown"?1:-1)] || search).focus();
+    }
+  });
+  link.addEventListener("focusout",event=>{if(event.relatedTarget && !link.contains(event.relatedTarget)) close();});
+  document.addEventListener("click",event=>{if(!link.contains(event.target)) close();});
+  $("#listingParentResults").addEventListener("click",event=>{
+    const button=event.target.closest("[data-parent-id]");
+    if (!button) return;
+    select.value=button.dataset.parentId;
+    select.dispatchEvent(new Event("change",{bubbles:true}));
+    close(true);
+  });
+  zone.addEventListener("change",()=>{
+    if(listingFormIsDevelopment(form)) return;
+    const parent=state.properties.find(p=>developmentRecordId(p)===select.value && select.value);
+    const keep=parent && window.PccListingDevelopmentLocation.areaOf(parent)===zone.value;
+    const clear=select.value && !keep;
+    form.dataset.classificationDirty="true";
+    listingParentOptions(form,keep?select.value:"",zone.value);
+    if(clear) select.dispatchEvent(new Event("change",{bubbles:true}));
+    saveListingDraft();
+  });
+}
+
+// Only roll back values supplied by the parent, never a user's unit-specific edits.
+function resetInheritedLocation(form) {
+  const initial=form.independentLocation;
+  if(!initial) return;
+  const previous=JSON.parse(form.dataset.inheritedDevelopmentLocation || "{}");
+  for(const [key,value] of Object.entries(initial)){
+    const control=formField(form,key);
+    if(!control || !(key in previous) || String(control.value)!==String(previous[key]??"")) continue;
+    if(LOCATION_FIELD_ORDER.includes(key)) fillLocationSelect(control,value);
+    control.value=value;
+  }
+  delete form.dataset.inheritedDevelopmentLocation;
+  updateMapPickerForForm(form);
+}
+
 function developmentRecordId(property) {
   return property?.developmentData?.id || (property?.publicationSection === "developments" ? `dev-${property.id}` : "");
 }
@@ -272,7 +394,16 @@ function applyListingDevelopmentLocation(form = $("#listingForm"), { onlyMissing
     inherited.latitude = lat.value;
     inherited.longitude = lng.value;
     const precision = formField(form, "publicLocationPrecision");
-    if (precision && precision.value !== "hidden") precision.value = location.locationPrecision;
+    if (precision && precision.value !== "hidden") {
+      precision.value = location.locationPrecision;
+      inherited.publicLocationPrecision = precision.value;
+    }
+  }
+  if (onlyMissing && form.independentLocation) {
+    for (const name of Object.keys(form.independentLocation)) {
+      const value = formField(form,name)?.value;
+      if (same(value,location[name === "publicLocationPrecision" ? "locationPrecision" : name])) inherited[name]=value;
+    }
   }
   form.dataset.inheritedDevelopmentLocation = JSON.stringify(inherited);
   for (const name of LOCATION_FIELD_ORDER) fillLocationSelect(formField(form, name));
@@ -8745,24 +8876,7 @@ function configureListingFormMode(section = state.adminSection) {
     type.value = choices.includes(previous) ? previous : choices[0];
   }
 
-  const developmentSelect = formField(form, "developmentId");
-  if (developmentSelect) {
-    const current = developmentSelect.value;
-    developmentSelect.innerHTML = `<option value="">${state.lang === "en" ? "Independent property" : "Propiedad independiente"}</option>`;
-    state.properties
-      .filter((property) => property.publicationSection === "developments")
-      .sort((a, b) => String(a.titleEs || "").localeCompare(String(b.titleEs || ""), "es"))
-      .forEach((property) => {
-        const developmentId = property.developmentData?.id || `dev-${property.id}`;
-        developmentSelect.append(new Option(`${property.titleEs} · ${displayLocation(property)}`, developmentId));
-      });
-    if (current) {
-      if (original?.developmentId === current && !Array.from(developmentSelect.options).some(option => option.value === current)) {
-        developmentSelect.append(new Option(original.parentDevelopment?.nameEs || "Desarrollo vinculado", current));
-      }
-      developmentSelect.value = current;
-    }
-  }
+  if (developmentLink) listingParentOptions(form, formField(form,"developmentId").value,formField(form,"commercialLocationId").value,original);
 
   const heading = listingEditorTitle(developmentMode, editing);
   if ($("#adminListingsTitle")) $("#adminListingsTitle").textContent = heading;
@@ -9100,11 +9214,25 @@ function renderActiveAdminSection(section) {
     case "easybroker": {
       const user = state.session;
       if (!canManageListings()) break;
+      const directoryReady = readAdminResource("properties").catch(()=>false);
       const focusProperty = state.easyBrokerReturn?.userId === user.id ? state.easyBrokerReturn.propertyId : null;
       state.easyBrokerReturn = null;
       window.PccEasyBroker?.open($("#easyBrokerPanel"), {
         lang: state.lang,
         focusProperty,
+        classify: async items=>{
+          await directoryReady;
+          const byId=new Map(state.properties.map(p=>[p.id,p]));
+          const areas=state.adminPortalAreas || window.PccInventory.LOCATIONS;
+          for(const item of items) {
+            const local = byId.get(item.propertyId);
+            const parent = byId.get(local?.portalDevelopmentId) || byId.get(local?.parentDevelopment?.propertyId);
+            const areaId=item.areaId || local?.portalAreaId || window.PccInventory.locationId(item.location?.split(",")[0]);
+            const area=areas.find(a=>a.id===areaId);
+            item.areaName=(state.lang==="en"?area?.nameEn:area?.nameEs) || area?.name || "";
+            item.developmentName=parent?.titleEs || local?.parentDevelopment?.nameEs || "";
+          }
+        },
         canConfigure: user.id === "admin-prueba" || ["super_admin", "admin"].includes(user.internalRole),
         active: () => state.session?.id === user.id && state.adminSection === "easybroker" && canManageListings(),
         api, confirmAction,
@@ -9112,11 +9240,12 @@ function renderActiveAdminSection(section) {
           for (const key of ["properties", "stats", "portalDirectory", "quality"]) adminResourceReads.delete(key);
         },
         editProperty: async (id, draft, sourceId) => {
+          await directoryReady;
           if (state.session?.id !== user.id || state.adminSection !== "easybroker") return;
           if (!id || draft.property?.id !== id) throw new Error("No se pudo abrir la ficha. Actualiza el inventario.");
           const index = state.properties.findIndex(p=>p.id===id);
           if (index < 0) state.properties.unshift(draft.property);
-          else state.properties[index] = draft.property;
+          else state.properties[index] = {...state.properties[index],...draft.property};
           editListing(id);
           if (listingFormRecordId() === id) {
             const gallery = $("#listingImagePreview")?.closest("details");
@@ -10596,6 +10725,7 @@ function listingDraftSnapshot(form) {
   fields.linkedPropertyIds = selectedDevelopmentPropertyIds(form);
   fields._developmentLinksDirty = form.dataset.developmentLinksDirty === "true";
   fields._developmentLinkDirty = form.dataset.developmentLinkDirty === "true";
+  fields._classificationDirty = form.dataset.classificationDirty === "true";
   const unavailableGallery = form.dataset.missingDraftMedia === "true" && form.dataset.unavailableDraftGallery
     ? JSON.parse(form.dataset.unavailableDraftGallery) : null;
   return {
@@ -10887,6 +11017,7 @@ async function restoreListingDraft(slot = listingDraftSlot()) {
     setSelectedDevelopmentPropertyIds(source.linkedPropertyIds || [], form);
     form.dataset.developmentLinksDirty = String(source._developmentLinksDirty === true);
     form.dataset.developmentLinkDirty = String(source._developmentLinkDirty === true);
+    form.dataset.classificationDirty = String(source._classificationDirty === true);
     const sourceProperty = state.properties.find((property) => property.id === source.id);
     const availableImages = Array.isArray(draft.images) ? draft.images : [];
     const missingMedia = Boolean(draft.missingDraftMedia || (draft.mediaDirty && (Number.isInteger(draft.imageCount) ? availableImages.length !== draft.imageCount : !availableImages.length)));
@@ -10904,6 +11035,7 @@ async function restoreListingDraft(slot = listingDraftSlot()) {
     if (source.status) formField(form, "status").value = source.status;
     formField(form, "isPublic").checked = Boolean(source.isPublic);
     configureListingFormMode(source.publicationSection === "developments" ? "new-development" : "new-property");
+    if (formField(form,"commercialLocationId")) listingParentOptions(form,source.developmentId,source.commercialLocationId,sourceProperty);
     form.dataset.dirty = "true";
     form.dataset.contentDirty = "true";
     renderListingKeywordChips();
@@ -10939,6 +11071,9 @@ function resetListingForm(clearDraft = true) {
   delete form.dataset.missingDraftMedia;
   delete form.dataset.unavailableDraftGallery;
   delete form.dataset.inheritedDevelopmentLocation;
+  delete form.independentLocation;
+  delete form.dataset.classificationDirty;
+  if ($("#listingInternalKeywords")) { $("#listingInternalKeywords").hidden=true; $("#listingInternalKeywords").replaceChildren(); }
   const developmentLocationStatus = $("#listingDevelopmentLocationStatus");
   if (developmentLocationStatus) { developmentLocationStatus.textContent = ""; delete developmentLocationStatus.dataset.i18n; }
   if ($("#listingConflict")) $("#listingConflict").hidden = true;
@@ -11554,6 +11689,14 @@ async function listingSubmit(event) {
     },
   };
   if (currentProperty && form.dataset.developmentLinksDirty !== "true") delete payload.linkedPropertyIds;
+  if (!developmentMode && (form.dataset.classificationDirty === "true" || form.dataset.developmentLinkDirty === "true")) {
+    payload.classificationChanged = true;
+    payload.clearCommercialLocation = !payload.catalogData.locationId;
+  } else if (!developmentMode && currentProperty && $("#listingMainArea")) {
+    // Opening a reviewed directory assignment must not rewrite the original relation.
+    payload.catalogData.locationId = currentProperty.catalogData?.locationId || (currentProperty.easyBrokerId && !currentProperty.portalAreaId ? payload.catalogData.locationId : "");
+    delete payload.developmentId;
+  }
   if (currentProperty && !developmentMode && !payload.developmentId) {
     if (form.dataset.developmentLinkDirty === "true") payload.unlinkDevelopment = true;
     else delete payload.developmentId;
@@ -11787,14 +11930,15 @@ function editListing(id) {
     setSelectedDevelopmentPropertyIds([], form);
   }
   field("type").value = property.type;
-  if (field("developmentId")) field("developmentId").value = property.developmentId || "";
-  if (property.developmentId && field("developmentId")?.value !== property.developmentId) {
-    field("developmentId").append(new Option(property.parentDevelopment?.nameEs || "Desarrollo vinculado (conservado)", property.developmentId));
-    field("developmentId").value = property.developmentId;
-  }
   setLocationFormValues(form, property);
   field("operation").value = property.operation;
-  if (field("commercialLocationId")) field("commercialLocationId").value = property.catalogData?.locationId || "";
+  if ($("#listingMainArea")) {
+    const parent = state.properties.find(p=>p.id===property.portalDevelopmentId);
+    const linked = property.portalDevelopmentId !== undefined ? (parent ? developmentRecordId(parent) : "") : property.developmentId;
+    const locations=window.PccListingDevelopmentLocation;
+    const sourceArea=property.easyBrokerId && window.PccInventory.locationId(property.zone?.split(",")[0]);
+    listingParentOptions(form,linked,locations.areaOf(parent) || locations.areaOf(property) || sourceArea,property);
+  } else if (field("commercialLocationId")) field("commercialLocationId").value = property.catalogData?.locationId || "";
   if (field("salesModality")) field("salesModality").value = property.catalogData?.salesModality || "unclassified";
   if (field("rentPeriod")) field("rentPeriod").value = property.catalogData?.rentPeriod || "unclassified";
   if (field("priceOnRequest")) field("priceOnRequest").checked = property.catalogData?.priceOnRequest === true;
@@ -11812,6 +11956,10 @@ function editListing(id) {
   field("latitude").value = property.latitude ?? "";
   field("longitude").value = property.longitude ?? "";
   field("mapPlace").value = property.mapPlace || "";
+  if ($("#listingMainArea")) {
+    const original = property.independentLocation || property;
+    form.independentLocation = Object.fromEntries([...LOCATION_FIELD_ORDER,"address","latitude","longitude","mapPlace","publicLocationPrecision"].map(name=>[name,String((name==="publicLocationPrecision"?original.locationPrecision:original[name]) ?? "")]));
+  }
   applyListingDevelopmentLocation(form, { onlyMissing: true });
   updateMapPickerForForm(form);
   if (!field("latitude").value && !field("longitude").value && property.address) {
@@ -11842,6 +11990,7 @@ function editListing(id) {
   field("amenitiesPlanned").checked = property.developmentData?.amenitiesPlanned === true;
   field("amenities").value = [...new Set([...(property.amenities || []), ...(property.publicationSection === "developments" ? property.developmentData?.amenities || [] : [])])].join(", ");
   field("keywords").value = Array.isArray(property.keywords) ? property.keywords.join(", ") : "";
+  if (property.easyBrokerId && $("#listingInternalKeywords")) window.PccEasyBroker?.editorKeywords($("#listingInternalKeywords"),property.easyBrokerId,{api,lang:state.lang,confirmAction});
   field("featured").checked = Boolean(property.featured);
   field("description").value = property.descriptionEs || property.description || "";
   field("descriptionEn").value = property.descriptionEnStored ?? property.descriptionEn ?? "";
@@ -13693,9 +13842,17 @@ function bindEvents() {
     setFormMessage($("#listingFormMessage"), t("imageRemoved"));
   });
   $("#developmentPropertySearch")?.addEventListener("input", renderDevelopmentPropertyLinker);
+  initListingParentPicker();
   formField($("#listingForm"), "developmentId")?.addEventListener("change", () => {
-    $("#listingForm").dataset.developmentLinkDirty = "true";
+    const form=$("#listingForm"), select=$("#listingDevelopmentSelect"), area=$("#listingMainArea").value;
+    form.dataset.developmentLinkDirty = "true";
+    if (!form.independentLocation || !form.dataset.inheritedDevelopmentLocation && !listingFormRecordId(form)) {
+      form.independentLocation=Object.fromEntries([...LOCATION_FIELD_ORDER,"address","latitude","longitude","mapPlace","publicLocationPrecision"].map(name=>[name,formField(form,name)?.value || ""]));
+    }
+    if (!select.value) resetInheritedLocation(form);
     applyListingDevelopmentLocation();
+    $("#listingMainArea").value=area;
+    $("#listingParentToggle").textContent=select.selectedOptions[0]?.textContent || "";
     saveListingDraft();
   });
   $("#developmentPropertyResults")?.addEventListener("change", (event) => {

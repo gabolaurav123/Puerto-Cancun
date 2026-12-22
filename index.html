@@ -2499,14 +2499,28 @@
                   </select>
                 </label>
               </div>
-              <label data-property-development-link>
-                <span data-i18n="listingDevelopment">Desarrollo al que pertenece</span>
-                <select name="developmentId" id="listingDevelopmentSelect">
+              <label id="listingAreaField"><span>Zona principal</span>
+                <select name="commercialLocationId" id="listingMainArea">
+                  <option value="">Selecciona una zona</option>
+                  <option value="zona-hotelera">Zona Hotelera</option>
+                  <option value="puerto-cancun">Puerto Cancún</option>
+                  <option value="cancun-city">Ciudad de Cancún</option>
+                  <option value="fuera-de-cancun">Fuera de Cancún</option>
+                </select>
+              </label>
+              <div data-property-development-link class="listing-parent-picker">
+                <span id="listingParentCaption" data-i18n="listingDevelopment">Desarrollo al que pertenece</span>
+                <select name="developmentId" id="listingDevelopmentSelect" aria-labelledby="listingParentCaption" hidden>
                   <option value="">Propiedad independiente</option>
                 </select>
+                <button type="button" id="listingParentToggle" aria-expanded="false" aria-controls="listingParentOptions" aria-labelledby="listingParentCaption listingParentToggle" disabled>Selecciona primero una zona</button>
+                <div id="listingParentOptions" hidden>
+                  <input type="search" id="listingParentSearch" autocomplete="off" aria-label="Buscar desarrollo" placeholder="Buscar desarrollo">
+                  <div id="listingParentResults"></div>
+                </div>
                 <small data-i18n="listingDevelopmentHelp">Al vincular un desarrollo se completa la ubicación.</small>
                 <small id="listingDevelopmentLocationStatus" role="status" aria-live="polite"></small>
-              </label>
+              </div>
               <div class="form-row">
                 <label data-property-only>
                   <span data-i18n="operation">Operacion</span>
@@ -2633,7 +2647,7 @@
                 <input name="address" />
               </label>
               <div class="form-row">
-                <label><span>Ubicación comercial</span><select name="commercialLocationId"><option value="">Según subzona documentada / pendiente de revisar</option><option value="zona-hotelera">Zona Hotelera (ZH)</option><option value="puerto-cancun">Puerto Cancún</option><option value="cancun-city">Cancún City</option><option value="fuera-de-cancun">Fuera de Cancún</option></select></label>
+                <div id="developmentAreaSlot" hidden></div>
                 <label><span>Ubicación en la web pública</span><select name="publicLocationPrecision"><option value="approximate">Aproximada</option><option value="exact">Dirección y pin exactos</option><option value="hidden">No mostrar ubicación exacta ni pin</option></select></label>
               </div>
               <div class="map-picker" data-map-picker>
@@ -2790,6 +2804,7 @@
                 <small>Separa con comas o presiona Enter. Máximo 40 keywords.</small>
                 <button class="ghost-button" type="button" id="generateListingKeywords" data-photo-ai><i data-lucide="tags"></i> Generar keywords</button>
                 <p class="form-message" id="listingKeywordMessage" role="status"></p>
+                <div id="listingInternalKeywords" hidden></div>
                 <fieldset class="photo-keyword-review" id="listingPhotoKeywords" hidden>
                   <legend>Elige las keywords que deseas agregar</legend>
                   <div class="photo-keyword-options" id="listingPhotoKeywordOptions"></div>
