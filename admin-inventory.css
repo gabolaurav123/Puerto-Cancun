@@ -564,6 +564,22 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #easyBrokerPanel [data-action="remove"] { color: var(--danger, #923b32); }
 #easyBrokerPanel [data-row-actions] { display:grid; grid-template-columns:minmax(0,1fr); gap:.4rem; min-width:0; }
 #easyBrokerPanel [data-row-actions] button { min-width:0; padding:.5rem; font-size:.84rem; }
+#easyBrokerPanel [data-action=editor][hidden], #listingPhotoImport progress[hidden] { display:none; }
+#easyBrokerPanel .eb-opening {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; gap:.35rem .5rem;
+  min-height:44px; padding:.45rem .65rem; color:var(--teal-dark,#054956);
+  border:1px solid var(--line,#cbdbd8); background:#f1f8f6; border-radius:.5rem;
+  font-size:.82rem; font-weight:650; line-height:1.3;
+}
+#easyBrokerPanel .eb-opening small { font-size:.8rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+#easyBrokerPanel .eb-opening-error { grid-column:1/-1; color:var(--danger,#923b32); font-size:.86rem; line-height:1.45; }
+#easyBrokerPanel .eb-opening-error button { margin-top:.5rem; width:100%; }
+#easyBrokerPanel .eb-opening progress, #listingPhotoImport progress {
+  grid-column:1/-1; flex:1 1 100%; width:100%; min-width:0; height:.5rem;
+  border:0; border-radius:1rem; overflow:hidden; accent-color:var(--teal,#064c55);
+}
+#easyBrokerPanel .eb-opening progress::-webkit-progress-bar, #listingPhotoImport progress::-webkit-progress-bar { background:#cfdfdd; }
+#easyBrokerPanel .eb-opening progress::-webkit-progress-value, #listingPhotoImport progress::-webkit-progress-value { background:var(--teal,#064c55); }
 #easyBrokerPanel [data-row-actions] :is([data-action=remove],[data-action=disable]) { background:transparent; border-color:transparent; box-shadow:none; justify-content:center; text-align:center; }
 #easyBrokerPanel [data-row-actions] button:hover { border-color:currentColor; }
 #easyBrokerPanel [data-row-actions] select { max-width:100%; padding-inline:.38rem; }

@@ -38,7 +38,7 @@ const migration = {
   },
 };
 
-function assemble(rows, locals) {
+function assemble(rows, locals, matchUntil) {
   const owners = new Set(rows.map((row) => row.property_id).filter(Boolean));
   function comparison(p) {
     const price = priceOf(p);
@@ -105,6 +105,7 @@ function assemble(rows, locals) {
       : record;
     const matches = [source, record, effective].map(match);
     const duplicate = matches.find(m => m?.kind === "code") || matches.find(Boolean) || null;
+    if (row.source_id === matchUntil) return [{id:row.source_id, duplicate}];
     const published = own?.is_public && ["active", "featured"].includes(own.status);
     let status = row.decision;
     if (status !== "removed" && duplicate && status !== "disabled") status = "duplicate";
@@ -121,6 +122,7 @@ function assemble(rows, locals) {
         });
       }
     }
+    if (matchUntil) continue;
     const localPrice = own && priceOf(own);
     items.push({
       ...record,
@@ -178,16 +180,35 @@ async function inventory(db) {
   );
   return assemble(listings.rows, locals.rows);
 }
-async function transaction(pool, callback) {
+// Use the same ordering, overrides, title + area matching and linked owners as
+// the inbox. Never move every gallery, description and private note over the
+// database connection while holding the write lock for a single draft.
+async function checkDraftDuplicate(db, id) {
+  const rows = await db.query(`SELECT source_id, property_id, decision, source_available, first_imported_at,
+      summary - ARRAY['detail','imageUrl'] AS summary,
+      overrides - ARRAY['description','amenities','photoKeys','_draftPhotoKeys','_independentLocation'] AS overrides
+    FROM easybroker_items
+    WHERE source_id=$1 OR property_id IS NOT NULL
+      OR (source_available AND decision NOT IN ('removed','disabled'))`, [id]);
+  const locals = await db.query(`SELECT id,title_es,zone,neighborhood,mls,status,is_public
+    FROM properties WHERE publication_section='properties'`);
+  const [item] = assemble(rows.rows, locals.rows, id);
+  if (!item) throw fail(409,"La ficha cambió. Actualiza el inventario.");
+  if (item.duplicate) throw fail(409,"Esta propiedad ya existe en el inventario.");
+}
+
+async function transaction(pool, callback, openingEditor = false) {
   const db = await pool.connect();
   try {
-    await db.query("BEGIN");
+    await db.query(openingEditor ? "BEGIN; SET LOCAL lock_timeout='4s'" : "BEGIN");
     await db.query("SELECT pg_advisory_xact_lock(817244911)");
     const result = await callback(db);
     await db.query("COMMIT");
     return result;
   } catch (e) {
     await db.query("ROLLBACK").catch(() => {});
+    if (openingEditor && e.code === "55P03")
+      throw fail(409, "El inventario se está actualizando. Vuelve a abrir la ficha en unos segundos.");
     throw e;
   } finally {
     db.release();
@@ -586,7 +607,8 @@ function registerRoutes(
     if (cache.statuses.get(id)?.status !== "published")
       throw fail(409, "EasyBroker no confirma que esté publicada. Sincroniza el inventario para ver el estado actual.");
   }
-  async function importListing(id, { operationKey, draft = false, deferPhotos = false, job, revision, cache } = {}) {
+  async function importListing(id, { operationKey, draft = false, opening, job, revision, cache } = {}) {
+    const deferPhotos = draft && !!opening;
     if (!validId(id)) throw fail(400, "ID de EasyBroker inválido.");
     const original = (await pool.query("SELECT xmin::text AS revision, * FROM easybroker_items WHERE source_id=$1", [id])).rows[0];
     if (!original) throw fail(404, "Sincroniza el inventario antes de activar la propiedad.");
@@ -600,12 +622,17 @@ function registerRoutes(
       throw fail(409, "La ficha cambió después de seleccionarla. Revísala antes de publicar.");
     // Only a private draft can start from the last full sync. Publishing still
     // requires a live status check and a second duplicate check under lock.
-    const staged = draft && deferPhotos && original.summary.detail && !original.summary.detailError;
+    const staged = deferPhotos && original.summary.detail && !original.summary.detailError;
+    if (opening) opening.stage = staged ? "checking" : "source";
     const key = staged ? null : await getKey();
-    if (!staged) await checkPublished(id, key, cache);
     let detail, photos;
+    if (!staged && deferPhotos) {
+      // Old, unsynchronized rows need both checks. Neither depends on the
+      // other and no write takes place until they have both succeeded.
+      [detail] = await Promise.all([readDetail(id, key), checkPublished(id, key, cache)]);
+    } else if (!staged) await checkPublished(id, key, cache);
     if (!original.property_id && !staged) {
-      detail = await readDetail(id, key);
+      detail ??= await readDetail(id, key);
       const details = fullSummary(detail);
       // Persist the provider's internal MLS even when it reveals a duplicate
       // that could not be identified from the lightweight listing endpoint.
@@ -619,19 +646,20 @@ function registerRoutes(
           JSON.stringify({ ...details, sourceStatus: "published", detailError: false }),
         ]);
         await updateTerms(db,[{source_id:id,...tracking.fromProvider(detail)}],{kind:"detail"});
-      });
+      }, deferPhotos);
       if (original.summary.updatedAt && details.updatedAt && details.updatedAt !== original.summary.updatedAt)
         throw fail(409, "EasyBroker actualizó la ficha. Comprueba los cambios antes de publicarla.");
-      if ((await inventory(pool)).find((i) => i.id === id)?.duplicate)
+      if (!deferPhotos && (await inventory(pool)).find((i) => i.id === id)?.duplicate)
         throw fail(409, "Esta propiedad ya existe en el inventario.");
       const input = listingInput(detail, original.overrides, [], operationKey);
       if (job && (!input.description?.trim() || !input.zone?.trim() || !input.type?.trim() || !input.title?.trim()))
         throw fail(409, "Faltan datos para publicar esta ficha en grupo.");
-      photos = draft && !reviewDetails(details,original.overrides).photoKeys.length ? [] :
+      photos = deferPhotos || (draft && !reviewDetails(details,original.overrides).photoKeys.length) ? [] :
         await importPhotos(detail, fetcher, original.overrides);
     }
     if (job) await checkPublished(id, key, cache);
-    const linkedId = await transaction(pool, async (db) => {
+    if (opening) opening.stage = "checking";
+    const linked = await transaction(pool, async (db) => {
       if (job) await batches.assertCurrent(db, job);
       const row = await lockItem(db, id);
       assertAvailable(row);
@@ -641,21 +669,25 @@ function registerRoutes(
         throw fail(409, "La ficha cambió durante la importación. Revisa la selección antes de publicar.");
       // Serialize against edits to the inventory as well as parallel imports.
       await db.query("LOCK TABLE properties IN SHARE ROW EXCLUSIVE MODE");
-      const item = (await inventory(db)).find((i) => i.id === id);
-      if (item.duplicate) throw fail(409, "Esta propiedad ya existe en el inventario.");
+      if (deferPhotos) await checkDraftDuplicate(db, id);
+      else if ((await inventory(db)).find(i => i.id === id).duplicate)
+        throw fail(409, "Esta propiedad ya existe en el inventario.");
       if (!draft) await db.query("UPDATE easybroker_items SET decision='active',reviewed_at=COALESCE(reviewed_at,now()) WHERE source_id=$1", [id]);
       let propertyId = row.property_id;
       if (!propertyId) {
         const input = staged ? listingInputFromSummary(row.summary, row.overrides, [], operationKey) :
           listingInput(detail, row.overrides, photos, operationKey);
-        const photoKeys = staged ? selectPhotos(row.summary,row.overrides).map(p=>p.key) : [];
+        const photoKeys = deferPhotos ? selectPhotos(row.summary,row.overrides).map(p=>p.key) : [];
         if (draft) Object.assign(input, {status:"draft", isPublic:false});
+        if (opening) opening.stage = "draft";
         propertyId = await createListing(db, input, id);
-        await db.query("UPDATE easybroker_items SET overrides=overrides || $2::jsonb WHERE source_id=$1", [
+        await db.query("UPDATE easybroker_items SET property_id=$3, overrides=overrides || $2::jsonb WHERE source_id=$1", [
           id,
           JSON.stringify({ _sourceRevision: detail?.updated_at || row.summary.updatedAt,
             ...(photoKeys.length ? { _draftPhotoKeys:photoKeys } : {}) }),
+          propertyId,
         ]);
+        if (deferPhotos) return {propertyId, pending:photoKeys};
       } else {
         if (row.overrides._draftPhotoKeys?.length && !(await db.query(
           "SELECT id FROM properties WHERE id=$1 AND jsonb_array_length(images)>0",[propertyId])).rowCount)
@@ -667,16 +699,17 @@ function registerRoutes(
         );
         if (!activated.rowCount) throw fail(409, "La ficha vinculada ya no pertenece a esta importación.");
       }
-      await db.query("UPDATE easybroker_items SET property_id=$2 WHERE source_id=$1", [id,propertyId]);
-      return propertyId;
-    });
+      return {propertyId};
+    }, deferPhotos);
     invalidate();
-    return draft ? { propertyId: linkedId } : { ok: true };
+    return draft ? linked : { ok: true };
   }
   route("post", "/items/:id/activate", req => importListing(req.params.id, {operationKey:req.body?.operationKey}));
-  async function editor(id) {
-    const {rows:[entry]} = await pool.query(
-      "SELECT property_id, summary, overrides, overrides->'_draftPhotoKeys' AS pending FROM easybroker_items WHERE source_id=$1", [id]);
+  async function editor(id, prepared) {
+    // A brand-new draft already has its gallery selection from the transaction.
+    // For a reopened listing read its current links and location from storage.
+    const entry = prepared?.pending ? {property_id:prepared.propertyId, pending:prepared.pending} :
+      (await pool.query("SELECT property_id, summary, overrides, overrides->'_draftPhotoKeys' AS pending FROM easybroker_items WHERE source_id=$1", [id])).rows[0];
     const property = entry?.property_id && await readEditorProperty(entry.property_id);
     if (!property) throw fail(404, "No se encontró la ficha vinculada.");
     const pendingPhotos = property.images.length || property.isPublic || property.status !== "draft" ? 0 : entry.pending?.length || 0;
@@ -685,23 +718,32 @@ function registerRoutes(
     return { propertyId:property.id, property, pendingPhotos };
   }
   route("get", "/items/:id/editor", req => editor(req.params.id));
+  const openings = new Map();
   route("post", "/items/:id/prepare", async req => {
-    const deferPhotos = req.body?.openEditor === true;
-    const result = await importListing(req.params.id, {operationKey:req.body?.operationKey, draft:true, deferPhotos});
-    return deferPhotos ? editor(req.params.id) : result;
+    const id = req.params.id;
+    const opening = req.body?.openEditor === true ? {stage:"reading"} : null;
+    if (opening) openings.set(id, opening);
+    try {
+      const result = await importListing(id, {operationKey:req.body?.operationKey, draft:true, opening});
+      if (!opening) return result;
+      opening.stage = "form";
+      return await editor(id, result);
+    } finally {
+      if (opening && openings.get(id) === opening) openings.delete(id);
+    }
   });
 
   // A second request keeps photo work off the critical path to the editor.
   // Persist the exact selection so an interrupted transfer can resume on reopen.
   const importing = new Map();
-  async function fillDraftGallery(id, propertyId, refresh) {
+  async function fillDraftGallery(id, propertyId, refresh, transfer) {
     const {rows:[entry]} = await pool.query("SELECT * FROM easybroker_items WHERE source_id=$1", [id]);
     const photoKeys = entry?.overrides._draftPhotoKeys;
     if (!entry || entry.property_id !== propertyId || entry.decision === "removed" || !entry.source_available)
       throw fail(409,"La ficha ya no está disponible para importar las fotos.");
     if (!photoKeys?.length) return;
     const source = refresh ? fullSummary(await readDetail(id, await getKey())) : entry.summary;
-    const photos = await importSummaryPhotos(source, fetcher, {photoKeys});
+    const photos = await importSummaryPhotos(source, fetcher, {photoKeys}, () => transfer.completed++);
     const images = photos.map(photo=>photo.imageDataUrl);
     const metadata = selectPhotos(source, {photoKeys}).map(photo=>({descriptionEs:photo.title, descriptionEn:""}));
     await transaction(pool, async db => {
@@ -718,14 +760,25 @@ function registerRoutes(
       await db.query("UPDATE easybroker_items SET overrides=overrides-'_draftPhotoKeys' WHERE source_id=$1",[id]);
     });
   }
+  // Report actual work only. The client polls only while a slow request is
+  // pending. A different worker may have no local progress for this request.
+  route("get", "/items/:id/progress", req => {
+    const id = req.params.id;
+    const transfer = importing.get(id);
+    return { stage:openings.get(id)?.stage || null, completed:transfer?.completed ?? null };
+  });
   route("post", "/items/:id/photos", async req => {
     const id = req.params.id, propertyId = req.body?.propertyId;
     if (!validId(id) || typeof propertyId !== "string" || !propertyId) throw fail(400,"Falta el identificador de la ficha.");
-    if (!importing.has(propertyId)) {
-      importing.set(propertyId, fillDraftGallery(id, propertyId, req.body.refresh === true)
-        .finally(()=>importing.delete(propertyId)));
+    if (!importing.has(id)) {
+      const transfer = {propertyId, completed:0};
+      transfer.promise = fillDraftGallery(id, propertyId, req.body.refresh === true, transfer)
+        .finally(()=>importing.delete(id));
+      importing.set(id, transfer);
     }
-    await importing.get(propertyId);
+    const transfer = importing.get(id);
+    if (transfer.propertyId !== propertyId) throw fail(409,"La ficha cambió. Vuelve a abrir el editor.");
+    await transfer.promise;
     return editor(id);
   });
   async function deactivate(req, archive) {

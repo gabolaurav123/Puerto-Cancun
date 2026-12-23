@@ -259,7 +259,7 @@ test(
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
         .jpeg()
         .toBuffer();
-      let remoteStatus = "published", missingPhoto = true;
+      let remoteStatus = "published", missingPhoto = true, holdPhoto;
       const extras = [];
       const receivedPhotos = [];
       let providerCalls = 0;
@@ -267,6 +267,7 @@ test(
         providerCalls++;
         if (detail.images.some(i=>i.url===url)) {
           receivedPhotos.push(url);
+          if (holdPhoto && url===detail.images[2].url) await holdPhoto;
           if (missingPhoto && url===detail.images[1].url) return new Response(null,{status:404});
           return new Response(photo);
         }
@@ -504,7 +505,22 @@ test(
       assert.equal((await call("GET",path+"/editor")).pendingPhotos,3);
       await pool.query("UPDATE properties SET title_es='Guardada en privado',description_es='Texto local',updated_at=now() WHERE id=$1",[fast.propertyId]);
       missingPhoto=false;
-      const filled = await call("POST",path+"/photos",{...values,refresh:true});
+      let release;
+      holdPhoto = new Promise(resolve => { release = resolve; });
+      const importing = call("POST",path+"/photos",{...values,refresh:true});
+      try {
+        let progress;
+        for (let i=0;i<50;i++) {
+          progress = await call("GET",path+"/progress");
+          if (progress.completed === 2) break;
+          await new Promise(resolve=>setTimeout(resolve,20));
+        }
+        assert.deepEqual(progress,{stage:null,completed:2});
+        assert.deepEqual(await call("GET","/items/EB-OTHER/progress"),{stage:null,completed:null});
+        assert.deepEqual((await call("GET",path+"/editor")).property.images,[]);
+      } finally { release(); }
+      const filled = await importing;
+      assert.deepEqual(await call("GET",path+"/progress"),{stage:null,completed:null});
       assert.equal(filled.pendingPhotos,0);
       assert.equal(filled.property.title_es,"Guardada en privado");
       assert.equal(filled.property.images.length,3);
@@ -566,12 +582,27 @@ test(
       extras.push(duplicate);
       assert.equal((await call("POST","/sync")).report.duplicates,1);
       assert.equal((await call("GET","")).items.find(i=>i.id===duplicate.public_id).isNew,false);
+      await call("POST","/items/EB-AAA/prepare",{openEditor:true},409);
+      assert.equal((await pool.query("SELECT property_id FROM easybroker_items WHERE source_id='EB-AAA'")).rows[0].property_id,null);
       assert.equal((await current()).status,initial.status);
       fresh.status="sold";
       assert.equal((await call("POST","/sync")).report.withdrawn,1);
       fresh.status="published";
       assert.equal((await call("POST","/sync")).report.added,0);
       assert.equal((await current()).isNew,false);
+
+      // An older row without synchronized detail can fetch its data, but must
+      // still open without waiting for a single photograph from the provider.
+      const cold = "/items/EB-OTHER";
+      await pool.query("UPDATE easybroker_items SET summary=summary-'detail' WHERE source_id='EB-OTHER'");
+      const before = receivedPhotos.length;
+      const prepared = await call("POST",cold+"/prepare",{openEditor:true});
+      assert.equal(prepared.pendingPhotos,3);
+      assert.equal(prepared.property.isPublic,false);
+      assert.deepEqual(prepared.property.images,[]);
+      assert.equal(receivedPhotos.length,before);
+      assert.deepEqual(await call("POST",cold+"/prepare",{openEditor:true}),prepared);
+      assert.equal((await call("POST",cold+"/photos",{propertyId:prepared.propertyId})).property.images.length,3);
     } finally {
       if (server) await new Promise((resolve) => server.close(resolve));
       await pool.end();
