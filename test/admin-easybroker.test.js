@@ -43,6 +43,56 @@ test("EasyBroker review separates duplicates and searches normalized names, area
   assert.equal(group({...items[1],sourceAvailable:false}),"unavailable");
 });
 
+test("EasyBroker muestra el avance en la fila y permite reintentar sin recargar el inventario", {
+  skip: !process.env.PCC_EASYBROKER_BROWSER_QA, timeout: 45000,
+}, async () => {
+  const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+  const browser = await chromium.launch({headless:true, ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {})});
+  try {
+    const page = await browser.newPage({viewport:{width:360,height:780}});
+    page.setDefaultTimeout(6000);
+    await page.setContent('<article id="easyBrokerPanel" class="panel-card"></article>');
+    for (const file of ["styles.css","admin-inventory.css"])
+      await page.addStyleTag({path:path.resolve(__dirname,"..",file)});
+    await page.addScriptTag({path:require.resolve("../admin-easybroker")});
+    await page.evaluate(item=>{
+      const host = document.querySelector("article");
+      window.counts = {lists:0,opens:0,edits:0};
+      window.PccEasyBroker.open(host,{
+        lang:"es",active:()=>true,invalidateInventory:()=>{},
+        editProperty:async()=>{window.counts.edits++},
+        api: async (url,options)=>{
+          if(url.endsWith("/easybroker")){
+            window.counts.lists++;
+            return {configured:true,items:[item]};
+          }
+          if(url.endsWith("/progress")) return {stage:"checking"};
+          if(url.endsWith("/prepare") && options.body.openEditor){
+            if(++window.counts.opens===1) return new Promise((_,reject)=>{
+              window.finish = ()=>reject(Object.assign(new Error("timeout"),{status:504}));
+            });
+            return {propertyId:"saved"};
+          }
+          throw new Error("Unexpected request");
+        },
+      });
+    },{...prepared,operationOptions:prepared.operationOptions.slice(0,1)});
+    const edit=page.locator('[data-action=editor]');
+    await edit.click();
+    await page.locator(".eb-opening progress[value='1']").waitFor();
+    assert.match(await page.locator(".eb-opening").innerText(),/Verificando duplicados/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await page.evaluate(()=>window.finish());
+    await edit.waitFor();
+    assert.match(await page.locator(".eb-opening-error").innerText(),/reintentar/);
+    assert.equal(await edit.isEnabled(),true);
+    await edit.click();
+    await page.waitForFunction(()=>window.counts.edits===1);
+    assert.equal(await page.locator(".eb-opening, .eb-opening-error").count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.counts),{lists:1,opens:2,edits:1});
+  } finally { await browser.close(); }
+});
+
 test("Full editor and confirmed EasyBroker selection across pages, filters and multiple offers", {
   skip: !process.env.PCC_EASYBROKER_BROWSER_QA, timeout: 60000,
 }, async () => {

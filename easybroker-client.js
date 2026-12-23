@@ -293,7 +293,7 @@ async function readImage(url, fetcher) {
 async function importPhotos(raw, fetcher = fetch, overrides = {}) {
   return importSummaryPhotos(fullSummary(raw), fetcher, overrides);
 }
-async function importSummaryPhotos(source, fetcher, overrides) {
+async function importSummaryPhotos(source, fetcher, overrides, onPhoto) {
   const urls = selectPhotos(source, overrides).map(photo => imageUrl(photo.url));
   if (urls.some(url=>!url)) throw fail(422, "Revisa las direcciones de las fotos en EasyBroker.");
   if (overrides.photoKeys && overrides.photoKeys.length !== urls.length)
@@ -305,7 +305,9 @@ async function importSummaryPhotos(source, fetcher, overrides) {
   for (let i = 0; i < urls.length; i += 3) {
     const batch = await Promise.all(urls.slice(i, i + 3).map(async (url, j) => {
       try {
-        return await readImage(url, fetcher);
+        const photo = await readImage(url, fetcher);
+        onPhoto?.();
+        return photo;
       } catch {
         throw fail(422, "No se pudo importar la foto " + (i + j + 1) +
           ". Reintenta o quítala de la selección y guarda los cambios.");

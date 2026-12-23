@@ -15,6 +15,22 @@
     unknown: ["Estado sin confirmar", "Status unconfirmed"], missing: ["Fuera del último inventario", "Absent from latest inventory"],
   };
   const controllers = new WeakMap();
+  // The request opening the editor (or importing the gallery) is authoritative.
+  // Fast requests finish without a poll. Never block the editor on a progress read.
+  function watchProgress(api, id, active, onProgress) {
+    let stopped = false;
+    let timer = setTimeout(poll, 1000);
+    async function poll() {
+      if (stopped || !active()) return;
+      const info = await api(base+"/items/"+encodeURIComponent(id)+"/progress", {
+        cache:"no-store", retry:false, timeoutMs:3000,
+      }).catch(()=>null);
+      if (stopped || !active()) return;
+      if (info) onProgress(info);
+      timer = setTimeout(poll, 1500);
+    }
+    return () => { stopped = true; clearTimeout(timer); };
+  }
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const fold = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const isDuplicate = item => item.status !== "removed" && Boolean(item.duplicate || item.status === "duplicate");
@@ -209,6 +225,38 @@
       if (local) local.textContent = isError ? message : "";
     };
     const actionButton = action => q(`[data-action="${action}"]`);
+    function openingIndicator(control, item) {
+      const box = document.createElement("div");
+      box.className = "eb-opening";
+      box.innerHTML = '<span role="status"></span><small aria-hidden="true"></small><progress max="3"></progress>';
+      const label = box.querySelector("span"), elapsed = box.querySelector("small"), bar = box.querySelector("progress");
+      const stages = {
+        reading: [0, tr("Cargando ficha", "Loading listing")],
+        source: [0, tr("Consultando EasyBroker", "Contacting EasyBroker")],
+        checking: [1, tr("Verificando duplicados", "Checking for duplicates")],
+        draft: [2, tr("Preparando borrador", "Preparing draft")],
+        form: [3, tr("Cargando formulario", "Loading form")],
+      };
+      function show(stage) {
+        if (!Object.hasOwn(stages, stage)) return;
+        const [step, message] = stages[stage];
+        if (step) bar.value = step;
+        label.textContent = message;
+        bar.setAttribute("aria-label", message);
+      }
+      show("reading");
+      control.hidden = true;
+      control.after(box);
+      const started = Date.now();
+      const clock = setInterval(()=>{
+        elapsed.textContent = Math.floor((Date.now()-started)/1000)+" s";
+      },1000);
+      const stop = item.propertyId ? null : watchProgress(ctx.api,item.id,current,info=>show(info.stage));
+      return {
+        ready() { stop?.(); show("form"); },
+        close() { stop?.(); clearInterval(clock); box.remove(); control.hidden = false; },
+      };
+    }
     function setBusy(value) {
       busy = value;
       host.setAttribute("aria-busy", String(value));
@@ -865,21 +913,37 @@
       if (action === "editor") {
         const offer = container.querySelector("[data-offer]");
         if (offer && !offer.reportValidity()) return;
+        container.querySelector(".eb-opening-error")?.remove();
+        feedback("");
         setBusy(true);
-        control.textContent = tr("Abriendo editor…","Opening editor…");
+        const indicator = openingIndicator(control,item);
         try {
+          const options = {timeoutMs:20000, retry:false};
           const draft = item.propertyId
-            ? await ctx.api(itemPath(item)+"/editor",{cache:"no-store"})
-            : await ctx.api(itemPath(item)+"/prepare",{method:"POST",body:{operationKey:offer?.value,openEditor:true}});
+            ? await ctx.api(itemPath(item)+"/editor",{...options,cache:"no-store"})
+            : await ctx.api(itemPath(item)+"/prepare",{...options,method:"POST",body:{operationKey:offer?.value,openEditor:true}});
           if (!current()) return;
+          indicator.ready();
           if (!item.propertyId) ctx.invalidateInventory();
           await ctx.editProperty(item.propertyId || draft.propertyId, draft, item.id);
         } catch (error) {
           if (!current()) return;
-          await load().catch(()=>{});
-          if (current()) { feedback(error.message,true); q("[data-feedback]").scrollIntoView({block:"center"}); }
+          const issue = document.createElement("div");
+          issue.className = "eb-opening-error";
+          issue.setAttribute("role","alert");
+          issue.textContent = error.status === 504
+            ? tr("El servidor tardó en responder. Puedes reintentar sin duplicar la ficha.","The server took too long. Retry without duplicating the listing.")
+            : error.message || tr("No se pudo abrir la ficha.","Could not open the listing.");
+          if (error.status === 409 || error.status === 404)
+            issue.insertAdjacentHTML("beforeend",button("retry",tr("Actualizar lista","Refresh list")));
+          control.after(issue);
+          control.textContent = tr("Reintentar edición","Retry editing");
         } finally {
-          if (current()) { control.textContent = tr("Editar publicación","Edit listing"); setBusy(false); }
+          indicator.close();
+          if (current()) {
+            setBusy(false);
+            if (container.querySelector(".eb-opening-error")) control.focus({preventScroll:true});
+          }
         }
         return;
       }
@@ -912,6 +976,6 @@
       q("[data-rows]").innerHTML = button("retry",tr("Reintentar","Retry"));
     }).finally(() => { if (current()) setBusy(false); });
   }
-  global.PccEasyBroker = {open,editorKeywords};
+  global.PccEasyBroker = {open,editorKeywords,watchProgress};
   if (typeof module !== "undefined" && module.exports) module.exports = {matchingRows, group};
 })(typeof window !== "undefined" ? window : {});

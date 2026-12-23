@@ -9029,7 +9029,7 @@ function navigateAdminSection(section) {
   }
 }
 
-function setAdminSection(section, listingFilters) {
+function setAdminSection(section, listingFilters, preparedEditor = false) {
   if (section === "prompts") section = "new-property";
   const requestedSection = /^[a-z0-9-]+$/i.test(String(section || "")) ? String(section) : "dashboard";
   const available = requestedSection === "dashboard" || $$(`[data-admin-section-panel~="${requestedSection}"]`).length > 0;
@@ -9049,6 +9049,7 @@ function setAdminSection(section, listingFilters) {
   const externalForm = $("#externalPropertyForm");
   const wasListingForm = ["new-property", "new-development"].includes(previousSection);
   const opensListingForm = ["new-property", "new-development"].includes(section);
+  const editingImport = preparedEditor && previousSection === "easybroker" && opensListingForm;
   const wasExternalForm = previousSection === "new-external-property";
   const opensExternalForm = section === "new-external-property";
   if (wasListingForm && (listingForm?.dataset.saving === "true" || listingForm?.dataset.savingDraft === "true" || listingForm?.dataset.processingImages === "true" || $("#listingPublishDialog")?.open)) {
@@ -9080,12 +9081,14 @@ function setAdminSection(section, listingFilters) {
   if (opensListingForm && listingForm) {
     if (window.innerWidth <= 980) state.sidebarCollapsed = true;
     // New means empty. Only the explicit Continue action reopens an unfinished listing.
-    resetListingForm(false);
-    listingForm.dataset.draftSection = section;
-    configureListingFormMode(section);
+    if (!editingImport) {
+      resetListingForm(false);
+      listingForm.dataset.draftSection = section;
+      configureListingFormMode(section);
+    }
   }
   if ((opensListingForm && !wasListingForm) || (opensExternalForm && !wasExternalForm)) {
-    refreshLocationSelects();
+    if (!editingImport) refreshLocationSelects();
     bindMapPickers();
   }
   if (opensExternalForm && !wasExternalForm) resetExternalPropertyForm();
@@ -9096,6 +9099,12 @@ function setAdminSection(section, listingFilters) {
   else stopWhatsappPolling();
   updateAdminShell();
   renderCopilotContext();
+  if (editingImport) {
+    // The inbox has loaded the directory and editListing will populate this
+    // form once. A second properties request could overwrite the new draft.
+    ++adminNavigation;
+    return;
+  }
   if (["properties", "developments"].includes(state.adminSection)) {
     state.adminListingPage = 1;
     state.adminListingFilters = listingFilters || { search: "", type: "", zone: "", operation: "", status: "", quality: "", missingCover: false };
@@ -9240,7 +9249,8 @@ function renderActiveAdminSection(section) {
           for (const key of ["properties", "stats", "portalDirectory", "quality"]) adminResourceReads.delete(key);
         },
         editProperty: async (id, draft, sourceId) => {
-          await directoryReady;
+          if (!await directoryReady && !await readAdminResource("properties"))
+            throw new Error(state.lang === "en" ? "Could not load the directory." : "No se pudo cargar el directorio.");
           if (state.session?.id !== user.id || state.adminSection !== "easybroker") return;
           if (!id || draft.property?.id !== id) throw new Error("No se pudo abrir la ficha. Actualiza el inventario.");
           const index = state.properties.findIndex(p=>p.id===id);
@@ -11204,11 +11214,28 @@ async function loadEasyBrokerGallery(sourceId, id, count, refresh = false) {
     listingFormRecordId(form) === id;
   const notice = $("#listingPhotoImport");
   const retry = notice.querySelector("button");
+  const bar = notice.querySelector("progress");
+  const label = notice.querySelector("span");
   const en = state.lang === "en";
   notice.hidden = false;
-  notice.querySelector("span").textContent = en
-    ? `Loading photos (${count}). You can edit and save now.`
-    : `Cargando fotos (${count}). Ya puedes editar y guardar tus cambios.`;
+  bar.hidden = false;
+  bar.max = count;
+  bar.removeAttribute("value");
+  const started = Date.now();
+  function paint({completed}) {
+    if (!Number.isInteger(completed) || completed < 0 || completed > count) return;
+    if (completed) bar.value = completed;
+    const total = en ? `${completed} of ${count} photos` : `${completed} de ${count} fotos`;
+    const elapsed = (Date.now()-started)/1000;
+    const remaining = completed >= 3 && completed < count && elapsed >= 3
+      ? Math.ceil(elapsed * (count-completed)/completed) : 0;
+    const eta = remaining ? (en ? ` · About ${remaining} s left` : ` · Faltan unos ${remaining} s`) : "";
+    const status = completed === count ? (en ? "Saving gallery" : "Guardando galería") : total + eta;
+    bar.setAttribute("aria-label",status);
+    label.textContent = status + (en ? ". You can edit and save now." : ". Ya puedes editar y guardar.");
+  }
+  paint({completed:0});
+  const stop = window.PccEasyBroker.watchProgress(api, sourceId, () => current() && !notice.hidden, paint);
   retry.hidden = true;
   formField(form, "imageFile").disabled = true;
   $("#listingSubmitButton").disabled = true;
@@ -11226,6 +11253,7 @@ async function loadEasyBrokerGallery(sourceId, id, count, refresh = false) {
     // The user can keep typing or restore a saved draft during the transfer.
     // Never replace the form, a manually changed gallery or another version.
     if (property.updatedAt !== form.dataset.expectedUpdatedAt && form.dataset.saving !== "true") {
+      bar.hidden = true;
       notice.querySelector("span").textContent = en ? "The listing changed. Reopen it to see the latest photos." :
         "La ficha cambió. Vuelve a abrirla para ver las fotos actualizadas.";
       return;
@@ -11241,11 +11269,13 @@ async function loadEasyBrokerGallery(sourceId, id, count, refresh = false) {
     notice.hidden = true;
   } catch (error) {
     if (!current()) return;
+    bar.hidden = true;
     notice.querySelector("span").textContent = error.message;
     retry.textContent = en ? "Retry photos" : "Reintentar fotos";
     retry.hidden = false;
     retry.onclick = () => void loadEasyBrokerGallery(sourceId, id, count, true);
   } finally {
+    stop();
     if (current()) {
       formField(form, "imageFile").disabled = false;
       $("#listingSubmitButton").disabled = false;
@@ -11900,7 +11930,8 @@ function editListing(id) {
   if ($("#listingForm").dataset.dirty === "true") saveListingDraft();
   const publicationSection = property.publicationSection || (property.type === "Desarrollo" ? "developments" : "properties");
   const editSection = publicationSection === "developments" ? "new-development" : "new-property";
-  if (state.adminSection !== editSection) setAdminSection(editSection);
+  const editingImport = state.adminSection === "easybroker" && !!property.easyBrokerId;
+  if (state.adminSection !== editSection) setAdminSection(editSection, undefined, editingImport);
   if (state.adminSection !== editSection) return;
   if (state.listingReturnContext) state.listingReturnContext.focusId = id;
   const form = $("#listingForm");
@@ -12000,7 +12031,14 @@ function editListing(id) {
   updateListingDescriptionCounter();
   setListingQualityPreview(property);
   void restoreListingDraft(`edit-${id}`);
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
+  form.scrollIntoView({ behavior: editingImport ? "instant" : "smooth", block: "start" });
+  if (editingImport) {
+    // Build the optional inventory helpers only after the editor can paint.
+    const generation = form.dataset.draftGeneration;
+    requestAnimationFrame(() => setTimeout(() => {
+      if (state.adminSection === editSection && form.dataset.draftGeneration === generation) mountAdminInventory();
+    },0));
+  }
 }
 
 async function deleteListing(id) {
