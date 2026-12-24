@@ -146,7 +146,8 @@
       if (filters.media === "description" && item.descriptionPreview) return false;
       if (filters.media === "edited" && !item.edited) return false;
       if (filters.media === "changed" && !item.sourceChanged) return false;
-      const haystack = fold([item.id, item.internalId, item.title, item.type, item.location, item.areaName, item.developmentName, ...(item.manualKeywords || []), ...(item.privateKeywords?.words || []), item.duplicate?.title, item.duplicate?.mls, item.duplicate?.sourceId].join(" "));
+      const haystack = fold([item.id, item.internalId, item.title, item.type, item.location, item.areaName, item.developmentName, ...(item.manualKeywords || []), ...(item.privateKeywords?.words || []), item.duplicate?.title, item.duplicate?.mls, item.duplicate?.sourceId,
+        item.referenceMls, item.referenceTitle, ["removed","list"].includes(view) ? item.reviewNote : ""].join(" "));
       return words.every(word => haystack.includes(word) || haystack.replace(/[- ]/g,"").includes(word.replace(/-/g,"")));
     });
     return view==="new" || filters.order ? filtered.sort(byDate(view==="new"?"recent":filters.order)) : filtered;
@@ -393,7 +394,10 @@
         if (multipleOffers) actions.push(offerPicker(item));
         actions.push(button("activate",tr("Publicar en la web","Publish to site"),true));
       }
-      if (isRemoved) actions.push(button("restore",tr("Restaurar para revisión","Restore for review")));
+      if (isRemoved) {
+        if (!item.reviewNote && item.revision) actions.push(button("removal-note",tr("Añadir justificación","Add reason")));
+        actions.push(button("restore",tr("Restaurar para revisión","Restore for review")));
+      }
       else {
         const canPrepare = !item.propertyId && !isDuplicate(item) && ["ready","list"].includes(view) && !needsOfferReview && !item.selectionChanged && !item.detailError;
         if (canPrepare && multipleOffers && !usable) actions.push(offerPicker(item));
@@ -432,14 +436,20 @@
           <div class="eb-info"><div class="eb-heading"><h3>${esc(item.title || item.id)}</h3>${item.isNew?`<span class="eb-new">${tr("NUEVA","NEW")}</span>`:""}<span class="eb-status" data-status="${esc(state)}">${esc(badge)}</span></div>
           <p>${meta.filter(Boolean).map(esc).join(" · ")}</p>
           ${view==="list" && missing.length ? `<p class="eb-check">${tr("Falta confirmar","Check")} · ${esc(missing.join(", "))}</p>` : ""}
-          ${(view==="list" || isRemoved) && item.reviewNote ? `<p class="eb-check">${esc(item.reviewNote)}${isRemoved && item.referenceMls ? " · MLS "+esc(item.referenceMls) : ""}</p>` : ""}
+          ${isRemoved ? `<div class="eb-reason">
+            <strong>${tr("Motivo del retiro","Reason for removal")}</strong>
+            <p>${esc(item.reviewNote || tr("Retiro anterior sin motivo registrado.","Earlier removal without a recorded reason."))}</p>
+            ${item.referenceMls ? `<p><b>${tr("Ficha conservada","Retained listing")} · MLS ${esc(item.referenceMls)}</b>${item.referenceTitle ? " · "+esc(item.referenceTitle) : ""}</p>` : ""}
+          </div>` : view==="list" && item.reviewNote ? `<p class="eb-check">${esc(item.reviewNote)}</p>` : ""}
           ${classification?`<p class="eb-classification">${esc(classification)}</p>`:""}
+          ${!isRemoved && item.mapReference ? `<p class="eb-classification">${item.mapReference.scope==="condominium"
+            ? tr("Mapa del condominio","Condominium map") : tr("Mapa del edificio","Building map")} · ${esc(item.mapReference.name)}</p>` : ""}
           ${arrival(item)}
           ${item.createdAtSource?`<small>${tr("Creada en EasyBroker","Created in EasyBroker")} · ${esc(stamp(item.createdAtSource))}</small>`:""}
           ${item.isNew?button("review",tr("Marcar como revisada","Mark as reviewed")):""}
           <p><strong>${offers.map(offer => esc(offerLabel(offer))).join(" / ")}</strong>${facts.length ? " · "+facts.map(esc).join(" · ") : ""}</p>
           ${item.descriptionPreview ? `<p class="eb-excerpt">${esc(item.descriptionPreview)}</p>` : item.photoCount != null ? `<p class="eb-check">${tr("Falta descripción","Missing description")}</p>` : ""}
-          ${matchNote(item)}
+          ${isRemoved ? "" : matchNote(item)}
           ${!isRemoved && item.privateKeywords?'<div data-private-terms></div>':""}
           ${view === "list" && !item.propertyId && (!item.title?.trim() || !item.type?.trim() || !item.location?.trim()) ? `<p class="eb-check">${tr("Completa el título, el tipo y la ubicación.","Complete the title, property type and location.")}</p>` : ""}
           ${item.sourceChanged ? `<p class="eb-check">${tr("Hay cambios en EasyBroker. Tu edición local se conserva.","EasyBroker has changes. Your local edits are preserved.")}</p>` : ""}
@@ -499,13 +509,16 @@
           "These listings are hidden. If only the name and location match, compare the MLS, size and price. Review those listings individually."),
         unavailable: tr("Filtra por estado para distinguir vendidas, rentadas, reservadas y fichas sin publicar. Se conservan para consulta.",
           "Filter by status to find sold, rented, reserved and unpublished listings. These are kept for reference."),
-        removed: tr("Retiradas de esta bandeja. Restaurarlas permite revisarlas sin publicarlas.", "Removed from this inbox. Restore for review without publishing."),
+        removed: tr("Aquí también aparecen las copias detectadas al comparar otras bandejas con el inventario. Puedes buscar por MLS o por motivo y restaurar sin publicar.",
+          "Includes copies found by comparing other tabs against the inventory. Search by MLS or reason and restore without publishing."),
       };
       q("[data-view-guide]").textContent = firstSync ? "" : guides[view];
       const rows = selection();
       updatePaging();
       const byCode = rows.filter(i=>matchKind(i) === "code").length;
-      const summary = view === "duplicates" ? tr(` · ${byCode} por código · ${rows.length-byCode} solo por título y ubicación`, ` · ${byCode} by ID · ${rows.length-byCode} by name and location only`)
+      const retained = rows.filter(i=>i.referenceMls).length;
+      const summary = view === "removed" ? tr(` · Con referencia: ${retained} · Sin referencia: ${rows.length-retained}`, ` · With reference: ${retained} · Without reference: ${rows.length-retained}`)
+        : view === "duplicates" ? tr(` · ${byCode} por código · ${rows.length-byCode} solo por título y ubicación`, ` · ${byCode} by ID · ${rows.length-byCode} by name and location only`)
         : view === "unavailable" && !q("[data-filter]").value
           ? [...new Set(rows.map(i=>i.sourceStatus))].map(code => " · "+statusLabel(code)+" ("+rows.filter(i=>i.sourceStatus===code).length+")").join("") : "";
       const bulk = actionButton("remove-duplicates");
@@ -1119,14 +1132,26 @@
       const path = base+"/items/"+encodeURIComponent(item.id);
       const offer = container.querySelector("[data-offer]");
       if (action === "activate" && offer && !offer.reportValidity()) return;
-      if (action === "remove" && !await ctx.confirmAction(
-        tr(`«${item.title}» quedará retirada de este inventario. Podrás restaurarla en Retiradas. La ficha de EasyBroker y las coincidencias se conservan.`,
-          `“${item.title}” will be removed from this inventory. You can restore it in Removed. The source listing and matching records are preserved.`),
-        tr("Retirar propiedad","Remove listing"))) return;
+      let note;
+      if (action==="remove" || action==="removal-note") {
+        const legacy = action==="removal-note";
+        note = await ctx.confirmAction(
+          legacy ? item.title : tr(`«${item.title}» pasará a Retiradas. Podrás restaurarla. Se conserva el original en EasyBroker.`,
+            `“${item.title}” will move to Removed. You can restore it. The original stays in EasyBroker.`),
+          legacy ? tr("Añadir justificación","Add reason") : tr("Retirar propiedad","Remove listing"),
+          {inputLabel:tr("Motivo del retiro","Reason for removal"),
+            initialValue:!legacy && item.duplicate?.kind==="code" ? tr("Coincide el MLS o código con otra ficha del inventario.","Another listing has the same MLS or ID.") : ""});
+        if (!note || !current()) return;
+        if (legacy) {
+          await act(()=>ctx.api(path+"/removal-note",{method:"PATCH",body:{note,revision:item.revision},retry:false}),
+            tr("Motivo guardado.","Reason saved."));
+          return;
+        }
+      }
       if (!["activate","disable","restore","remove"].includes(action)) return;
       await act(async () => {
         const endpoint = action === "remove" ? path : path+"/"+action;
-        const body = action === "activate" && offer ? {operationKey:offer.value} : undefined;
+        const body = action === "remove" ? {note,revision:item.revision} : action === "activate" && offer ? {operationKey:offer.value} : undefined;
         await ctx.api(endpoint,{method:action === "remove" ? "DELETE" : "POST",body,timeoutMs:300000});
         ctx.invalidateInventory();
       }, action === "activate" ? tr("Propiedad publicada. La encontrarás en «En la web».","Listing published. Find it under On site.") :

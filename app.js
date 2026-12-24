@@ -1745,18 +1745,31 @@ function setButtonLoading(button, loading, label = "Procesando...") {
   refreshIcons();
 }
 
-function confirmAction(message, title = "Confirmar acción") {
+function confirmAction(message, title = "Confirmar acción", options = {}) {
   const modal = $("#confirmModal");
   if (!modal || !modal.hidden) return Promise.resolve(false);
   const origin = document.activeElement;
   $("#confirmModalTitle").textContent = title;
   $("#confirmModalMessage").textContent = message;
+  let field, label;
+  if (options?.inputLabel) {
+    label = document.createElement("label");
+    label.textContent = options.inputLabel;
+    field = document.createElement("textarea");
+    field.rows = 3;
+    field.maxLength = 320;
+    field.required = true;
+    field.value = options.initialValue || "";
+    label.append(field);
+    $("#confirmModalMessage").after(label);
+  }
   modal.hidden = false;
   document.body.classList.add("modal-open");
   return new Promise((resolve) => {
     const accept = $("#confirmModalAccept");
     const cancel = $("#confirmModalCancel");
     const finish = (result) => {
+      label?.remove();
       modal.hidden = true;
       document.body.classList.remove("modal-open");
       accept.onclick = null;
@@ -1765,16 +1778,27 @@ function confirmAction(message, title = "Confirmar acción") {
       if (origin?.isConnected) origin.focus({ preventScroll: true });
       resolve(result);
     };
-    accept.onclick = () => finish(true);
+    accept.onclick = () => {
+      if (field && !field.value.trim()) {
+        field.value = "";
+        field.reportValidity();
+        return;
+      }
+      finish(field ? field.value.trim() : true);
+    };
     cancel.onclick = () => finish(false);
     modal.onkeydown = (event) => {
       if (!["Escape", "Tab"].includes(event.key)) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Escape") finish(false);
-      else (document.activeElement === cancel ? accept : cancel).focus();
+      else {
+        const controls = [field,accept,cancel].filter(Boolean);
+        const index = controls.indexOf(document.activeElement);
+        controls[(index+(event.shiftKey ? -1 : 1)+controls.length)%controls.length].focus();
+      }
     };
-    cancel.focus({ preventScroll: true });
+    (field || cancel).focus({ preventScroll: true });
   });
 }
 

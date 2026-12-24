@@ -19,6 +19,29 @@ const {
 } = require("../easybroker-client");
 const { internalRoleAllows } = require("../auth-utils");
 
+test("An identified condominium can only be used for a matching apartment with a visible map", async () => {
+  const {applyDecisions}=require("../easybroker-review");
+  const building=require("../verified-development-location-data").find(d=>d.title==="Isola Cancún");
+  const source={id:"EB-UNIT1",title:"Departamento Isola Cancún",sourceTitle:"Departamento Isola Cancún",type:"Departamento",
+    precision:"exact",revision:"1",review:true,status:"pending"};
+  const decision={id:source.id,building:building.id,buildingRevision:"2",revision:"1",name:"Isola",
+    state:"ready",note:"Ubicación del condominio.",scope:"condominium"};
+  let applied;
+  const db={query:async(sql,params)=>{if(sql.startsWith("UPDATE"))applied=JSON.parse(params[0])[0].patch;}};
+  const inventory=async (_db,full)=>full ? {items:[source],inventory:[{...building,section:"developments",public:true,revision:"2"}]} :
+    [{id:source.id,readyForPublication:true}];
+  const save=()=>applyDecisions(db,[decision],inventory,{bulk:true});
+  await save();
+  assert.equal(applied._building.scope,"condominium");
+  assert.equal(applied._building.latitude,building.latitude);
+  for (const invalid of [{precision:"hidden"},{type:"Terreno"},{title:"Casa en otra colonia"}]) {
+    const original={...source};
+    Object.assign(source,invalid);
+    await assert.rejects(save(),error=>[409,422].includes(error.status));
+    Object.assign(source,original);
+  }
+});
+
 const detail = {
   public_id: "EB-AX242",
   internal_id: "MLS-12",
@@ -383,6 +406,14 @@ test(
       assert.equal((await findSample()).readyForPublication,true);
       await call("POST","/items/EB-QATEST/queue",{state:"review",revision:(await findSample()).revision});
       assert.equal((await findSample()).readyForPublication,false);
+      const corrections={id:candidate.id,state:"review",revision:(await findSample()).revision,
+        fields:{description:"Unidad del primer nivel",parking:2},note:"Pendiente de ubicación."};
+      await call("POST","/comparison",{decisions:[{...corrections,fields:{price:1}}]},422);
+      await call("POST","/comparison",{decisions:[{...corrections,fields:{latitude:21}}]},422);
+      await call("POST","/comparison",{decisions:[corrections]});
+      assert.equal((await findSample()).descriptionPreview,corrections.fields.description);
+      assert.equal((await findSample()).parking,2);
+      await call("POST","/comparison",{decisions:[corrections]},409);
       await call("POST","/items/EB-QATEST/queue",{state:"ready",revision:(await findSample()).revision});
       assert.equal((await findSample()).readyForPublication,true);
       const ref=(await call("GET","/comparison")).inventory.find(i=>i.id==="possible");
@@ -391,6 +422,17 @@ test(
       await call("POST","/comparison",{decisions:[{...remove,referenceRevision:"stale"}]},409);
       await call("POST","/comparison",{decisions:[remove]});
       assert.equal((await findSample()).referenceMls,"OTHER");
+      assert.equal((await findSample()).reviewNote,remove.note);
+      assert.equal((await findSample()).referenceTitle,ref.title);
+      assert.equal((await findSample()).status,"removed");
+      const reasonPath="/items/EB-QATEST/removal-note";
+      await call("PATCH",reasonPath,{revision:(await findSample()).revision,note:"Otro motivo"},409);
+      await pool.query("UPDATE easybroker_items SET overrides=overrides-'_queue' WHERE source_id='EB-QATEST'");
+      const preNote=(await findSample()).revision;
+      await call("PATCH",reasonPath,{revision:preNote,note:"  "},422);
+      await call("PATCH",reasonPath,{revision:"old",note:"Nota"},409);
+      await call("PATCH",reasonPath,{revision:preNote,note:"Justificación añadida"});
+      assert.equal((await findSample()).reviewNote,"Justificación añadida");
       assert.equal((await findSample()).status,"removed");
       assert.equal((await call("GET","/comparison")).inventory.find(i=>i.id===ref.id).revision,ref.revision);
       await pool.query("DELETE FROM easybroker_items WHERE source_id='EB-QATEST'");
@@ -454,11 +496,14 @@ test(
       assert.equal((await call("GET", "")).items[0].status, "duplicate");
       assert.deepEqual(await call("POST", "/duplicates/remove", {ids:[detail.public_id]}), {removed:1});
       assert.equal((await call("GET", "")).items[0].status, "removed");
+      assert.match((await call("GET","")).items[0].reviewNote,/Coincidencia de MLS/);
       await call("POST", item + "/restore");
       assert.equal((await call("GET", "")).items[0].status, "duplicate");
-      await call("DELETE", item);
+      await call("DELETE",item,{note:"  "},422);
+      await call("DELETE",item,{note:"Misma superficie y mismo código."});
       await call("POST", "/sync");
       assert.equal((await call("GET", "")).items[0].status, "removed");
+      assert.equal((await call("GET", "")).items[0].reviewNote,"Misma superficie y mismo código.");
       assert.equal(
         (await pool.query("SELECT is_public FROM properties WHERE id='original'")).rows[0].is_public,
         true

@@ -34,7 +34,11 @@ const checkText = (text,limit) => {
   return text.trim();
 };
 
-async function applyDecisions(db, decisions, inventory, {bulk=false}={}) {
+// Apply reviewed, private corrections with the same validation as the single
+// listing editor. Prices, MLS codes, photo selections and coordinates are not
+// writable here. A linked property must go through its own editor.
+const editorialFields = new Set(["title","description","location","beds","baths","parking","lot","area"]);
+async function applyDecisions(db, decisions, inventory, {bulk=false,reviewPatch}={}) {
   if (!Array.isArray(decisions) || !decisions.length || decisions.length>500 ||
       decisions.some(d=>!d || typeof d.id!=="string" || !validId(d.id) ||
         !["ready","review",...(bulk?["removed"]:[])].includes(d.state)) ||
@@ -54,6 +58,13 @@ async function applyDecisions(db, decisions, inventory, {bulk=false}={}) {
       throw fail(409,`${d.id} cambió o ya no está disponible. Actualiza la comparativa.`);
     const queue = {state:d.state, note:d.note ? checkText(d.note,320) : ""};
     const patch = {_queue:queue};
+    if (d.fields !== undefined) {
+      if (!bulk || own || d.state==="removed" || !item.review || d.distinctTitle ||
+          !d.fields || typeof d.fields!=="object" || Array.isArray(d.fields) ||
+          Object.keys(d.fields).some(key=>!editorialFields.has(key)))
+        throw fail(422,"Solo puedes completar datos editoriales de fichas privadas en revisión sin vincular.");
+      Object.assign(patch,reviewPatch(d.fields,item,false));
+    }
     if (d.state==="removed") {
       const ref = local.get(d.reference);
       if (!ref || ref.revision!==d.referenceRevision || !ref.public || ref.status!=="active" && ref.status!=="featured" ||
@@ -76,11 +87,19 @@ async function applyDecisions(db, decisions, inventory, {bulk=false}={}) {
           norm(d.name).length<4 || !norm(building.title).includes(norm(d.name)))
         throw fail(409,`${d.id} necesita confirmar el edificio y el permiso de ubicación.`);
       const verified = require("./verified-development-location-data").find(v=>v.id===building.id &&
-        norm(v.title)===norm(building.title) && v.kind==="building");
-      const point = building.precision==="exact" ? building : verified;
+        norm(v.title)===norm(building.title));
+      // A named condominium footprint identifies the complex only. Never use
+      // it for a lot, house, a hidden pin, or a general neighborhood.
+      const condominium = d.scope==="condominium";
+      if (condominium && !(verified?.kind==="complex" && verified.coordinateMethod==="named-footprint-center" &&
+          norm(item.type)==="departamento" && norm(d.name).split(" ")[0]===norm(verified.title).split(" ")[0] &&
+          queue.note && !item.duplicate))
+        throw fail(422,"La ubicación debe corresponder al condominio identificado.");
+      const point = condominium ? verified : building.precision==="exact" ? building : verified?.kind==="building" ? verified : null;
       if (!point || !validPin(point.latitude,point.longitude)) throw fail(422,"Falta la ubicación verificada del edificio.");
       patch._building = {id:building.id,name:d.name,latitude:+point.latitude,longitude:+point.longitude,
-        address:point.address||"", sourceTitle:item.sourceTitle,sourceLocation:item.sourceLocation};
+        address:condominium ? [building.title,point.address].filter(Boolean).join(", ") : point.address||"",
+        scope:condominium ? "condominium" : "building",sourceTitle:item.sourceTitle,sourceLocation:item.sourceLocation};
     }
     changes.push({id:d.id,patch,decision:d.state==="removed"?"removed":"pending"});
   }

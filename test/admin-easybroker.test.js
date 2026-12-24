@@ -7,7 +7,8 @@ const items = [
   {id:"EB-M1",title:"Casa Azul",location:"Puerto Cancún",status:"pending",sourceAvailable:true,
     operationOptions:[{key:"sale",type:"sale",price:100000,currency:"USD",compatible:true},{key:"rent",type:"rental",period:"monthly",price:1500,currency:"USD",compatible:true}]},
   {id:"EB-M2",title:"Otra casa",location:"Centro",status:"duplicate",duplicate:{id:"existing",title:"Casa original",kind:"code",mls:"1284"}},
-  {id:"EB-M3",title:"Unidad retirada",location:"Puerto Cancún",status:"removed",sourceAvailable:false},
+  {id:"EB-M3",title:"Unidad retirada",location:"Puerto Cancún",status:"removed",sourceAvailable:false,
+    referenceMls:"REF-973",reviewNote:"Área y precio coincidentes.",referenceTitle:"Torre de prueba"},
   {id:"EB-S1",title:"Casa vendida",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"sold"},
   {id:"EB-R1",title:"Terreno reservado",location:"Centro",status:"pending",sourceAvailable:false,sourceStatus:"reserved"},
 ];
@@ -37,6 +38,7 @@ test("EasyBroker review separates duplicates and searches normalized names, area
   assert.deepEqual(matchingRows(items,"list","","cancun azul").map(i=>i.id),["EB-M1"]);
   assert.deepEqual(matchingRows(items,"duplicates","","original"),[items[1]]);
   assert.deepEqual(matchingRows(items,"removed","","eb-m3"),[items[2]]);
+  assert.deepEqual(matchingRows(items,"removed","","area precio REF973"),[items[2]]);
   assert.deepEqual(matchingRows(items,"unavailable","sold",""),[items[3]]);
   assert.deepEqual(matchingRows(items,"list","","ebm1",{operation:"rent"}),[items[0]]);
   assert.deepEqual(matchingRows(items,"list","",""),[items[0]]);
@@ -216,7 +218,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
         window.PccEasyBroker.open(document.querySelector("article"),{
           lang,canConfigure:true,active:()=>true,
           editProperty:async id=>window.actions.push(["edit",id]),
-          confirmAction:async()=>window.allowRemoval !== false, invalidateInventory:()=>{},
+          confirmAction:async(_message,_title,options)=>window.allowRemoval!==false && (options?.inputLabel ? "Código y precio coincidentes" : true), invalidateInventory:()=>{},
           api:async (url,opts={})=>{
             const route = url.replace("/api/admin/easybroker","");
             if (url === "/api/admin/easybroker") return structuredClone(data);
@@ -244,7 +246,10 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
             }
             if (route.endsWith("/disable")) item.status = "disabled";
             if (route.endsWith("/restore")) item.status = "pending";
-            if (opts.method === "DELETE") item.status = "removed";
+            if (opts.method === "DELETE") {
+              item.status = "removed";
+              item.reviewNote = opts.body.note;
+            }
             window.actions.push([opts.method,route]);
             return {ok:true};
           },
@@ -350,6 +355,12 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       assert.equal(await page.locator("[data-action=activate]").count(),0);
       await page.locator("[data-action=removed]").click();
       const removed = page.locator('[data-item="EB-M3"]');
+      const reason = removed.locator(".eb-reason");
+      assert.match(await reason.innerText(),lang==="es"?/Motivo del retiro/:/Reason for removal/);
+      assert.match(await reason.innerText(),/REF-973/);
+      assert.match(await reason.innerText(),/Área y precio coincidentes/);
+      assert.match(await page.locator('[data-item="EB-M2"] .eb-reason').innerText(),/Código y precio coincidentes/);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > document.documentElement.clientWidth),false);
       await removed.locator("[data-action=restore]").click();
       await removed.waitFor({state:"detached"});
       await page.locator("[data-action=list]").click();

@@ -216,6 +216,7 @@ function reviewDetails(source, overrides = {}) {
     record.latitude=building.latitude;
     record.longitude=building.longitude;
     record.address=building.address || building.name;
+    record.mapReference = {name:building.name,scope:building.scope || "building"};
   }
   for (const name of editableFields) if (overrides[name] != null) record[name] = overrides[name];
   const selected = selectPhotos(source, overrides);
