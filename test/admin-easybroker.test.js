@@ -195,6 +195,7 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
             }
             const item = data.items.find(i=>route.includes(i.id));
             if (!opts.method && item) {
+              if (window.delayReview) await new Promise(resolve=>window.finishReview=resolve);
               const url="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
               return {revision:"v1",listing:{ ...item,description:"Vista desde la terraza",type:"Casa",beds:2,amenities:["Alberca"],
                 photoKeys:["a","b","c"],photos:["a","b","c"].map(key=>({key,url,title:"Foto "+key})) }};
@@ -235,6 +236,42 @@ test("EasyBroker hides duplicate activation, edits pending entries and opens act
       assert.equal(await page.locator("[data-action=activate]").isVisible(),true);
       assert.equal(await page.locator("[data-filter]").isVisible(),false);
       assert.equal(await page.locator(".eb-views button").evaluateAll(tabs=>tabs.every(t=>t.scrollWidth<=t.clientWidth+1)),true);
+      const duplicates = page.locator("[data-action=duplicates]");
+      const review = page.locator("[data-action=edit]").first();
+      const checkReady = async () => {
+        assert.equal(await readyTab.isEnabled(),true);
+        await readyTab.click();
+        assert.equal(await page.locator('.eb-views [aria-pressed=true]').getAttribute("data-action"),"ready");
+        assert.equal(await page.locator("[data-item]").getAttribute("data-item"),"EB-P1");
+        assert.equal(await page.locator("[data-edit-form]").count(),0);
+        assert.equal(await page.locator("[data-action=remove-duplicates]").isVisible(),false);
+        assert.equal(await page.locator("[data-action=select-all]").isEnabled(),true);
+        assert.equal(await page.locator("[data-action=select-all]").isVisible(),true);
+        assert.equal(await page.locator("[data-search]").inputValue(),"");
+      };
+      await duplicates.click();
+      await page.locator("[data-filter]").selectOption("code");
+      await page.locator("[data-search]").fill("EB-M2");
+      await checkReady();
+      await duplicates.click();
+      await review.click();
+      await checkReady();
+      await duplicates.click();
+      await page.evaluate(()=>window.delayReview=true);
+      await review.click();
+      await checkReady();
+      await page.evaluate(()=>{window.delayReview=false; window.finishReview();});
+      assert.equal(await page.locator("[data-edit-form]").count(),0);
+      await duplicates.click();
+      await review.click();
+      const title = page.locator("[data-edit-form] [name=title]");
+      await title.fill("Sin guardar");
+      await page.evaluate(()=>window.allowRemoval=false);
+      await readyTab.click();
+      assert.equal(await duplicates.getAttribute("aria-pressed"),"true");
+      assert.equal(await title.inputValue(),"Sin guardar");
+      await page.evaluate(()=>window.allowRemoval=true);
+      await checkReady();
       await page.locator("[data-offer]").selectOption("rent");
       await page.locator("[data-action=activate]").click();
       assert.match(await readyTab.innerText(),/\(0\)$/);
