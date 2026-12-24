@@ -359,10 +359,41 @@ test(
       assert.equal(inbox.title,"Edición anterior");
       assert.equal(inbox.descriptionPreview,detail.description);
       assert.equal(inbox.detail,undefined);
+      assert.deepEqual(inbox.missingFields,["map"]);
+      await call("POST",item+"/queue",{state:"ready",revision:inbox.revision},409);
+      assert.equal((await call("GET","")).items[0].revision,inbox.revision);
+      await call("POST",item+"/queue",{state:"review",revision:inbox.revision});
+      assert.equal((await call("GET","")).items[0].reviewRequired,true);
+      await call("POST",item+"/queue",{state:"ready",revision:inbox.revision},409);
+      await pool.query("UPDATE easybroker_items SET overrides=overrides-'_queue'");
       await pool.query("INSERT INTO properties(id,title_es,zone,mls,status,area) VALUES('possible',$1,'Puerto Cancún','OTHER','active',301)", [detail.title]);
       assert.equal((await call("GET","")).items[0].duplicate.kind,"title");
       await call("POST", "/duplicates/remove", {ids:[detail.public_id]}, 409);
       assert.equal((await call("GET","")).items[0].status,"duplicate");
+      const sample = {...detail,public_id:"EB-QATEST",internal_id:"OTHER-204",location:{...detail.location,show_exact_location:true}};
+      await pool.query("UPDATE properties SET is_public=true WHERE id='possible'");
+      await pool.query("INSERT INTO easybroker_items(source_id,summary,source_available) VALUES($1,$2,true)",
+        [sample.public_id,{...fullSummary(sample),sourceStatus:"published",detailsChecked:true}]);
+      const findSample=async()=> (await call("GET","")).items.find(x=>x.id===sample.public_id);
+      const candidate=await findSample();
+      assert.equal(candidate.duplicate.kind,"title");
+      const promote={id:candidate.id,revision:candidate.revision,state:"ready",match:candidate.duplicate.id,
+        distinctTitle:"Departamento Marina 204 · 186 m²", note:"Unidad distinta y superficie distinta."};
+      await call("POST","/comparison",{decisions:[promote]});
+      assert.equal((await findSample()).readyForPublication,true);
+      await call("POST","/items/EB-QATEST/queue",{state:"review",revision:(await findSample()).revision});
+      assert.equal((await findSample()).readyForPublication,false);
+      await call("POST","/items/EB-QATEST/queue",{state:"ready",revision:(await findSample()).revision});
+      assert.equal((await findSample()).readyForPublication,true);
+      const ref=(await call("GET","/comparison")).inventory.find(i=>i.id==="possible");
+      const remove={id:candidate.id,revision:(await findSample()).revision,state:"removed",note:"Comparación confirmada.",
+        reference:ref.id, referenceRevision:ref.revision};
+      await call("POST","/comparison",{decisions:[{...remove,referenceRevision:"stale"}]},409);
+      await call("POST","/comparison",{decisions:[remove]});
+      assert.equal((await findSample()).referenceMls,"OTHER");
+      assert.equal((await findSample()).status,"removed");
+      assert.equal((await call("GET","/comparison")).inventory.find(i=>i.id===ref.id).revision,ref.revision);
+      await pool.query("DELETE FROM easybroker_items WHERE source_id='EB-QATEST'");
       await pool.query("DELETE FROM properties WHERE id='possible'");
       const review=await call("GET",item);
       assert.doesNotMatch(JSON.stringify(review),/NOTA INTERNA|private@example|privada/);
@@ -450,6 +481,7 @@ test(
       // These fixtures remain isolated from the real provider and inventory.
       for (const suffix of ["DRAFT","ONE","SOLD","TWO","OTHER","STALE","FAST"]) {
         const listing = {...detail, public_id:"EB-"+suffix,internal_id:"M-"+suffix,title:"Departamento "+suffix,
+          location:{...detail.location,show_exact_location:true},
           status:suffix==="SOLD"?"sold":"published"};
         extras.push(listing);
         await pool.query("INSERT INTO easybroker_items(source_id,summary,source_available) VALUES($1,$2,true)",

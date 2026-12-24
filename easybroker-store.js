@@ -20,6 +20,7 @@ const {
 } = require("./easybroker-client");
 
 const tracking = require("./easybroker-tracking");
+const {missingFields,applyDecisions} = require("./easybroker-review");
 const { priceOf } = require("./inventory-contract");
 const { isDeepStrictEqual } = require("node:util");
 
@@ -53,18 +54,25 @@ function assemble(rows, locals, matchUntil) {
   const byCode = new Map();
   const byTitle = new Map();
   function index(item) {
-    for (const id of [item.mls, item.internalId, item.sourceId].filter(Boolean)) byCode.set(code(id), item);
+    for (const id of [item.mls, item.internalId, item.sourceId].filter(Boolean)) {
+      if (!byCode.has(code(id))) byCode.set(code(id),[]);
+      byCode.get(code(id)).push(item);
+    }
     const title = norm(item.title);
     if (!byTitle.has(title)) byTitle.set(title, []);
     byTitle.get(title).push(item);
   }
   function match(item) {
     const candidates = [
-      byCode.get(code(item.id)),
-      byCode.get(code(item.internalId)),
+      ...(byCode.get(code(item.id)) || []),
+      ...(byCode.get(code(item.internalId)) || []),
       ...(byTitle.get(norm(item.title)) || []),
     ].filter(Boolean);
-    return findDuplicate(item, candidates);
+    // A legacy MLS can have more than one owner. Prefer the matching offer
+    // for the side-by-side comparison, but never relax the code guard.
+    const score = c => Number(item.price>0 && c.price===item.price && item.currency===c.currency) +
+      Number(item.area>0 && +c.area===+item.area || item.lot>0 && +c.lot===+item.lot);
+    return findDuplicate(item,candidates.sort((a,b)=>score(b)-score(a)));
   }
   inventory.forEach(index);
   const linked = new Map(locals.map((p) => [p.id, p]));
@@ -103,7 +111,11 @@ function assemble(rows, locals, matchUntil) {
     const effective = own
       ? { ...record, internalId: own.mls, title: own.title_es, location: own.zone }
       : record;
-    const matches = [source, record, effective].map(match);
+    const distinct = row.overrides?._distinctTitle;
+    const resolved = distinct && source.title===distinct.original && source.location===distinct.location &&
+      record.title===distinct.title;
+    const identities = [resolved ? {...source,title:record.title} : source,record,effective];
+    const matches = identities.map(match);
     const duplicate = matches.find(m => m?.kind === "code") || matches.find(Boolean) || null;
     if (row.source_id === matchUntil) return [{id:row.source_id, duplicate}];
     const published = own?.is_public && ["active", "featured"].includes(own.status);
@@ -111,7 +123,7 @@ function assemble(rows, locals, matchUntil) {
     if (status !== "removed" && duplicate && status !== "disabled") status = "duplicate";
     else if (status === "active" && (!row.source_available || !published)) status = "disabled";
     if (row.source_available && !duplicate && !["removed", "disabled"].includes(status)) {
-      for (const candidate of [source, record, effective]) {
+      for (const candidate of identities) {
         index({
           id: own?.id || row.source_id,
           title: candidate.title,
@@ -124,6 +136,11 @@ function assemble(rows, locals, matchUntil) {
     }
     if (matchUntil) continue;
     const localPrice = own && priceOf(own);
+    const queue = row.overrides?._queue;
+    const issues = missingFields(record,review,own);
+    const readyForPublication = status==="pending" && row.source_available && !duplicate && !issues.length &&
+      record.sourceStatus==="published" && !published && queue?.state!=="review" &&
+      (!row.property_id || (own && queue?.state==="ready"));
     items.push({
       ...record,
       ...tracking.itemFields(row, duplicate, published),
@@ -153,10 +170,11 @@ function assemble(rows, locals, matchUntil) {
       location: own?.zone ?? record.location,
       propertyId: row.property_id,
       localDraft: own?.status === "draft" && !own.is_public,
-      batchRevision: status === "pending" && !row.property_id && !duplicate && row.source_available && record.sourceStatus === "published" &&
-        record.title?.trim() && record.type?.trim() && record.location?.trim() && record.photoCount > 0 &&
-        record.descriptionPreview.trim() && !record.selectionChanged && !record.detailError &&
-        record.operationOptions?.some(op => op.compatible) ? row.revision : null,
+      readyForPublication:Boolean(readyForPublication),
+      reviewRequired:queue?.state==="review" && !published,
+      reviewNote:queue?.note || "", referenceMls:queue?.mls || "",
+      missingFields:issues,revision:row.revision,localRevision:own?.revision,
+      batchRevision: readyForPublication ? (own ? row.revision+"."+own.revision : row.revision) : null,
       status,
       sourceAvailable: row.source_available,
       duplicate,
@@ -172,11 +190,12 @@ async function inventory(db, comparison = false) {
   if (!listings.rows.length && !comparison) return [];
   const locals = await db.query(
     `SELECT id,title_es,type,zone,neighborhood,mls,status,is_public,area,lot,price_amount,price_currency,price_unit,
+       xmin::text AS revision,latitude,longitude,location_precision,
        price_usd,price_mxn,operation,catalog_data,updated_at,parent_development_id,keywords,
        CASE WHEN idempotency_key LIKE 'easybroker:%' THEN left(description_es,300) END AS excerpt,
        CASE WHEN idempotency_key LIKE 'easybroker:%' AND jsonb_typeof(image_metadata)='array'
             THEN jsonb_array_length(image_metadata) END AS photo_count
-       ${comparison ? ", xmin::text AS revision,publication_section,beds,baths,parking,description_es,latitude,longitude,location_precision,address" : ""}
+       ${comparison ? ", publication_section,beds,baths,parking,description_es,address" : ""}
        FROM properties WHERE publication_section='properties' ${comparison ? "OR (publication_section='developments' AND status<>'archived')" : ""}`
   );
   if (!comparison) return assemble(listings.rows, locals.rows);
@@ -190,6 +209,8 @@ async function inventory(db, comparison = false) {
       const s = reviewDetails(row.summary,row.overrides);
       return {
         id:i.id,revision:row.revision,status:i.status,propertyId:i.propertyId,duplicate:i.duplicate,
+        sourceTitle:row.summary.title,sourceLocation:row.summary.location,ready:i.readyForPublication,
+        missing:i.missingFields,review:i.reviewRequired,note:i.reviewNote,referenceMls:i.referenceMls,
         mls:s.internalId,title:s.title,type:s.type,location:s.location,offers:s.operationOptions,
         beds:s.beds,baths:s.baths,parking:s.parking,area:s.area,lot:s.lot,photos:i.photoCount,
         description:s.description,precision:s.locationPrecision,
@@ -360,6 +381,15 @@ function registerRoutes(
       throw error;
     } finally { db.release(); }
   });
+  async function classify(decisions,bulk=false) {
+    if (syncing) throw fail(409,"Espera a que termine la sincronización.");
+    return transaction(pool,async db=>{
+      await requireIdleBatch(db);
+      return applyDecisions(db,decisions,inventory,{bulk});
+    });
+  }
+  route("post", "/comparison", req=>classify(req.body?.decisions,true));
+  route("post", "/items/:id/queue", req=>classify([{...req.body,id:req.params.id}]));
   route("put", "/config", async (req) => {
     if (envKey()) throw fail(409, "La conexión está configurada en el entorno del servidor.");
     const key = cleanKey(req.body?.apiKey);
@@ -657,7 +687,9 @@ function registerRoutes(
     }
     assertAvailable(original);
     if (draft && original.property_id) return {propertyId:original.property_id};
-    if (job && (original.decision !== "pending" || original.property_id || original.revision !== revision))
+    if (!draft && original.overrides?._queue?.state==="review")
+      throw fail(409,"Completa la revisión y pasa la ficha a Listas para publicar.");
+    if (job && (original.decision !== "pending" || original.revision !== revision?.split(".")[0]))
       throw fail(409, "La ficha cambió después de seleccionarla. Revísala antes de publicar.");
     // Only a private draft can start from the last full sync. Publishing still
     // requires a live status check and a second duplicate check under lock.
@@ -709,8 +741,12 @@ function registerRoutes(
       // Serialize against edits to the inventory as well as parallel imports.
       await db.query("LOCK TABLE properties IN SHARE ROW EXCLUSIVE MODE");
       if (deferPhotos) await checkDraftDuplicate(db, id);
-      else if ((await inventory(db)).find(i => i.id === id).duplicate)
-        throw fail(409, "Esta propiedad ya existe en el inventario.");
+      else {
+        const checked = (await inventory(db)).find(i => i.id === id);
+        if (checked.duplicate) throw fail(409, "Esta propiedad ya existe en el inventario.");
+        if (job && (!checked.readyForPublication || (row.property_id && checked.batchRevision!==revision)))
+          throw fail(409,"La ficha cambió después de seleccionarla. Revisa la selección antes de publicar.");
+      }
       if (!draft) await db.query("UPDATE easybroker_items SET decision='active',reviewed_at=COALESCE(reviewed_at,now()) WHERE source_id=$1", [id]);
       let propertyId = row.property_id;
       if (!propertyId) {
@@ -856,7 +892,7 @@ function registerRoutes(
       if (row.decision === "pending") return;
       if (row.decision !== "removed") throw fail(409, "Solo se pueden restaurar fichas retiradas.");
       await hideOwned(db, { id: row.source_id, propertyId: row.property_id }, false);
-      await db.query("UPDATE easybroker_items SET decision='pending' WHERE source_id=$1", [row.source_id]);
+      await db.query("UPDATE easybroker_items SET decision='pending',overrides=overrides-'_queue' WHERE source_id=$1", [row.source_id]);
     });
     invalidate();
     return { ok: true };

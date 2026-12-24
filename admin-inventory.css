@@ -557,6 +557,9 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #easyBrokerPanel .eb-row p { margin: .25rem 0 0; font-size:.9rem; line-height:1.45; }
 #easyBrokerPanel .eb-status { border: 1px solid var(--line, #cbdbd8); border-radius: .4rem; padding: .12rem .5rem; font-size: .8rem; font-weight: 650; }
 #easyBrokerPanel .eb-status:is([data-status="active"], [data-status="ready"]) { background: #e3f3e9; color: #174e3b; }
+#easyBrokerPanel .eb-status[data-status="review"] { color:#614308; background:#ffea9b; border-color:#dfb547; }
+#easyBrokerPanel .eb-comparison { font-size:.875rem; }
+#easyBrokerPanel .eb-comparison textarea { width:100%; min-width:0; resize:vertical; }
 #easyBrokerPanel .eb-status[data-status="duplicate"], #easyBrokerPanel .eb-status[data-status="unavailable"] { background: #fff4d5; color: #694e16; }
 #easyBrokerPanel .eb-excerpt { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; color:var(--muted,#476368); }
 #easyBrokerPanel .eb-check { color:#79521b; font-weight:600; }

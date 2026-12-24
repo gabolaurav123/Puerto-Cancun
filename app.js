@@ -815,6 +815,7 @@ async function reverseGeocodeMapPosition(picker, latitude, longitude) {
     if (!response.ok) throw new Error(result.error || "Ubicación no identificada");
     if (controller.signal.aborted) return;
     applyGeocodedLocation(form, result);
+    rememberListingLocation(form);
     updateMapPicker(picker);
     setMapStatus(picker, state.lang === "en" ? "Location and address updated." : "Ubicación y dirección actualizadas.");
   } catch (error) {
@@ -842,6 +843,7 @@ async function geocodeMapAddress(picker, explicitQuery = "") {
     if (controller.signal.aborted) return;
     setMapCoordinates(picker, result.latitude, result.longitude);
     applyGeocodedLocation(form, result);
+    rememberListingLocation(form);
     updateMapPicker(picker);
     setMapStatus(picker, t("mapAddressFound"));
   } catch (error) {
@@ -865,6 +867,7 @@ function selectMapAddressSuggestion(picker, suggestion) {
   if (searchInput) searchInput.value = suggestion.formattedAddress || "";
   setMapCoordinates(picker, suggestion.latitude, suggestion.longitude);
   applyGeocodedLocation(form, suggestion);
+  rememberListingLocation(form);
   updateMapPicker(picker);
   hideMapAddressSuggestions(picker);
   setMapStatus(picker, t("mapAddressFound"));
@@ -1019,6 +1022,12 @@ function updateMapPickerForForm(form) {
   if (picker) updateMapPicker(picker);
 }
 
+function rememberListingLocation(form) {
+  if (form !== $("#listingForm") || form.dataset.saving === "true" || form.closest("[hidden]")) return;
+  form.dataset.contentDirty = "true";
+  saveListingDraft();
+}
+
 function setMapCoordinates(picker, latitude, longitude, messageKey = "") {
   const form = picker.closest("form");
   if (!form) return;
@@ -1027,6 +1036,7 @@ function setMapCoordinates(picker, latitude, longitude, messageKey = "") {
   formField(form, "latitude").value = Number(latitude).toFixed(6);
   formField(form, "longitude").value = Number(longitude).toFixed(6);
   if (form.id === "externalPropertyForm") form.dataset.dirty = "true";
+  else rememberListingLocation(form);
   updateMapPicker(picker);
   const message = form.querySelector(".form-message");
   if (message && messageKey) setFormMessage(message, t(messageKey));
@@ -1257,8 +1267,10 @@ function bindMapPickers() {
         setFormMessage(form.querySelector(".form-message"), t("locationUnavailable"), true);
         return;
       }
+      const generation = form.dataset.draftGeneration;
       navigator.geolocation.getCurrentPosition(
         (position) => {
+          if (generation !== form.dataset.draftGeneration || form.closest("[hidden]")) return;
           setMapCoordinates(picker, position.coords.latitude, position.coords.longitude, "locationDetected");
           void reverseGeocodeMapPosition(picker, position.coords.latitude, position.coords.longitude);
         },
@@ -1271,9 +1283,15 @@ function bindMapPickers() {
       const point = window.PccPublicListingDetails.parsePlacePin(input.value);
       if (!point) { setMapStatus(picker, "Pega las coordenadas del pin o un enlace completo al lugar.", true); return; }
       setMapCoordinates(picker, point.latitude, point.longitude);
-      formField(picker.closest("form"), "latitude").dispatchEvent(new Event("input", { bubbles: true }));
+      if (form !== $("#listingForm")) formField(form, "latitude").dispatchEvent(new Event("input", { bubbles: true }));
       input.value = "";
       setMapStatus(picker, "Pin actualizado. Revisa su posición y la visibilidad antes de guardar.");
+    });
+    picker.querySelector("[data-map-pin-input]")?.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      picker.querySelector("[data-apply-map-pin]")?.click();
     });
     picker.querySelector("[data-geocode-address]")?.addEventListener("click", () => {
       window.clearTimeout(mapGeocodeTimers.get(picker));
@@ -8695,12 +8713,14 @@ function updateAdminShell() {
   if (createListings) createListings.hidden = !canManageListings();
   $$('[data-admin-section-link="roles"], [data-admin-jump="adminRolesCard"]').forEach(button => { button.hidden = !manageAccess; });
   $$("[data-admin-section-link]").filter(button => ["new-property", "new-development", "new-external-property"].includes(button.dataset.adminSectionLink)).forEach(button => { button.hidden = !canManageListings(); });
+  const navSection = section === "new-property" && $("#listingForm")?.dataset.importPropertyId &&
+    state.listingReturnContext?.section === "easybroker" ? "easybroker" : section;
   $$("[data-admin-section]").forEach((button) => {
-    const isCurrent = button.dataset.adminSection === section;
+    const isCurrent = button.dataset.adminSection === navSection;
     if (button.dataset.adminSection === "easybroker") button.hidden = !canManageListings();
     if (button.dataset.adminSection.startsWith("portal-")) button.hidden = !canManageListings() && state.session?.internalRole !== "viewer";
     const subnav = button.nextElementSibling;
-    const active = isCurrent || (subnav?.matches(".admin-sidebar-subnav") && Array.from(subnav.querySelectorAll("[data-admin-section-link]")).some(item => !item.hidden && item.dataset.adminSectionLink === section));
+    const active = isCurrent || (subnav?.matches(".admin-sidebar-subnav") && Array.from(subnav.querySelectorAll("[data-admin-section-link]")).some(item => !item.hidden && item.dataset.adminSectionLink === navSection));
     button.classList.toggle("active", active);
     const label = button.querySelector("span")?.textContent.trim();
     if (label) {
@@ -8772,10 +8792,10 @@ function updateAdminShell() {
   $$(".admin-sidebar-subnav").forEach((subnav) => {
     const parent = subnav.previousElementSibling;
     const childSections = Array.from(subnav.querySelectorAll("[data-admin-section-link]")).map((item) => item.dataset.adminSectionLink);
-    const belongsToSection = parent?.dataset.adminSection === section
-      || childSections.includes(section)
-      || (parent?.dataset.adminSection === "properties" && section === "new-property")
-      || (parent?.dataset.adminSection === "developments" && section === "new-development");
+    const belongsToSection = parent?.dataset.adminSection === navSection
+      || childSections.includes(navSection)
+      || (parent?.dataset.adminSection === "properties" && navSection === "new-property")
+      || (parent?.dataset.adminSection === "developments" && navSection === "new-development");
     const menu = subnav.parentElement;
     const mobile = window.innerWidth <= 980;
     const choices = [...subnav.children].filter(item => !item.hidden);
@@ -8787,7 +8807,7 @@ function updateAdminShell() {
     subnav.classList.toggle("is-open", open);
     subnav.inert = !open;
     subnav.querySelectorAll("[data-admin-section-link]").forEach(item => {
-      if (item.dataset.adminSectionLink === section) item.setAttribute("aria-current", "page");
+      if (item.dataset.adminSectionLink === navSection) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
     });
     if (parent?.matches("[data-admin-section]")) {
@@ -8919,7 +8939,8 @@ function configureListingFormMode(section = state.adminSection) {
       : (state.lang === "en" ? "Private until you publish" : "Privada hasta que publiques");
   }
   if (resetButton) {
-    resetButton.hidden = false;
+    if (form.dataset.importPropertyId) resetButton.hidden = true;
+    else resetButton.hidden = false;
     resetButton.disabled = false;
     resetButton.dataset.i18n = editing ? (developmentMode ? "newDevelopment" : "newListing") : "editorClear";
     resetButton.textContent = editing ? listingEditorTitle(developmentMode, false) : t("editorClear");
@@ -9253,6 +9274,7 @@ function renderActiveAdminSection(section) {
             throw new Error(state.lang === "en" ? "Could not load the directory." : "No se pudo cargar el directorio.");
           if (state.session?.id !== user.id || state.adminSection !== "easybroker") return;
           if (!id || draft.property?.id !== id) throw new Error("No se pudo abrir la ficha. Actualiza el inventario.");
+          draft.property.easyBrokerId ||= sourceId;
           const index = state.properties.findIndex(p=>p.id===id);
           if (index < 0) state.properties.unshift(draft.property);
           else state.properties[index] = {...state.properties[index],...draft.property};
@@ -11062,6 +11084,7 @@ async function restoreListingDraft(slot = listingDraftSlot()) {
 
 function resetListingForm(clearDraft = true) {
   const form = $("#listingForm");
+  delete form.dataset.importPropertyId;
   if ($("#listingPhotoImport")) {
     $("#listingPhotoImport").hidden = true;
     $("#listingPhotoImport button").onclick = null;
@@ -11617,6 +11640,11 @@ async function listingSubmit(event) {
   if (form.dataset.saving === "true" || $("#listingPublishDialog").open) return;
   const id = listingFormRecordId(form);
   const currentProperty = id ? state.properties.find((property) => property.id === id) : null;
+  if (form.dataset.importPropertyId && (!currentProperty || form.dataset.importPropertyId !== id)) {
+    setFormMessage($("#listingFormMessage"), state.lang === "en"
+      ? "Reopen this listing from EasyBroker to continue." : "Vuelve a abrir esta ficha desde EasyBroker para continuar.", true);
+    return;
+  }
   if (privateSave && (!currentProperty || (currentProperty.isPublic && ["active","featured"].includes(currentProperty.status)))) return;
   const developmentMode = listingFormIsDevelopment(form);
   field("publicationSection").value = developmentMode ? "developments" : "properties";
@@ -11787,7 +11815,12 @@ async function listingSubmit(event) {
       showToast(videoWarning, "error");
       return;
     }
-    resetListingForm(false);
+    if (form.dataset.importPropertyId) {
+      form.dataset.expectedUpdatedAt = saved.updatedAt || "";
+      if (field("videoFile")) field("videoFile").value = "";
+      form.dataset.dirty = "false";
+      form.dataset.contentDirty = "false";
+    } else resetListingForm(false);
     delete form.dataset.idempotencyKey;
     renderAdminListingFilters();
     renderAdminListings();
@@ -11936,6 +11969,7 @@ function editListing(id) {
   if (state.listingReturnContext) state.listingReturnContext.focusId = id;
   const form = $("#listingForm");
   resetListingForm(false);
+  if (property.easyBrokerId) form.dataset.importPropertyId = id;
   form.dataset.draftSlot = `edit-${id}`;
   form.dataset.draftSection = editSection;
   form.dataset.expectedUpdatedAt = property.updatedAt || "";
@@ -12031,6 +12065,7 @@ function editListing(id) {
   updateListingDescriptionCounter();
   setListingQualityPreview(property);
   void restoreListingDraft(`edit-${id}`);
+  if (editingImport) updateAdminShell();
   form.scrollIntoView({ behavior: editingImport ? "instant" : "smooth", block: "start" });
   if (editingImport) {
     // Build the optional inventory helpers only after the editor can paint.
