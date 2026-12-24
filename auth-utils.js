@@ -39,7 +39,7 @@ function internalRoleAllows(req, user) {
   if (matches(["/api/admin/users", "/api/admin/settings", "/api/admin/integrations"])) return false;
   if (/^\/api\/admin\/leads\/deletion-preview\/?$/i.test(route) || (req.method === "DELETE" &&
     (/^\/api\/admin\/leads\/?$/i.test(route) || matches(["/api/admin/requests", "/api/admin/guest-sale-requests"])))) return false;
-  if (matches(["/api/admin/easybroker/config"])) return false;
+  if (matches(["/api/admin/easybroker/config", "/api/admin/easybroker/comparison"])) return false;
   if (matches(["/api/admin/easybroker"])) return role === "editor" || (user.permissions || []).includes("properties:write");
   const shared = ["/api/admin/stats", "/api/admin/properties", "/api/admin/developments", "/api/admin/location-options", "/api/admin/copilot/features"];
   if (read && matches(shared)) return true;
