@@ -137,6 +137,8 @@ function assemble(rows, locals, matchUntil) {
     if (matchUntil) continue;
     const localPrice = own && priceOf(own);
     const queue = row.overrides?._queue;
+    const removed = status==="removed";
+    const retained = removed && queue?.state==="removed" && linked.get(queue.reference);
     const issues = missingFields(record,review,own);
     const readyForPublication = status==="pending" && row.source_available && !duplicate && !issues.length &&
       record.sourceStatus==="published" && !published && queue?.state!=="review" &&
@@ -171,8 +173,11 @@ function assemble(rows, locals, matchUntil) {
       propertyId: row.property_id,
       localDraft: own?.status === "draft" && !own.is_public,
       readyForPublication:Boolean(readyForPublication),
-      reviewRequired:queue?.state==="review" && !published,
-      reviewNote:queue?.note || "", referenceMls:queue?.mls || "",
+      reviewRequired:!removed && queue?.state==="review" && !published,
+      reviewNote:!removed || queue?.state==="removed" ? queue?.note || "" : "",
+      referenceMls:removed && queue?.state==="removed" ? queue.mls || "" : "",
+      ...(retained && {referenceTitle:retained.title_es}),
+      ...(!own && review.mapReference && {mapReference:review.mapReference}),
       missingFields:issues,revision:row.revision,localRevision:own?.revision,
       batchRevision: readyForPublication ? (own ? row.revision+"."+own.revision : row.revision) : null,
       status,
@@ -211,6 +216,7 @@ async function inventory(db, comparison = false) {
         id:i.id,revision:row.revision,status:i.status,propertyId:i.propertyId,duplicate:i.duplicate,
         sourceTitle:row.summary.title,sourceLocation:row.summary.location,ready:i.readyForPublication,
         missing:i.missingFields,review:i.reviewRequired,note:i.reviewNote,referenceMls:i.referenceMls,
+        ...(i.mapReference && {mapReference:i.mapReference}),
         mls:s.internalId,title:s.title,type:s.type,location:s.location,offers:s.operationOptions,
         beds:s.beds,baths:s.baths,parking:s.parking,area:s.area,lot:s.lot,photos:i.photoCount,
         description:s.description,precision:s.locationPrecision,
@@ -347,7 +353,7 @@ function registerRoutes(
       }
     });
   async function lockItem(db, id) {
-    const row = (await db.query("SELECT * FROM easybroker_items WHERE source_id=$1 FOR UPDATE", [id]))
+    const row = (await db.query("SELECT *,xmin::text AS revision FROM easybroker_items WHERE source_id=$1 FOR UPDATE", [id]))
       .rows[0];
     if (!row) throw fail(404, "Propiedad de EasyBroker no encontrada.");
     return row;
@@ -385,7 +391,7 @@ function registerRoutes(
     if (syncing) throw fail(409,"Espera a que termine la sincronización.");
     return transaction(pool,async db=>{
       await requireIdleBatch(db);
-      return applyDecisions(db,decisions,inventory,{bulk});
+      return applyDecisions(db,decisions,inventory,{bulk,reviewPatch});
     });
   }
   route("post", "/comparison", req=>classify(req.body?.decisions,true));
@@ -856,13 +862,43 @@ function registerRoutes(
     await transfer.promise;
     return editor(id);
   });
+  function removalReason(value) {
+    if (typeof value !== "string" || !value.trim() || value.length>320)
+      throw fail(422, "Escribe el motivo del retiro en un máximo de 320 caracteres.");
+    return value.trim();
+  }
+  function removal(item, reason) {
+    const match = item?.duplicate?.kind === "code" && item.duplicate;
+    const mls = match && (match.mls || match.sourceId);
+    const note = removalReason(reason ?? (match ? "Coincidencia de MLS o código de EasyBroker con otra ficha del inventario." : ""));
+    return {state:"removed",note,...(mls && {mls,reference:match.id})};
+  }
+  // Older withdrawals may have no reason. Fill the gap without restoring the
+  // listing or allowing a subsequent request to rewrite a recorded decision.
+  route("patch", "/items/:id/removal-note", async req => {
+    const note = removalReason(req.body?.note);
+    await transaction(pool, async db => {
+      const row = await lockItem(db,req.params.id);
+      const previous = row.overrides?._queue;
+      if (row.decision!=="removed" || req.body?.revision!==row.revision ||
+          (previous?.state==="removed" && previous.note))
+        throw fail(409,"La ficha cambió. Actualiza las retiradas.");
+      const record = previous?.state==="removed" ? previous : {state:"removed"};
+      await db.query("UPDATE easybroker_items SET overrides=overrides || $2::jsonb WHERE source_id=$1",
+        [row.source_id,{_queue:{...record,note}}]);
+    });
+    return {ok:true};
+  });
   async function deactivate(req, archive) {
     await transaction(pool, async (db) => {
       const row = await lockItem(db, req.params.id);
+      if (row.decision==="removed" || (req.body?.revision && req.body.revision!==row.revision))
+        throw fail(409,"La ficha cambió. Actualiza el inventario.");
+      const patch = archive ? {_queue:removal((await inventory(db)).find(i=>i.id===row.source_id),req.body?.note)} : {};
       await hideOwned(db, { id: row.source_id, propertyId: row.property_id }, archive);
-      await db.query("UPDATE easybroker_items SET decision=$2,new_candidate=false WHERE source_id=$1", [
+      await db.query("UPDATE easybroker_items SET decision=$2,new_candidate=false,overrides=overrides || $3::jsonb WHERE source_id=$1", [
         row.source_id,
-        archive ? "removed" : "disabled",
+        archive ? "removed" : "disabled",patch,
       ]);
     });
     invalidate();
@@ -880,7 +916,9 @@ function registerRoutes(
       if (copies.some(item => !item?.sourceAvailable || item.duplicate?.kind !== "code" || item.status === "removed"))
         throw fail(409, "Solo se pueden retirar en grupo las fichas vigentes que coinciden por MLS o código de EasyBroker.");
       for (const item of copies) await hideOwned(db, item, true);
-      await db.query("UPDATE easybroker_items SET decision='removed',new_candidate=false WHERE source_id = ANY($1::text[])", [ids]);
+      await db.query(`UPDATE easybroker_items e SET decision='removed',new_candidate=false,
+        overrides=e.overrides || c.patch FROM jsonb_to_recordset($1::jsonb) AS c(id text,patch jsonb)
+        WHERE e.source_id=c.id`,[JSON.stringify(copies.map(item=>({id:item.id,patch:{_queue:removal(item)}})))]);
     });
     invalidate();
     return { removed: ids.length };
