@@ -93,6 +93,41 @@ test("EasyBroker muestra el avance en la fila y permite reintentar sin recargar 
   } finally { await browser.close(); }
 });
 
+test("La edición rápida del pin conserva el ID privado y no abre otra publicación", {
+  skip: !process.env.PCC_EASYBROKER_BROWSER_QA, timeout:30000,
+}, async ()=>{
+  const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
+  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+  try {
+    const page=await browser.newPage({viewport:{width:360,height:780}});
+    page.setDefaultTimeout(5000);
+    await page.setContent('<article id="easyBrokerPanel"></article>');
+    await page.addScriptTag({path:require.resolve("../admin-easybroker")});
+    await page.evaluate(item=>{
+      window.PccPublicListingDetails={parsePlacePin:v=>v==="21.17, -86.81"?{latitude:21.17,longitude:-86.81}:null};
+      window.PccEasyBroker.open(document.querySelector("article"),{
+        active:()=>true,lang:"es",invalidateInventory:()=>{},
+        api:async (url,opts={})=>{
+          if(url.endsWith("/easybroker")) return {configured:true,items:[item]};
+          if(url.endsWith("/editor")) return {property:{id:item.propertyId,easyBrokerId:item.id,status:"draft",
+            updatedAt:"v1",zone:"Cancún",descriptionEs:"Casa con terraza",locationPrecision:"hidden",isPublic:false}};
+          window.write={url,method:opts.method,body:opts.body};
+          return {};
+        },
+      });
+    },{...prepared,propertyId:"private",localDraft:true,readyForPublication:false,reviewRequired:true});
+    await page.click("[data-action=list]");
+    await page.click("[data-action=draft-details]");
+    await page.fill("[name=pin]","21.17, -86.81");
+    await page.press("[name=pin]","Enter");
+    assert.equal(await page.evaluate(()=>window.write),undefined);
+    await page.selectOption("[name=precision]","exact");
+    await page.click("[data-edit-form] button[type=submit]");
+    assert.deepEqual(await page.evaluate(()=>window.write),{url:"/api/admin/properties/private",method:"PUT",
+      body:{savePrivately:true,preserveImages:true,expectedUpdatedAt:"v1",locationPrecision:"exact",latitude:21.17,longitude:-86.81}});
+  } finally {await browser.close();}
+});
+
 test("Full editor and confirmed EasyBroker selection across pages, filters and multiple offers", {
   skip: !process.env.PCC_EASYBROKER_BROWSER_QA, timeout: 60000,
 }, async () => {

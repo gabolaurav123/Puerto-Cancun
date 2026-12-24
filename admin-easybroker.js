@@ -398,6 +398,8 @@
         const canPrepare = !item.propertyId && !isDuplicate(item) && ["ready","list"].includes(view) && !needsOfferReview && !item.selectionChanged && !item.detailError;
         if (canPrepare && multipleOffers && !usable) actions.push(offerPicker(item));
         if (item.propertyId || canPrepare) actions.push(button("editor",tr("Editar publicación","Edit listing"),view==="list" && !usable));
+        if (item.localDraft && ["ready","list"].includes(view) && !isDuplicate(item))
+          actions.push(button("draft-details",tr("Ubicación y descripción","Location and description")));
         if (item.revision && view==="list")
           actions.push(button("move-ready",tr("Pasar a Listas para publicar","Move to Ready to publish")));
         if (item.revision && view==="ready")
@@ -642,15 +644,88 @@
       });
       draw();
     }
-    async function editInline(target, item) {
+    function draftDetails(target, item, property) {
+      if (!property || property.id !== item.propertyId || property.easyBrokerId !== item.id ||
+          property.status !== "draft" || property.isPublic || !property.updatedAt)
+        throw new Error(tr("La ficha cambió. Actualiza el inventario.","The listing changed. Refresh the inventory."));
+      const linked = Boolean(property.developmentId);
+      const zones = [...(document.querySelector("#listingMainArea")?.options || [])].filter(o=>o.value);
+      const zoneId = property.catalogData?.locationId || "";
+      const zoneOptions = zones.map(z=>`<option value="${esc(z.value)}" ${z.value===zoneId?"selected":""}>${esc(z.textContent)}</option>`).join("");
+      target.querySelector("[data-row-actions]").hidden=true;
+      target.insertAdjacentHTML("beforeend",`<form class="eb-edit" data-edit-form>
+        <div class="eb-actions"><strong>${esc(item.id)} · ${tr("Editar en privado","Edit privately")}</strong>
+          ${button("cancel",tr("Cerrar","Close"))}</div>
+        <div class="eb-edit-columns">
+          <div class="eb-fields">
+            ${linked ? `<p>${tr("La ubicación proviene del desarrollo. Para cambiarlo, abre Editar publicación.","Location comes from the development. Use Edit listing to change it.")}</p>` : `
+              ${zoneOptions ? `<label>${tr("Zona principal","Main zone")}<select name="locationId"><option value="">${tr("Conservar zona actual","Keep current zone")}</option>${zoneOptions}</select></label>` : ""}
+              <label>${tr("Zona o localidad","Neighborhood or town")}<input name="zone" required maxlength="300" value="${esc(property.zone || "")}"></label>
+              <label>${tr("Coordenadas o enlace de Google Maps","Coordinates or Google Maps link")}<input name="pin" autocomplete="off" placeholder="21.160899, -86.805907" value="${property.latitude!=null && property.longitude!=null?esc(property.latitude+", "+property.longitude):""}"></label>
+              <label>${tr("Ubicación visible al publicar","Location when published")}<select name="precision">
+                ${[["hidden",tr("Oculta","Hidden")],["approximate",tr("Aproximada","Approximate")],["exact",tr("Exacta","Exact")]].map(([key,label])=>`<option value="${key}" ${key===property.locationPrecision?"selected":""}>${label}</option>`).join("")}
+              </select></label>`}
+          </div>
+          <div class="eb-fields">
+            <label>${tr("Descripción en español","Spanish description")}<textarea name="description" rows="7" maxlength="50000" required>${esc(property.descriptionEs||"")}</textarea></label>
+            <details ${property.descriptionEnStored?"open":""}><summary>${tr("Descripción en inglés","English description")}</summary>
+              <textarea aria-label="${tr("Descripción en inglés","English description")}" name="descriptionEn" rows="5" maxlength="50000">${esc(property.descriptionEnStored||"")}</textarea></details>
+          </div>
+        </div>
+        <p data-row-feedback role="status"></p>
+        <div class="eb-actions"><button class="primary-button" type="submit">${tr("Guardar sin publicar","Save without publishing")}</button>${button("cancel",tr("Cancelar","Cancel"))}</div>
+      </form>`);
+      const form=target.querySelector("[data-edit-form]");
+      form.review={draft:property,initial:JSON.stringify([...new FormData(form)])};
+      form.addEventListener("keydown",e=>{
+        if(e.key==="Enter" && e.target.matches("input")) e.preventDefault();
+      });
+      form.scrollIntoView({block:"start"});
+    }
+    async function saveDraftDetails(form) {
+      const property=form.review.draft;
+      const initial=new Map(JSON.parse(form.review.initial));
+      const changes=Object.fromEntries([...new FormData(form)].filter(([key,value])=>value!==initial.get(key)).map(([key,value])=>[key,value.trim()]));
+      if (!Object.keys(changes).length) { showRows(); setBusy(false); return; }
+      const patch={savePrivately:true,preserveImages:true,expectedUpdatedAt:property.updatedAt};
+      const invalid=(name,message)=>{
+        form.querySelector("[data-row-feedback]").textContent=message;
+        form.elements.namedItem(name)?.focus();
+      };
+      for (const key of ["description","descriptionEn","zone"]) {
+        if (!(key in changes)) continue;
+        if (!changes[key] && key!=="descriptionEn") return invalid(key,tr("Completa el campo.","Complete this field."));
+        patch[key]=changes[key];
+      }
+      if (changes.locationId) {
+        patch.catalogData={...property.catalogData,locationId:changes.locationId};
+        patch.classificationChanged=true;
+      }
+      if ("precision" in changes) patch.locationPrecision=changes.precision;
+      if ("pin" in changes || changes.precision==="exact") {
+        const pin=window.PccPublicListingDetails.parsePlacePin(form.elements.namedItem("pin").value.trim());
+        if (!pin) return invalid("pin",tr("Usa las coordenadas o el enlace completo al lugar.","Use coordinates or the full place link."));
+        if ("pin" in changes) Object.assign(patch,{latitude:pin.latitude,longitude:pin.longitude});
+      }
+      await act(async()=>{
+        await ctx.api("/api/admin/properties/"+encodeURIComponent(property.id),{method:"PUT",body:patch,retry:false});
+        ctx.invalidateInventory();
+      },tr("Cambios guardados en privado.","Saved privately."));
+      if (current() && !q("[data-edit-form]")) {
+        const row = [...host.querySelectorAll("[data-item]")].find(el=>el.dataset.item===property.easyBrokerId);
+        (row || q("[data-feedback]")).scrollIntoView({block:"nearest"});
+      }
+    }
+    async function editInline(target, item, draft=false) {
       pendingReview = target;
       setBusy(true);
-      const control = target.querySelector("[data-action=edit], [data-action=source]");
+      const control = target.querySelector(draft ? "[data-action=draft-details]" : "[data-action=edit], [data-action=source]");
       const before = control.textContent;
       control.textContent = tr("Cargando ficha…","Loading listing…");
       try {
-        const result = await ctx.api(itemPath(item),{cache:"no-store"});
+        const result = await ctx.api(itemPath(item)+(draft?"/editor":""),{cache:"no-store"});
         if (!current() || pendingReview !== target) return;
+        if (draft) return draftDetails(target,item,result.property);
         const sourceOnly = result.linked;
         const listing = sourceOnly ? result.original : result.listing;
         if (!listing) throw new Error(tr("Sincroniza para descargar el detalle.","Sync to download listing details."));
@@ -862,6 +937,7 @@
         await act(()=>ctx.api(base+"/config",{method:"PUT",body:{apiKey:key}}),tr("Clave guardada. Puedes sincronizar el inventario.","API key saved. You can now sync the inventory."));
       } else if (form.matches("[data-edit-form]")) {
         if (form.review.sourceOnly) return;
+        if (form.review.draft) return saveDraftDetails(form);
         const patch = changedFields(form);
         if (!patch) { showRows(); setBusy(false); return; }
         const id = form.closest("[data-item]").dataset.item;
@@ -994,7 +1070,7 @@
         await act(()=>ctx.api(itemPath(item)+"/review",{method:"POST",body:{}}),tr("Marcada como revisada.","Marked as reviewed."));
         return;
       }
-      if (action === "edit" || action === "source") { await editInline(container,item); return; }
+      if (["edit","source","draft-details"].includes(action)) { await editInline(container,item,action==="draft-details"); return; }
       if (action === "cancel") {
         showRows(); setBusy(false); feedback("");
         const row = [...host.querySelectorAll("[data-item]")].find(el => el.dataset.item === item.id);
