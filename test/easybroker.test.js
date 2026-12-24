@@ -254,6 +254,7 @@ test(
         `CREATE TABLE properties(id text PRIMARY KEY, title_es text,zone text,neighborhood text,mls text,status text,is_public boolean DEFAULT false,type text,operation text,area numeric,lot numeric,price_amount numeric,price_currency text,price_unit text,price_usd numeric,price_mxn numeric,catalog_data jsonb,publication_section text DEFAULT 'properties',idempotency_key text UNIQUE,updated_at timestamptz,archived_at timestamptz,published_at timestamptz,images jsonb)`
       );
       await pool.query("ALTER TABLE properties ADD COLUMN image text, ADD COLUMN image_metadata jsonb, ADD COLUMN description_es text, ADD COLUMN parent_development_id text, ADD COLUMN keywords jsonb");
+      await pool.query("ALTER TABLE properties ADD COLUMN beds int, ADD COLUMN baths int, ADD COLUMN parking int, ADD COLUMN latitude numeric, ADD COLUMN longitude numeric, ADD COLUMN location_precision text, ADD COLUMN address text");
       await migration.up(pool);
       await require("../easybroker-batches").migration.up(pool);
       const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#123456" } })
@@ -344,6 +345,12 @@ test(
       await require("../easybroker-tracking").migration.up(pool);
       await call("POST", "/sync");
       const inbox = (await call("GET","")).items[0];
+      const comparison = await call("GET","/comparison");
+      assert.equal(comparison.items[0].id,detail.public_id);
+      assert.ok(comparison.items[0].revision);
+      assert.equal(comparison.items[0].photos,inbox.photoCount);
+      assert.doesNotMatch(JSON.stringify(comparison),/privateKeywords|encrypted_key|photoKeys/);
+      assert.equal(internalRoleAllows({method:"GET",path:"/api/admin/easybroker/comparison"},{internalRole:"editor"}),false);
       assert.equal(inbox.status,"pending");
       assert.equal(inbox.firstImportedAt,null);
       assert.equal(inbox.isNew,false);

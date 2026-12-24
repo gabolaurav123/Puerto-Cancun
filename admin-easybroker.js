@@ -184,6 +184,7 @@
         <button type="submit" class="ghost-button">${tr("Guardar clave","Save key")}</button></form></details>` : ""}
       <div class="eb-sync">${button("sync", tr("Sincronizar inventario", "Sync inventory"), true)}
         ${button("sync-terms",tr("Actualizar keywords","Refresh keywords"))}
+        ${ctx.canConfigure ? button("comparison",tr("Descargar comparativa","Download comparison")) : ""}
         <p role="status" aria-live="polite" data-feedback></p></div>
       <div data-sync-report hidden></div>
       <div data-review-tools>
@@ -880,6 +881,20 @@
         return;
       }
       if (busy) return;
+      if (action === "comparison" && ctx.canConfigure) {
+        control.disabled = true;
+        try {
+          const result = await ctx.api(base+"/comparison",{cache:"no-store"});
+          if (!current()) return;
+          const link = document.createElement("a");
+          link.download = "EasyBroker-" + result.exportedAt.replace(/[:.]/g,"-") + ".json";
+          link.href = URL.createObjectURL(new Blob([JSON.stringify(result)],{type:"application/json"}));
+          link.click();
+          setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+        } catch (e) { if (current()) feedback(e.message,true); }
+        finally { if (current() && !busy && !q("[data-edit-form]")) control.disabled = false; }
+        return;
+      }
       if (action === "retry") { open(host,ctx); return; }
       if (action === "review-selection") {
         const target = q("[data-batch-options] select:invalid") || actionButton("publish-selected");

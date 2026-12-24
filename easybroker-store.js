@@ -165,20 +165,47 @@ function assemble(rows, locals, matchUntil) {
   return items;
 }
 
-async function inventory(db) {
+async function inventory(db, comparison = false) {
   const listings = await db.query(
     "SELECT xmin::text AS revision, * FROM easybroker_items"
   );
-  if (!listings.rows.length) return [];
+  if (!listings.rows.length && !comparison) return [];
   const locals = await db.query(
     `SELECT id,title_es,type,zone,neighborhood,mls,status,is_public,area,lot,price_amount,price_currency,price_unit,
        price_usd,price_mxn,operation,catalog_data,updated_at,parent_development_id,keywords,
        CASE WHEN idempotency_key LIKE 'easybroker:%' THEN left(description_es,300) END AS excerpt,
        CASE WHEN idempotency_key LIKE 'easybroker:%' AND jsonb_typeof(image_metadata)='array'
             THEN jsonb_array_length(image_metadata) END AS photo_count
-       FROM properties WHERE publication_section='properties'`
+       ${comparison ? ", xmin::text AS revision,publication_section,beds,baths,parking,description_es,latitude,longitude,location_precision,address" : ""}
+       FROM properties WHERE publication_section='properties' ${comparison ? "OR (publication_section='developments' AND status<>'archived')" : ""}`
   );
-  return assemble(listings.rows, locals.rows);
+  if (!comparison) return assemble(listings.rows, locals.rows);
+  const items = assemble(listings.rows,locals.rows.filter(p=>p.publication_section==="properties"));
+  const sources = new Map(listings.rows.map(row=>[row.source_id,row]));
+  // Explicit projection: never export internal keywords, notes, credentials or galleries.
+  return {
+    exportedAt:new Date().toISOString(),
+    items:items.filter(i=>i.sourceAvailable && i.sourceStatus==="published").map(i=>{
+      const row = sources.get(i.id);
+      const s = reviewDetails(row.summary,row.overrides);
+      return {
+        id:i.id,revision:row.revision,status:i.status,propertyId:i.propertyId,duplicate:i.duplicate,
+        mls:s.internalId,title:s.title,type:s.type,location:s.location,offers:s.operationOptions,
+        beds:s.beds,baths:s.baths,parking:s.parking,area:s.area,lot:s.lot,photos:i.photoCount,
+        description:s.description,precision:s.locationPrecision,
+        ...(s.locationPrecision==="exact" && {latitude:s.latitude,longitude:s.longitude,address:s.address}),
+        changed:i.selectionChanged,detailError:!!i.detailError,edited:i.edited,
+      };
+    }),
+    inventory:locals.rows.filter(p=>p.status!=="archived").map(p=>({
+      id:p.id,revision:p.revision,section:p.publication_section,mls:p.mls,title:p.title_es,
+      type:p.type,status:p.status,public:p.is_public,operation:p.operation,price:priceOf(p),
+      beds:p.beds,baths:p.baths,parking:p.parking,area:p.area,lot:p.lot,photos:p.photo_count,
+      zone:p.zone,neighborhood:p.neighborhood,precision:p.location_precision,
+      ...(p.location_precision==="exact" && {latitude:p.latitude,longitude:p.longitude,address:p.address}),
+      description:p.publication_section==="properties" ? p.description_es : undefined,
+    })),
+  };
 }
 // Use the same ordering, overrides, title + area matching and linked owners as
 // the inbox. Never move every gallery, description and private note over the
@@ -320,6 +347,18 @@ function registerRoutes(
       batch: await batches.status(),
       items: await inventory(pool),
     };
+  });
+  route("get", "/comparison", async () => {
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const result = await inventory(db,true);
+      await db.query("COMMIT");
+      return result;
+    } catch (error) {
+      await db.query("ROLLBACK").catch(()=>{});
+      throw error;
+    } finally { db.release(); }
   });
   route("put", "/config", async (req) => {
     if (envKey()) throw fail(409, "La conexión está configurada en el entorno del servidor.");
