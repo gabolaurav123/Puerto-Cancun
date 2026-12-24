@@ -37,8 +37,10 @@
   function group(item) {
     if (item.status === "removed") return "removed";
     if (item.sourceAvailable === false || (item.sourceStatus && item.sourceStatus !== "published")) return "unavailable";
+    if (item.reviewRequired && item.status !== "active") return "list";
     if (isDuplicate(item)) return "duplicates";
     if (item.status === "active") return "active";
+    if (item.readyForPublication != null) return item.readyForPublication ? "ready" : "list";
     if (item.status === "pending" && item.sourceAvailable && !item.propertyId && ready(item)) return "ready";
     return "list";
   }
@@ -187,6 +189,11 @@
         ${ctx.canConfigure ? button("comparison",tr("Descargar comparativa","Download comparison")) : ""}
         <p role="status" aria-live="polite" data-feedback></p></div>
       <div data-sync-report hidden></div>
+      ${ctx.canConfigure ? `<details class="eb-comparison"><summary>${tr("Aplicar revisión de inventario","Apply inventory review")}</summary>
+        <label>${tr("Decisiones de la comparativa (JSON)","Comparison decisions (JSON)")}
+          <textarea data-decisions rows="3" spellcheck="false"></textarea></label>
+        <p>${tr("Solo afecta la bandeja de EasyBroker. Si una ficha cambió, se cancela la operación completa.","Only the EasyBroker inbox changes. If a listing changed, the entire operation is cancelled.")}</p>
+        ${button("apply-comparison",tr("Revisar cambios","Review changes"))}</details>` : ""}
       <div data-review-tools>
         <div class="eb-views" role="group" aria-label="${tr("Vista de inventario","Inventory view")}">${Object.entries(views).map(([key,label]) => button(key,label)).join("")}</div>
         <p data-view-guide></p>
@@ -315,7 +322,7 @@
       const publish = actionButton("publish-selected");
       publish.textContent = tr("Publicar seleccionadas","Publish selected")+" ("+selected.size+")";
       publish.hidden = !selected.size;
-      const multiple = rows.filter(i=>selected.has(i.id) && i.operationOptions.length > 1);
+      const multiple = rows.filter(i=>selected.has(i.id) && !i.propertyId && i.operationOptions.length > 1);
       q("[data-batch-options]").innerHTML = multiple.map(item=>offerPicker(item,true)).join("");
       q("[data-selection]").textContent = selected.size
         ? tr(`${selected.size} de ${rows.length} seleccionadas en todas las páginas. Al cambiar los filtros se limpia la selección.`,
@@ -380,17 +387,21 @@
       const actions = [];
       const multipleOffers = !item.propertyId && item.operationOptions?.length > 1;
       const needsOfferReview = !item.propertyId && !item.operationOptions?.some(selectable);
-      const usable = view === "ready" || (view === "list" && !needsOfferReview &&
+      const usable = view === "ready" || (view === "list" && item.readyForPublication == null && !needsOfferReview &&
         (item.propertyId || (item.photoCount !== 0 && !item.selectionChanged && !item.detailError)));
-      if (usable && !item.localDraft && ["disabled","pending"].includes(item.status)) {
+      if (usable && ["disabled","pending"].includes(item.status)) {
         if (multipleOffers) actions.push(offerPicker(item));
         actions.push(button("activate",tr("Publicar en la web","Publish to site"),true));
       }
       if (isRemoved) actions.push(button("restore",tr("Restaurar para revisión","Restore for review")));
       else {
-        const canPrepare = !item.propertyId && ["ready","list"].includes(view) && !needsOfferReview && !item.selectionChanged && !item.detailError;
+        const canPrepare = !item.propertyId && !isDuplicate(item) && ["ready","list"].includes(view) && !needsOfferReview && !item.selectionChanged && !item.detailError;
         if (canPrepare && multipleOffers && !usable) actions.push(offerPicker(item));
-        if (item.propertyId || canPrepare) actions.push(button("editor",tr("Editar publicación","Edit listing"),item.localDraft));
+        if (item.propertyId || canPrepare) actions.push(button("editor",tr("Editar publicación","Edit listing"),view==="list" && !usable));
+        if (item.revision && view==="list")
+          actions.push(button("move-ready",tr("Pasar a Listas para publicar","Move to Ready to publish")));
+        if (item.revision && view==="ready")
+          actions.push(button("move-review",tr("Pasar a Por revisar","Move to Needs review")));
         if (item.propertyId) actions.push(button("source",tr("Ver original","View source")));
         else actions.push(button("edit",canPrepare ? tr("Ajustes rápidos","Quick edits") : tr("Revisar y editar","Review & edit")));
         if (["active","pending","duplicate"].includes(item.status) && view !== "unavailable")
@@ -405,9 +416,12 @@
       const count = item.photoCount;
       const sourceLabel = statusLabel(item.sourceStatus || "unknown");
       const state = view === "ready" || view === "unavailable" ? view :
-        view === "list" && item.status === "pending" ? "review" : item.status;
-      const badge = view === "unavailable" ? sourceLabel : possible && item.status === "duplicate" ? tr("Posible duplicada","Possible duplicate") :
-        item.localDraft && !isDuplicate(item) && !isRemoved ? tr("Borrador privado","Private draft") : statusLabel(state);
+        view === "list" ? "review" : item.status;
+      const badge = view === "unavailable" ? sourceLabel : view==="list" ? tr("Revisar información","Review details") :
+        possible && item.status === "duplicate" ? tr("Posible duplicada","Possible duplicate") : statusLabel(state);
+      const issueNames = {title:tr("título","title"),type:tr("tipo","type"),zone:tr("zona","zone"),map:tr("ubicación exacta","exact location"),
+        description:tr("descripción","description"),photos:tr("fotos","photos"),offer:tr("operación y precio","offer and price")};
+      const missing = (item.missingFields || []).map(key=>issueNames[key]).filter(Boolean);
       const photoLabel = count == null ? tr("Revisar fotos","Check photos") : count === 1 ? tr("1 foto","1 photo") : count + tr(" fotos"," photos");
       return `<article class="eb-row" data-item="${esc(item.id)}">
         ${listingView === "ready" && !data.batch?.running ? `<label class="eb-pick"><input type="checkbox" data-select-item="${esc(item.id)}" aria-label="${esc(tr("Seleccionar ","Select ")+(item.title || item.id)+" · "+item.id)}">${tr("Seleccionar","Select")}</label>` : ""}
@@ -415,6 +429,8 @@
           <div class="eb-cover">${item.imageUrl ? img(item.imageUrl) : ""}<span>${esc(photoLabel)}</span></div>
           <div class="eb-info"><div class="eb-heading"><h3>${esc(item.title || item.id)}</h3>${item.isNew?`<span class="eb-new">${tr("NUEVA","NEW")}</span>`:""}<span class="eb-status" data-status="${esc(state)}">${esc(badge)}</span></div>
           <p>${meta.filter(Boolean).map(esc).join(" · ")}</p>
+          ${view==="list" && missing.length ? `<p class="eb-check">${tr("Falta confirmar","Check")} · ${esc(missing.join(", "))}</p>` : ""}
+          ${(view==="list" || isRemoved) && item.reviewNote ? `<p class="eb-check">${esc(item.reviewNote)}${isRemoved && item.referenceMls ? " · MLS "+esc(item.referenceMls) : ""}</p>` : ""}
           ${classification?`<p class="eb-classification">${esc(classification)}</p>`:""}
           ${arrival(item)}
           ${item.createdAtSource?`<small>${tr("Creada en EasyBroker","Created in EasyBroker")} · ${esc(stamp(item.createdAtSource))}</small>`:""}
@@ -473,8 +489,8 @@
         new: tr("Últimos ingresos pendientes, del más reciente al más antiguo. Abrir una ficha no la marca como revisada.","Newest arrivals first. Opening a listing does not mark it as reviewed."),
         ready: tr("Selecciona las fichas que quieras publicar o edítalas primero en privado.",
           "Select the listings you want to publish or edit them privately first."),
-        list: tr("Aquí están tus borradores privados, las fichas por completar y las desactivadas.",
-          "Your private drafts, incomplete listings and disabled listings appear here."),
+        list: tr("Completa los datos, guarda los cambios y pasa la ficha a Listas para publicar. Seguirá privada.",
+          "Complete the details, save and move the listing to Ready to publish. It will stay private."),
         active: tr("Estas propiedades ya se ven en tu web. Puedes editar la ficha local o desactivarla.",
           "These properties are already on your site. Edit the local listing or disable it."),
         duplicates: tr("Estas fichas están ocultas. Si solo coinciden el título y la ubicación, compara el MLS, la superficie y el precio. Esas fichas se revisan una por una.",
@@ -508,7 +524,8 @@
         editorKeywords(host,item.id,ctx,item.privateKeywords,state=>{
           item.privateKeywords=state;
           selected.delete(item.id);
-          if(item.batchRevision) item.batchRevision=state.revision;
+          item.revision=state.revision;
+          if(item.batchRevision) item.batchRevision=item.localRevision ? state.revision+"."+item.localRevision : state.revision;
           host.closest("[data-item]").querySelector("[data-select-item]")?.removeAttribute("checked");
           paintSelection();
         });
@@ -750,7 +767,7 @@
         if (!select.reportValidity()) return;
       }
       const items = selection().filter(i=>selected.has(i.id)).map(i=>({
-        id:i.id, revision:selected.get(i.id), ...(i.operationOptions.length>1 ? {operationKey:offersById.get(i.id)} : {}),
+        id:i.id, revision:selected.get(i.id), ...(!i.propertyId && i.operationOptions.length>1 ? {operationKey:offersById.get(i.id)} : {}),
       }));
       if (!items.length || items.length !== selected.size) return;
       const confirmed = await ctx.confirmAction(
@@ -881,6 +898,26 @@
         return;
       }
       if (busy) return;
+      if (action === "apply-comparison" && ctx.canConfigure) {
+        const input=q("[data-decisions]");
+        let decisions;
+        try { decisions=JSON.parse(input.value); } catch { /* Show validation below. */ }
+        if (!Array.isArray(decisions) || !decisions.length || decisions.some(d=>!["ready","review","removed"].includes(d?.state))) {
+          feedback(tr("Comprueba la lista de decisiones.","Check the decision list."),true);
+          return;
+        }
+        const count=state=>decisions.filter(d=>d.state===state).length;
+        const summary=["ready","list","removed"].map(key=>views[key]+" ("+count(key==="list"?"review":key)+")").join(" · ");
+        if (!await ctx.confirmAction(summary+". "+tr("Se mantienen las fichas públicas y los originales en EasyBroker.",
+          "Public listings and EasyBroker originals are preserved."),tr("Aplicar revisión","Apply review")) || !current()) return;
+        await act(async()=>{
+          await ctx.api(base+"/comparison",{method:"POST",body:{decisions},retry:false,timeoutMs:60000});
+          input.value="";
+          input.closest("details").open=false;
+          selected.clear(); choices(true);
+        },summary);
+        return;
+      }
       if (action === "comparison" && ctx.canConfigure) {
         control.disabled = true;
         try {
@@ -943,6 +980,16 @@
       const container = control.closest("[data-item]");
       const item = data?.items.find(entry=>entry.id === container?.dataset.item);
       if (!item) return;
+      if (action==="move-ready" || action==="move-review") {
+        const ready=action==="move-ready";
+        await act(async()=>{
+          await ctx.api(itemPath(item)+"/queue",{method:"POST",body:{state:ready?"ready":"review",
+            revision:item.revision,localRevision:item.localRevision},retry:false});
+          selected.delete(item.id);
+        },ready ? tr("Ficha lista para publicar. Sigue privada.","Ready to publish. The listing is still private.") :
+          tr("Ficha enviada a Por revisar.","Moved to Needs review."));
+        return;
+      }
       if (action==="review") {
         await act(()=>ctx.api(itemPath(item)+"/review",{method:"POST",body:{}}),tr("Marcada como revisada.","Marked as reviewed."));
         return;

@@ -3414,6 +3414,11 @@ async function initDatabase() {
     await runMigration(client, require("./easybroker-batches").migration);
     await runMigration(client, require("./easybroker-tracking").migration);
     await runMigration(client, {
+      id:"20261224-easybroker-reviewed-title",
+      description:"Distinguir títulos revisados sin omitir la protección del MLS",
+      async up(db) { await db.query(require("./db/easybroker-match")); },
+    });
+    await runMigration(client, {
       id: "20261126-guest-approval-status",
       description: "Admitir la aprobación de un anuncio sin registro",
       up: db => db.query(`ALTER TABLE guest_sale_requests DROP CONSTRAINT IF EXISTS guest_sale_requests_status_check,

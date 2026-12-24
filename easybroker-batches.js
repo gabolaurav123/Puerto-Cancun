@@ -60,8 +60,9 @@ function registerBatch({pool, route, inventory, publish, syncing}) {
     const index = new Map((await inventory(pool)).map(item=>[item.id,item]));
     for (const {id,operationKey,revision} of entries) {
       const item = index.get(id);
-      if (!item || item.batchRevision !== revision)
+      if (!item?.readyForPublication || !item.batchRevision || item.batchRevision !== revision)
         throw fail(409, `${id} cambió o ya no está lista para publicar. Revisa la selección.`);
+      if (item.propertyId) continue;
       const options = item.operationOptions.filter(o=>!operationKey || o.key === operationKey);
       if (options.length !== 1 || !options[0].compatible)
         throw fail(422, `Elige una operación compatible para ${id}.`);

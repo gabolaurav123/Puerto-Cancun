@@ -210,6 +210,13 @@ const editableFields = ["title", "location", "description", "amenities", "type",
 function reviewDetails(source, overrides = {}) {
   const record = { ...source, ...source.detail };
   delete record.detail;
+  const building = overrides._building;
+  if (building && record.locationPrecision==="exact" && source.title===building.sourceTitle &&
+      source.location===building.sourceLocation) {
+    record.latitude=building.latitude;
+    record.longitude=building.longitude;
+    record.address=building.address || building.name;
+  }
   for (const name of editableFields) if (overrides[name] != null) record[name] = overrides[name];
   const selected = selectPhotos(source, overrides);
   record.photoKeys = selected.map(v => v.key);
