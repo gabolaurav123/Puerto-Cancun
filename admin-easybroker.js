@@ -398,8 +398,8 @@
         const canPrepare = !item.propertyId && !isDuplicate(item) && ["ready","list"].includes(view) && !needsOfferReview && !item.selectionChanged && !item.detailError;
         if (canPrepare && multipleOffers && !usable) actions.push(offerPicker(item));
         if (item.propertyId || canPrepare) actions.push(button("editor",tr("Editar publicación","Edit listing"),view==="list" && !usable));
-        if (item.localDraft && ["ready","list"].includes(view) && !isDuplicate(item))
-          actions.push(button("draft-details",tr("Ubicación y descripción","Location and description")));
+        if (item.localDraft && view!=="unavailable" && (!isDuplicate(item) || possible))
+          actions.push(button("draft-details",possible ? tr("Distinguir unidad","Identify unit") : tr("Ubicación y descripción","Location and description")));
         if (item.revision && view==="list")
           actions.push(button("move-ready",tr("Pasar a Listas para publicar","Move to Ready to publish")));
         if (item.revision && view==="ready")
@@ -656,6 +656,8 @@
       target.insertAdjacentHTML("beforeend",`<form class="eb-edit" data-edit-form>
         <div class="eb-actions"><strong>${esc(item.id)} · ${tr("Editar en privado","Edit privately")}</strong>
           ${button("cancel",tr("Cerrar","Close"))}</div>
+        ${item.duplicate ? `<p>${tr("Compara la superficie, la operación y el precio. Si es otra unidad, identifica el inmueble en el título. Se volverá a comprobar al guardar.","Check the area, transaction and price. If this is a different unit, identify it in the title. We will check it again when you save.")}</p>` : ""}
+        <label>${tr("Título de la ficha","Listing title")}<input name="title" required maxlength="300" value="${esc(property.titleEs||item.title)}"></label>
         <div class="eb-edit-columns">
           <div class="eb-fields">
             ${linked ? `<p>${tr("La ubicación proviene del desarrollo. Para cambiarlo, abre Editar publicación.","Location comes from the development. Use Edit listing to change it.")}</p>` : `
@@ -692,7 +694,7 @@
         form.querySelector("[data-row-feedback]").textContent=message;
         form.elements.namedItem(name)?.focus();
       };
-      for (const key of ["description","descriptionEn","zone"]) {
+      for (const key of ["title","description","descriptionEn","zone"]) {
         if (!(key in changes)) continue;
         if (!changes[key] && key!=="descriptionEn") return invalid(key,tr("Completa el campo.","Complete this field."));
         patch[key]=changes[key];

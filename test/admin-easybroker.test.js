@@ -115,16 +115,18 @@ test("La edición rápida del pin conserva el ID privado y no abre otra publicac
           return {};
         },
       });
-    },{...prepared,propertyId:"private",localDraft:true,readyForPublication:false,reviewRequired:true});
-    await page.click("[data-action=list]");
+    },{...prepared,propertyId:"private",localDraft:true,readyForPublication:false,status:"duplicate",
+      duplicate:{kind:"title",title:prepared.title,id:"other",mls:"other"}});
+    await page.click("[data-action=duplicates]");
     await page.click("[data-action=draft-details]");
+    await page.fill("[name=title]","Casa en la marina de 150 m²");
     await page.fill("[name=pin]","21.17, -86.81");
     await page.press("[name=pin]","Enter");
     assert.equal(await page.evaluate(()=>window.write),undefined);
     await page.selectOption("[name=precision]","exact");
     await page.click("[data-edit-form] button[type=submit]");
     assert.deepEqual(await page.evaluate(()=>window.write),{url:"/api/admin/properties/private",method:"PUT",
-      body:{savePrivately:true,preserveImages:true,expectedUpdatedAt:"v1",locationPrecision:"exact",latitude:21.17,longitude:-86.81}});
+      body:{savePrivately:true,preserveImages:true,expectedUpdatedAt:"v1",title:"Casa en la marina de 150 m²",locationPrecision:"exact",latitude:21.17,longitude:-86.81}});
   } finally {await browser.close();}
 });
 
