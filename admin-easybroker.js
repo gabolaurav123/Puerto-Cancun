@@ -159,6 +159,7 @@
     const tr = (es, en) => ctx.lang === "en" ? en : es;
     const statusLabel = code => labels[code] ? tr(...labels[code]) : code;
     let data = null, page = 1, view = "ready", busy = false;
+    let pendingReview = null;
     const selected = new Map(), offersById = new Map();
     let focusProperty = ctx.focusProperty;
     const q = selector => host.querySelector(selector);
@@ -260,10 +261,13 @@
     function setBusy(value) {
       busy = value;
       host.setAttribute("aria-busy", String(value));
+      const review = q("[data-edit-form]");
       host.querySelectorAll("button, input, select, textarea").forEach(el => {
-        el.disabled = value || (el.hasAttribute("data-locked") || (!!q("[data-edit-form]") && !el.closest("[data-edit-form]")));
+        // Allow navigation during a read, but keep the panel locked during writes.
+        if (el.closest(".eb-views")) el.disabled = value && !pendingReview;
+        else el.disabled = value || el.hasAttribute("data-locked") || (!!review && !review.contains(el));
       });
-      if (!value && !q("[data-edit-form]")) {
+      if (!value && !review) {
         actionButton("sync").disabled = !data?.configured || !!data?.batch?.running;
         actionButton("sync-terms").disabled = actionButton("sync").disabled || !data?.items.length;
         updatePaging();
@@ -466,8 +470,8 @@
       q("[data-filters]").hidden = !all.some(item => inView(item,view));
       const guides = {
         new: tr("Últimos ingresos pendientes, del más reciente al más antiguo. Abrir una ficha no la marca como revisada.","Newest arrivals first. Opening a listing does not mark it as reviewed."),
-        ready: tr("Sin duplicados detectados. «Editar publicación» abre una ficha privada. Puedes guardar los cambios y publicar después.",
-          "No duplicates detected. Edit listing opens a private draft. Save your changes and publish later."),
+        ready: tr("Selecciona las fichas que quieras publicar o edítalas primero en privado.",
+          "Select the listings you want to publish or edit them privately first."),
         list: tr("Aquí están tus borradores privados, las fichas por completar y las desactivadas.",
           "Your private drafts, incomplete listings and disabled listings appear here."),
         active: tr("Estas propiedades ya se ven en tu web. Puedes editar la ficha local o desactivarla.",
@@ -621,13 +625,14 @@
       draw();
     }
     async function editInline(target, item) {
+      pendingReview = target;
       setBusy(true);
       const control = target.querySelector("[data-action=edit], [data-action=source]");
       const before = control.textContent;
       control.textContent = tr("Cargando ficha…","Loading listing…");
       try {
         const result = await ctx.api(itemPath(item),{cache:"no-store"});
-        if (!current()) return;
+        if (!current() || pendingReview !== target) return;
         const sourceOnly = result.linked;
         const listing = sourceOnly ? result.original : result.listing;
         if (!listing) throw new Error(tr("Sincroniza para descargar el detalle.","Sync to download listing details."));
@@ -666,13 +671,17 @@
         const form = target.querySelector("[data-edit-form]");
         form.review = { listing, price, revision:result.revision, sourceOnly };
         showGallery(form, listing, sourceOnly);
+        form.review.initial = JSON.stringify([...new FormData(form)]);
         if (listing.selectionChanged) feedback(tr("EasyBroker quitó una foto. Confirma la nueva selección.","EasyBroker removed a photo. Confirm the new selection."),true);
         form.scrollIntoView({block:"start"});
       } catch(error) {
-        if (current()) { feedback(error.message,true); q("[data-feedback]").scrollIntoView({block:"center"}); }
+        if (current() && pendingReview === target) { feedback(error.message,true); q("[data-feedback]").scrollIntoView({block:"center"}); }
       } finally {
-        control.textContent=before;
-        if (current()) setBusy(false);
+        if (current() && pendingReview === target) {
+          pendingReview = null;
+          control.textContent=before;
+          setBusy(false);
+        }
       }
     }
     function changedFields(form) {
@@ -848,8 +857,29 @@
     }, {signal: controller.signal});
     host.addEventListener("click", async event => {
       const control = event.target.closest("[data-action]");
-      if (!control || busy || !current()) return;
+      if (!control || !current()) return;
       const action = control.dataset.action;
+      if (Object.hasOwn(views,action)) {
+        if ((busy && !pendingReview) || action === view) return;
+        const form = q("[data-edit-form]");
+        if (form && !form.review.sourceOnly && form.review.initial !== JSON.stringify([...new FormData(form)])) {
+          const discard = await ctx.confirmAction(
+            tr("Si cambias de pestaña, se perderán los cambios sin guardar de esta ficha.",
+              "Switching tabs will discard unsaved changes to this listing."),
+            tr("Descartar cambios y continuar","Discard changes and continue"));
+          if (!discard || !current() || busy || !form.isConnected) return;
+        }
+        // Ignore late responses from the previous view, even on a quick round trip.
+        const leavingReview = pendingReview || form;
+        pendingReview = null;
+        selected.clear();
+        view = action;
+        choices(true);
+        showRows();
+        if (leavingReview) { setBusy(false); feedback(""); }
+        return;
+      }
+      if (busy) return;
       if (action === "retry") { open(host,ctx); return; }
       if (action === "review-selection") {
         const target = q("[data-batch-options] select:invalid") || actionButton("publish-selected");
@@ -866,9 +896,8 @@
       if (action==="see-new") {
         selected.clear(); view="new"; choices(true); showRows(); actionButton("new").focus(); return;
       }
-      if (Object.hasOwn(views,action) || action === "clear") {
+      if (action === "clear") {
         selected.clear();
-        if (action !== "clear") view = action;
         choices(true); showRows(); return;
       }
       if (action === "prev" || action === "next") {
