@@ -125,7 +125,8 @@ test("la vista sin contacto elimina todos los campos privados desde el origen", 
   assert.deepEqual(neutralView.images, ["/ext/TestCode123/media/0", "/ext/TestCode123/media/1"]);
 
   const neutralMessage = externalPropertyWhatsappText(neutralView, "https://pic.estate/ext/TestCode123", { includeContact: false });
-  assert.match(neutralMessage, /EXT/u);
+  assert.doesNotMatch(neutralMessage, /EXT|PICK\.STATE|MLS/u);
+  assert.match(neutralMessage, /245 m² · 3 recámaras · 3.5 baños/);
   assert.match(neutralMessage, /https:\/\/pic\.estate\/ext\/TestCode123/);
   assert.doesNotMatch(neutralMessage, /Agente Privado|Inmobiliaria Confidencial|privado@example\.com|998 111 1111/);
 
@@ -134,14 +135,15 @@ test("la vista sin contacto elimina todos los campos privados desde el origen", 
   assert.match(contactMessage, /privado@example\.com/);
 });
 
-test("la presentación privada usa Pick.State, EXT y directivas estrictas de no indexación", () => {
+test("la presentación privada es neutra y usa directivas estrictas de no indexación", () => {
   const neutralView = toExternalProperty(sourceRow, { includePrivate: false, mediaBase: "/ext/TestCode123/media" });
   const neutralHtml = renderExternalPropertyShareHtml(neutralView, {
     shareUrl: "https://pic.estate/ext/TestCode123",
     includeContact: false,
   });
-  assert.match(neutralHtml, /PICK\.STATE/);
-  assert.match(neutralHtml, /EXT · COLABORACIÓN/);
+  assert.doesNotMatch(neutralHtml, /PICK\.STATE|EXT · COLABORACIÓN|EXT-TEST01|Comisión interna/i);
+  assert.match(neutralHtml, /Propiedad compartida/);
+  assert.match(neutralHtml, /TestCode123\/pdf/);
   assert.match(neutralHtml, /noindex,nofollow,noarchive,nosnippet,noimageindex/);
   assert.doesNotMatch(neutralHtml, /Puerto Canc[uú]n Center/i);
   assert.doesNotMatch(neutralHtml, /Agente Privado|Inmobiliaria Confidencial|privado@example\.com|Comisión interna/);
@@ -187,7 +189,8 @@ test("el inventario externo usa almacenamiento, rutas y permisos separados del c
   assert.match(html, /data-admin-section="external-properties"/);
   assert.match(html, /id="externalPropertyForm"/);
   assert.match(html, /id="externalShareModal"/);
-  assert.match(html, /name="includeContact" value="false" checked/);
+  assert.doesNotMatch(html, /name="includeContact" value="true"/);
+  assert.match(html, /id="externalSharePdf"/);
   assert.match(app, /function renderExternalProperties/);
   assert.match(app, /function externalPropertySubmit/);
   assert.match(app, /function externalShareSubmit/);

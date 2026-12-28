@@ -103,7 +103,7 @@ function normalizeExternalPropertyInput(body = {}, { id, images = [] } = {}) {
     error.status = 400;
     throw error;
   }
-  if (!externalContactName && !externalCompany) {
+  if (!externalContactName && !externalCompany && body.originPending !== true) {
     const error = new Error("Agrega el nombre del colega o la empresa de origen.");
     error.status = 400;
     throw error;
@@ -118,6 +118,7 @@ function normalizeExternalPropertyInput(body = {}, { id, images = [] } = {}) {
   const storedImages = safeJsonArray(images).filter(Boolean).slice(0, 60);
   return {
     id,
+    developmentId: text(body.developmentId, 120) || null,
     referenceCode: externalReference(id, body.referenceCode),
     titleEs,
     titleEn,
@@ -168,6 +169,7 @@ function toExternalProperty(row = {}, { includePrivate = true, mediaBase = "" } 
   const base = String(mediaBase || `/media/external-properties/${encodeURIComponent(row.id || "")}`).replace(/\/$/, "");
   const property = {
     id: row.id,
+    developmentId: row.development_id || "",
     referenceCode: row.reference_code || "",
     external: true,
     titleEs: row.title_es || "",
@@ -237,7 +239,7 @@ function formatMoney(value, currency = "USD") {
 }
 
 function locationLabel(property) {
-  return [property.neighborhood, property.zone, property.city, property.state]
+  return [property.neighborhood?.replace(/\s*\(original\)$/i, ""), property.zone, property.city, property.state]
     .filter(Boolean)
     .filter((value, index, values) => values.indexOf(value) === index)
     .join(", ");
@@ -258,19 +260,19 @@ function externalPropertyWhatsappText(property, shareUrl, { includeContact = fal
         contact.email ? `✉️ ${contact.email}` : "",
       ].filter(Boolean)
     : [];
+  const facts = [
+    property.area ? property.area + " m²" : property.lot ? property.lot + " m² de terreno" : "",
+    property.beds ? property.beds + (property.beds === 1 ? " recámara" : " recámaras") : "",
+    property.baths ? property.baths + (property.baths === 1 ? " baño" : " baños") : "",
+  ].filter(Boolean).join(" · ");
   return [
-    "🏷️ *EXT · Propiedad externa de colaboración*",
-    `*${require("./whatsapp-message").titleWithMls(property.titleEs, property.mls)}*`,
-    locationLabel(property) ? `📍 ${locationLabel(property)}` : "",
-    `💰 ${require("./inventory-contract").publicPriceText(property,exchangeRate,"es")}`,
-    property.beds ? `🛏️ ${property.beds} recámara${property.beds === 1 ? "" : "s"}` : "",
-    property.baths ? `🚿 ${property.baths} baño${property.baths === 1 ? "" : "s"}` : "",
-    property.area ? `📐 Construcción: ${property.area} m²` : "",
-    property.lot ? `🌿 Terreno: ${property.lot} m²` : "",
+    "*" + property.titleEs + "*",
+    [property.neighborhood?.replace(/\s*\(original\)$/i, ""),property.zone,property.city].filter(Boolean).join(" · "),
+    facts,
+    (property.operation === "rent" ? "Renta" : "Venta") + " · " + require("./inventory-contract").publicPriceText(property,exchangeRate,"es"),
     ...contactLines,
-    "",
-    `🔗 Ver presentación privada: ${shareUrl}`,
-  ].filter((line) => line !== "").join("\n");
+    "Ver ficha y fotos → " + shareUrl,
+  ].filter(Boolean).join("\n");
 }
 
 function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = false, exchangeRate } = {}) {
@@ -289,56 +291,90 @@ function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = 
   const facts = [
     property.beds ? ["Recámaras", property.beds] : null,
     property.baths ? ["Baños", property.baths] : null,
-    property.parking ? ["Estacionamientos", property.parking] : null,
+    property.parking ? [property.parking === 1 ? "Estacionamiento" : "Estacionamientos", property.parking] : null,
     property.area ? ["Construcción", `${property.area} m²`] : null,
     property.lot ? ["Terreno", `${property.lot} m²`] : null,
-    property.type ? ["Tipo", property.type] : null,
-    ["Operación", property.operation === "rent" ? "Renta" : "Venta"],
+    property.type && !(property.titleEs || "").toLowerCase().includes(property.type.toLowerCase()) ? ["Tipo", property.type] : null,
+
   ].filter(Boolean);
   const imageMarkup = property.images.length
     ? `<section class="gallery" aria-label="Fotografías de la propiedad">
-        <div class="gallery-stage">${property.images.map((src, index) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(property.imageMetadata?.[index]?.descriptionEs || `${property.titleEs}, fotografía ${index + 1}`)}" ${index ? "hidden" : ""} data-gallery-image="${index}" />`).join("")}</div>
-        ${property.images.length > 1 ? `<div class="gallery-controls"><button type="button" data-gallery-prev aria-label="Fotografía anterior">‹</button><span><b data-gallery-current>1</b> / ${property.images.length}</span><button type="button" data-gallery-next aria-label="Fotografía siguiente">›</button></div><div class="gallery-thumbs">${property.images.map((src, index) => `<button type="button" data-gallery-thumb="${index}" class="${index === 0 ? "active" : ""}" aria-label="Ver fotografía ${index + 1}"><img src="${escapeHtml(src)}" alt="" /></button>`).join("")}</div>` : ""}
+        <div class="gallery-stage">${property.images.map((src, index) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(property.imageMetadata?.[index]?.descriptionEs || `${property.titleEs}, fotografía ${index + 1}`)}" ${index ? "hidden" : ""} loading="${index ? "lazy" : "eager"}" data-gallery-image="${index}" />`).join("")}</div>
+        ${property.images.length > 1 ? `<div class="gallery-controls"><button type="button" data-gallery-prev aria-label="Fotografía anterior">‹</button><span><b data-gallery-current>1</b> / ${property.images.length}</span><button type="button" data-gallery-next aria-label="Fotografía siguiente">›</button></div><div class="gallery-thumbs">${property.images.map((src, index) => `<button type="button" data-gallery-thumb="${index}" class="${index === 0 ? "active" : ""}" aria-label="Ver fotografía ${index + 1}"><img src="${escapeHtml(src)}" alt="" loading="lazy" /></button>`).join("")}</div>` : ""}
       </section>`
     : "";
   const contactMarkup = includeContact && contactRows.length
     ? `<section class="contact"><div><span class="section-label">CONTACTO AUTORIZADO</span><h2>Datos del colaborador</h2></div><dl>${contactRows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl><div class="contact-actions">${whatsappNumber ? `<a href="https://wa.me/${escapeHtml(whatsappNumber)}" rel="nofollow noopener">Abrir WhatsApp</a>` : ""}${contact.email ? `<a href="mailto:${escapeHtml(contact.email)}" rel="nofollow">Enviar correo</a>` : ""}</div></section>`
     : "";
   const ogImage = property.image ? `<meta property="og:image" content="${escapeHtml(property.image)}"><meta property="og:image:alt" content="${escapeHtml(imageDescription)}">` : "";
+  const pdfLink = shareUrl ? `<a href="${escapeHtml(shareUrl)}/pdf" download="Propiedad-compartida.pdf"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Descargar PDF</a>` : "";
+  const groups = [["Características",property.features],["Amenidades",property.amenities]]
+    .filter(([,list]) => list?.length)
+    .map(([heading,list]) => `<section><h2>${heading}</h2><ul>${list.map(item=>`<li>${escapeHtml(item)}</li>`).join("")}</ul></section>`).join("");
+  const operation = property.operation === "rent" ? "En renta" : "En venta";
   return `<!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
-  <meta name="referrer" content="no-referrer">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="${escapeHtml(`EXT · ${property.titleEs}`)}">
-  <meta property="og:description" content="${escapeHtml(`${price} · ${location || property.type}`)}">
-  <meta property="og:url" content="${escapeHtml(shareUrl)}">
-  ${ogImage}
-  <title>${escapeHtml(`EXT · ${property.titleEs} | Pick.State`)}</title>
-  <style>
-    :root{--ink:#063b46;--teal:#006678;--gold:#c49a35;--paper:#f3f7f6;--line:#d5e2e0;--muted:#5d7478}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Arial,sans-serif}a{color:inherit}.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px max(20px,calc((100vw - 1120px)/2));background:#042f38;color:#fff;border-bottom:3px solid var(--gold)}.brand{font:700 1.05rem Georgia,serif;letter-spacing:.04em}.ext{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid #e8c96d;color:#ffe39a;font-size:.78rem;font-weight:800}.shell{width:min(1120px,100%);margin:auto;padding:clamp(18px,4vw,42px)}.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr);gap:clamp(24px,4vw,54px);align-items:start}.gallery{min-width:0}.gallery-stage{position:relative;aspect-ratio:4/3;overflow:hidden;background:#dfe8e6}.gallery-stage img{width:100%;height:100%;object-fit:contain}.gallery-controls{display:flex;align-items:center;justify-content:space-between;margin-top:10px}.gallery-controls button{width:42px;height:42px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:1.5rem;cursor:pointer}.gallery-thumbs{display:grid;grid-auto-flow:column;grid-auto-columns:76px;gap:8px;overflow-x:auto;padding:10px 0 2px}.gallery-thumbs button{aspect-ratio:1;border:2px solid transparent;padding:0;background:#fff;cursor:pointer}.gallery-thumbs button.active{border-color:var(--gold)}.gallery-thumbs img{width:100%;height:100%;object-fit:cover}.summary{padding-top:8px}.section-label{display:block;color:#956c14;font-size:.73rem;font-weight:800}.summary h1{margin:10px 0 12px;font:700 clamp(2rem,5vw,3.5rem)/1.04 Georgia,serif;overflow-wrap:anywhere}.location{margin:0 0 22px;color:var(--muted)}.price{display:block;margin-bottom:24px;color:var(--teal);font:700 clamp(1.65rem,4vw,2.35rem) Georgia,serif}.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}.facts div{padding:13px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:#fff}.facts dt{color:var(--muted);font-size:.74rem;text-transform:uppercase}.facts dd{margin:3px 0 0;font-weight:700}.map-link{display:inline-flex;margin-top:16px;font-weight:700;text-decoration-thickness:2px;text-underline-offset:4px}.content{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.42fr);gap:32px;margin-top:44px}.copy,.contact{padding:clamp(22px,4vw,38px);background:#fff;border-top:3px solid var(--gold)}h2{margin:6px 0 16px;font:700 clamp(1.55rem,3vw,2.15rem) Georgia,serif}.copy p{white-space:pre-line}.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.pills span{padding:7px 10px;border:1px solid var(--line);background:var(--paper);font-size:.86rem}.contact dl{margin:0}.contact dl div{padding:10px 0;border-bottom:1px solid var(--line)}.contact dt{font-size:.75rem;color:var(--muted);text-transform:uppercase}.contact dd{margin:2px 0 0;font-weight:700;overflow-wrap:anywhere}.contact-actions{display:grid;gap:8px;margin-top:18px}.contact-actions a{display:flex;min-height:44px;align-items:center;justify-content:center;border:1px solid var(--teal);background:var(--teal);color:#fff;font-weight:700;text-decoration:none}.notice{margin-top:28px;padding:18px;border:1px solid var(--line);color:var(--muted);font-size:.86rem}.footer{padding:28px 20px;text-align:center;background:#042f38;color:#d9e6e5;font-size:.82rem}@media(max-width:760px){.hero,.content{grid-template-columns:1fr}.shell{padding:16px}.summary h1{font-size:clamp(2rem,11vw,2.75rem)}.gallery-stage{aspect-ratio:1}.content{margin-top:28px}.contact{order:-1}.topbar{padding:14px 16px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
-  .hero:has(.summary:only-child),.content:has(.copy:only-child){grid-template-columns:minmax(0,1fr)}
-  .gallery-note{color:var(--muted);margin:0 0 16px}
-  </style>
-</head>
-<body>
-  <header class="topbar"><strong class="brand">PICK.STATE</strong><span class="ext">EXT · COLABORACIÓN</span></header>
-  <main class="shell">
-    <section class="hero">${imageMarkup}<div class="summary"><span class="section-label">SELECCIÓN INMOBILIARIA EXTERNA</span><h1>${escapeHtml(property.titleEs)}</h1><p class="location">${escapeHtml(location || property.address || "Ubicación por confirmar")}</p><strong class="price">${escapeHtml(price)}</strong>${imageMarkup ? "" : '<p class="gallery-note">Fotografías por confirmar con el colaborador.</p>'}<dl class="facts">${facts.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl></div></section>
-    <section class="content"><article class="copy"><span class="section-label">INFORMACIÓN DE LA PROPIEDAD</span><h2>Descripción y características</h2><p>${escapeHtml(property.descriptionEs || "Información detallada disponible previa confirmación.")}</p>${property.additionalInformation ? `<p>${escapeHtml(property.additionalInformation)}</p>` : ""}${property.features.length || property.amenities.length ? `<div class="pills">${[...property.features, ...property.amenities].map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>` : ""}</article>${contactMarkup}</section>
-    <p class="notice"><strong>EXT:</strong> esta opción pertenece a un colaborador externo. Disponibilidad, condiciones y datos deben confirmarse antes de cualquier operación.</p>
-  </main>
-  <footer class="footer">PICK.STATE · Presentación privada para colaboración inmobiliaria</footer>
-  <script>(()=>{const images=[...document.querySelectorAll('[data-gallery-image]')];const thumbs=[...document.querySelectorAll('[data-gallery-thumb]')];const current=document.querySelector('[data-gallery-current]');let index=0;function show(next){if(!images.length)return;index=(next+images.length)%images.length;images.forEach((image,i)=>image.hidden=i!==index);thumbs.forEach((thumb,i)=>thumb.classList.toggle('active',i===index));if(current)current.textContent=String(index+1)}document.querySelector('[data-gallery-prev]')?.addEventListener('click',()=>show(index-1));document.querySelector('[data-gallery-next]')?.addEventListener('click',()=>show(index+1));thumbs.forEach((thumb)=>thumb.addEventListener('click',()=>show(Number(thumb.dataset.galleryThumb))));})();</script>
-</body>
-</html>`;
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
+<meta name="referrer" content="no-referrer"><link rel="icon" href="data:,">
+<title>Propiedad compartida · ${escapeHtml(property.titleEs)}</title>
+<meta property="og:title" content="Propiedad compartida">
+<meta property="og:description" content="${escapeHtml([property.titleEs,price,location].filter(Boolean).join(' · '))}">${ogImage}
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f7f4;color:#183333;font:16px/1.58 system-ui,sans-serif;overflow-wrap:anywhere}
+main,header{max-width:1160px;width:91%;margin:auto}header,header a,.gallery-controls,.gallery-controls button,.contact-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:22px 0 19px;border-bottom:1px solid #cdd6d1;font-weight:650}header a,.contact-actions a{background:#183f40;color:white;border-radius:10px;text-decoration:none;padding:12px 18px;font-size:14px}
+a:focus-visible,button:focus-visible{outline:3px solid #b79053;outline-offset:3px}
+.hero{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);gap:4%;align-items:center;margin:30px 0}
+.gallery{position:relative;min-width:0}.gallery-stage{background:#e7ece8;border-radius:16px;overflow:hidden;aspect-ratio:4/3;touch-action:pan-y}
+.gallery-stage img{width:100%;height:100%;object-fit:contain}.gallery-controls{position:absolute;top:0;left:0;right:0;aspect-ratio:4/3;pointer-events:none;padding:0 12px;justify-content:space-between}
+button{cursor:pointer;border:0;padding:0}.gallery-controls button,.gallery-controls span{pointer-events:auto;background:#132828d6;border:1px solid #fff8;color:white;border-radius:50%;width:44px;height:44px;justify-content:center;font:30px/1 system-ui;padding-bottom:5px}
+.gallery-controls span{position:absolute;right:14px;bottom:12px;width:auto;height:auto;border-radius:26px;font:13px system-ui;padding:6px 12px}
+.gallery-thumbs{display:flex;gap:8px;overflow:auto;padding:10px 3px}.gallery-thumbs button{width:74px;flex:none;background:none;border-radius:9px;border:2px solid transparent;padding:2px}.gallery-thumbs img{width:100%;aspect-ratio:1.46;object-fit:cover;display:block;border-radius:5px}.gallery-thumbs .active{border-color:#34685c}
+h1,h2{font-family:Georgia,serif;font-weight:normal;letter-spacing:-.025em;line-height:1.1;margin:12px 0 16px}h1{font-size:clamp(32px,3.1vw,48px);text-wrap:balance}h2{font-size:28px}
+.kicker,dt{color:#536660;font-size:14px}.kicker{letter-spacing:.16em;text-transform:uppercase;font-size:12px;font-weight:700;color:#78603a}
+.price{display:block;font-size:clamp(22px,2vw,29px);letter-spacing:-.025em;margin-top:16px}.place{margin:0;color:#50605c}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0 0}dl div{border-top:1px solid #cdd6d1;padding-top:9px}dd{margin:0;font-size:18px;font-weight:600}
+.details{background:white;border:1px solid #dde4df;padding:clamp(18px,3vw,40px);border-radius:18px;margin:0 0 36px}
+.details p{white-space:pre-line;max-width:85ch}.details section{border-top:1px solid #dde4df;margin-top:22px;padding-top:14px}ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px 30px;list-style:none;margin:0;padding:0}li{display:flex;gap:10px}li:before{content:"";background:#b2955c;flex:none;width:6px;height:6px;border-radius:50%;margin-top:10px}
+.contact-actions{justify-content:start;margin-top:10px}.hero>*:only-child{grid-column:1/-1}
+@media(max-width:800px){.hero{display:flex;flex-direction:column;align-items:stretch;gap:14px;margin:18px 0 24px}.gallery-thumbs button{width:58px}.gallery-thumbs{gap:5px;padding-bottom:2px}header{padding:12px 0;font-size:14px;line-height:1.25}header a{white-space:nowrap;font-size:13px;padding:12px 10px;gap:6px}h1{margin:8px 0 10px;font-size:30px}.price{margin-top:8px}dl{margin-top:12px;gap:12px}.details{font-size:15px}h2{font-size:24px}}
+@media print{header a,.gallery-thumbs,.gallery-controls{display:none}.details{break-inside:avoid}body{background:white}}
+</style>
+</head><body><header><span>Propiedad compartida</span>${pdfLink}</header>
+<main><div class="hero">${imageMarkup}<div><span class="kicker">${operation}</span>
+<h1>${escapeHtml(property.titleEs)}</h1><p class="place">${escapeHtml(location)}</p>
+<strong class="price">${escapeHtml(price)}</strong>
+<dl>${facts.map(([label,value])=>`<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
+</div></div>
+${property.descriptionEs || property.additionalInformation || groups || contactMarkup ? `<article class="details">
+${property.descriptionEs ? `<h2>Sobre la propiedad</h2><p>${escapeHtml(property.descriptionEs)}</p>` : ""}
+${property.additionalInformation ? `<p>${escapeHtml(property.additionalInformation)}</p>` : ""}${groups}${contactMarkup}</article>` : ""}
+</main>
+<script>
+const pictures=[...document.querySelectorAll('[data-gallery-image]')],thumbs=[...document.querySelectorAll('[data-gallery-thumb]')],stage=document.querySelector('.gallery-stage');
+let current=0,start;
+function show(index){
+ if(!thumbs.length)return;
+ current=(index+pictures.length)%pictures.length;
+ pictures.forEach((image,i)=>{image.hidden=i!==current;thumbs[i].classList.toggle('active',i===current);thumbs[i].setAttribute('aria-current',String(i===current))});
+ document.querySelector('[data-gallery-current]').textContent=current+1;
+ const thumb=thumbs[current],list=thumb.parentElement;
+ list.scrollLeft=thumb.offsetLeft-(list.clientWidth-thumb.offsetWidth)/2;
+}
+thumbs.forEach((button,i)=>button.onclick=()=>show(i));
+document.querySelector('[data-gallery-prev]')?.addEventListener('click',()=>show(current-1));
+document.querySelector('[data-gallery-next]')?.addEventListener('click',()=>show(current+1));
+stage?.addEventListener('touchstart',e=>start=e.touches[0],{passive:true});
+stage?.addEventListener('touchend',e=>{if(!start)return;const t=e.changedTouches[0],dx=start.clientX-t.clientX;if(Math.abs(dx)>44 && Math.abs(dx)>Math.abs(start.clientY-t.clientY))show(current+Math.sign(dx));start=null});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(current+1);if(e.key==='ArrowLeft')show(current-1)});
+</script></body></html>`;
 }
 
 module.exports = {
   EXTERNAL_PROPERTY_STATUSES,
+  locationLabel,
   externalPropertyWhatsappText,
   normalizeExternalPropertyInput,
   normalizeImageMetadata,

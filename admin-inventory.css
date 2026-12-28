@@ -649,6 +649,10 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
   #easyBrokerPanel [data-row-actions] { grid-template-columns:minmax(0,1fr); }
   #easyBrokerPanel .eb-views button { font-size:.8rem; }
 }
+#externalPropertyForm .external-origin label.check-row {display:flex;align-items:center;gap:8px;min-height:40px}
+#externalPropertyForm .external-origin label.check-row input {flex:none;margin:0;width:20px;height:20px}
+#externalPropertyForm .external-combo label {margin:0;align-self:end}
+#externalPropertyForm .external-combo input {width:100%;min-width:0}
 /* External listings share the site's inventory layout. Keep optional fields folded on entry. */
 #adminExternalPropertiesCard .external-module-heading { gap: 12px; align-items: start; margin-bottom: 1rem; }
 #adminExternalPropertiesCard .external-module-heading h2 { margin: 0 0 .3rem; }
@@ -886,4 +890,25 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
   .inventory-map .im-pages {display:grid;grid-template-columns:1fr 1fr;text-align:center;}
   .inventory-map .im-pages output {grid-column:1/-1;grid-row:1;}
   .inventory-map .im-head button {min-height:44px}
+}
+
+/* External listings use in-page results instead of browser address history. */
+#adminExternalPropertiesCard .external-places {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.external-combo {position:relative;min-width:0;display:grid;gap:6px}
+.external-combo [role=listbox] {margin:0;border:1px solid var(--line);border-radius:10px;max-height:min(265px,38dvh);overflow-y:auto;overscroll-behavior:contain;background:white;padding:5px;box-shadow:0 8px 20px #07313b12}
+.external-combo [role=option] {display:grid;align-content:center;padding:9px 12px;min-height:44px;cursor:pointer;font-weight:650;font-size:.9rem;color:var(--blue-950);border-radius:7px}
+.external-combo small {display:block;font-size:.8rem;color:var(--muted);font-weight:500}
+.external-combo [role=listbox]>small {padding:12px}
+.external-combo [role=option]:is(:hover,[aria-selected=true]) {background:#e9f3f1;box-shadow:inset 3px 0 var(--blue-900)}
+#externalShareModal .external-share-modal {width:min(94vw,610px);max-height:91dvh;overflow:auto}
+#externalShareModal h2 {font-size:clamp(1.55rem,4vw,2.3rem);padding-right:28px}
+#externalShareResult:not([hidden]) {display:grid;gap:12px;min-width:0}
+#externalShareSummary {white-space:pre-line;overflow-wrap:anywhere;line-height:1.65;margin:0;background:#f2f8f7;border-radius:12px;padding:14px}
+#externalShareUrl {width:100%;font-size:.9rem}
+.external-delivery {display:flex;flex-wrap:wrap;gap:8px}
+.external-delivery :is(a,button) {flex:1 1 auto;min-height:46px;justify-content:center;font-size:.84rem;padding-inline:10px;text-decoration:none}
+#externalShareWhatsapp {color:white;background:#105e48}
+@media(max-width:720px){
+  #adminExternalPropertiesCard #externalPropertyForm .external-form-section > .form-row {grid-template-columns:minmax(0,1fr)}
+  .external-delivery :is(a,button){flex-basis:100%}
 }

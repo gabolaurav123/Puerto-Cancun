@@ -695,3 +695,49 @@ test(
     }
   }
 );
+
+test("a matching sale only blocks the sale, including mixed offers and deferred draft checks", () => {
+  const sale = {id:"sale",mls:"2015",title_es:detail.title,zone:"Puerto Cancun",status:"active",operation:"sale"};
+  const rental = {...sale,id:"rental",operation:"rent"};
+  const summary = summaryOf({...detail,internal_id:"2015",operations:[
+    {type:"sale",amount:19000000,currency:"MXN"},{type:"rental",amount:80000,currency:"MXN"}]});
+  const entry = {source_id:summary.id,summary,decision:"pending",source_available:true};
+  const [mixed] = assemble([entry],[sale]);
+  assert.equal(mixed.duplicate,null);
+  assert.deepEqual(mixed.operationOptions.map(o=>o.compatible),[false,true]);
+  assert.equal(assemble([entry],[sale],summary.id)[0].operationOptions[0].duplicate,true);
+  assert.equal(assemble([entry],[rental])[0].operationOptions[0].compatible,true);
+  assert.equal(assemble([entry],[sale,rental])[0].status,"duplicate");
+  const single = {...entry,summary:{...summary,operation:"rent",operationOptions:summary.operationOptions.slice(1)}};
+  assert.equal(assemble([single],[sale])[0].status,"pending");
+  assert.equal(assemble([single],[rental])[0].duplicate.id,rental.id);
+  const local = {...entry,property_id:"draft"};
+  const draft = {...rental,id:"draft",mls:"PCC-9",status:"draft"};
+  assert.equal(assemble([local],[sale,draft])[0].duplicate,null);
+  assert.equal(assemble([local],[sale,rental,draft])[0].duplicate.id,"rental");
+});
+
+test("a native sale and an imported rental can coexist without weakening same-offer protection", {skip:!dbUrl}, async()=>{
+  assert.ok(["127.0.0.1","localhost"].includes(new URL(dbUrl).hostname));
+  const db=new Pool({connectionString:dbUrl,max:1});
+  try {
+    await db.query("BEGIN");
+    // Keep these fixtures separate from any existing tables.
+    const temp="ops_"+randomUUID().replace(/-/g,"");
+    await db.query("CREATE SCHEMA "+temp+"; SET LOCAL search_path="+temp);
+    await db.query("CREATE TABLE properties(id text PRIMARY KEY, title_es text, zone text, neighborhood text, mls text, status text, is_public boolean, operation text, publication_section text DEFAULT 'properties', idempotency_key text, updated_at timestamptz)");
+    await migration.up(db);
+    await db.query("INSERT INTO properties(id,mls,status,is_public,operation) VALUES ('original','2015','active',true,'sale')");
+    await db.query("INSERT INTO easybroker_items(source_id,summary,decision,source_available) VALUES ('EB-X001','{\"internalId\":\"2015\"}','active',true)");
+    await db.query("INSERT INTO properties(id,mls,status,is_public,operation,idempotency_key) VALUES ('second','PCC-302','active',true,'rent','easybroker:EB-X001')");
+    await db.query("UPDATE easybroker_items SET property_id='second'");
+    await db.query("UPDATE properties SET title_es='Actualizada' WHERE id='original'");
+    assert.equal((await db.query("SELECT id FROM properties WHERE is_public")).rowCount,2);
+    await db.query("UPDATE properties SET operation='rent' WHERE id='original'");
+    assert.deepEqual((await db.query("SELECT id FROM properties WHERE is_public")).rows,[{id:"original"}]);
+    await assert.rejects(db.query("UPDATE properties SET is_public=true,status='active' WHERE id='second'"),{code:"PCE01"});
+  } finally {
+    await db.query("ROLLBACK");
+    await db.end();
+  }
+});

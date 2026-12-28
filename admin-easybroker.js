@@ -347,7 +347,7 @@
       const kind = offer.type === "sale" ? tr("Venta","Sale") : offer.type === "temporary_rental" ? tr("Renta temporal","Short-term rental") : tr("Renta","Rental");
       const period = {daily:tr("día","day"),weekly:tr("semana","week"),monthly:tr("mes","month"),yearly:tr("año","year")}[offer.period];
       const price = offer.price != null && Number(offer.price)>0 ? `${offer.currency} ${Number(offer.price).toLocaleString(locale)}` : tr("Precio a consultar","Price on request");
-      return [kind, price + (offer.unit === "sqm" ? "/m²" : "") + (period ? "/"+period : ""), !offer.compatible && tr("Requiere revisión","Needs review")].filter(Boolean).join(" · ");
+      return [kind, price + (offer.unit === "sqm" ? "/m²" : "") + (period ? "/"+period : ""), offer.duplicate ? tr("Ya registrada","Already listed") : !offer.compatible && tr("Requiere revisión","Needs review")].filter(Boolean).join(" · ");
     }
     function matchNote(item) {
       const other = item.duplicate;
