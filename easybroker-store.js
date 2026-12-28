@@ -50,7 +50,7 @@ function assemble(rows, locals, matchUntil) {
   }
   const inventory = locals
     .filter((p) => !owners.has(p.id) && p.status !== "archived")
-    .map((p) => ({ id: p.id, title: p.title_es, mls: p.mls, places: [p.zone, p.neighborhood], ...comparison(p) }));
+    .map((p) => ({ id: p.id, title: p.title_es, mls: p.mls, operation: p.operation, places: [p.zone, p.neighborhood], ...comparison(p) }));
   const byCode = new Map();
   const byTitle = new Map();
   function index(item) {
@@ -62,12 +62,12 @@ function assemble(rows, locals, matchUntil) {
     if (!byTitle.has(title)) byTitle.set(title, []);
     byTitle.get(title).push(item);
   }
-  function match(item) {
+  function match(item, operation) {
     const candidates = [
       ...(byCode.get(code(item.id)) || []),
       ...(byCode.get(code(item.internalId)) || []),
       ...(byTitle.get(norm(item.title)) || []),
-    ].filter(Boolean);
+    ].filter(c => c && (!operation || !["rent", "sale"].includes(c.operation) || c.operation === operation));
     // A legacy MLS can have more than one owner. Prefer the matching offer
     // for the side-by-side comparison, but never relax the code guard.
     const score = c => Number(item.price>0 && c.price===item.price && item.currency===c.currency) +
@@ -115,16 +115,34 @@ function assemble(rows, locals, matchUntil) {
     const resolved = distinct && source.title===distinct.original && source.location===distinct.location &&
       record.title===distinct.title;
     const identities = [resolved ? {...source,title:record.title} : source,record,effective];
-    const matches = identities.map(match);
-    const duplicate = matches.find(m => m?.kind === "code") || matches.find(Boolean) || null;
-    if (row.source_id === matchUntil) return [{id:row.source_id, duplicate}];
+    // Compare each offer separately. An existing sale does not occupy the
+    // rental. A linked local draft always uses its actual operation.
+    const byOperation = new Map();
+    function conflict(operation) {
+      if (!byOperation.has(operation)) {
+        const hits = identities.map(identity => match(identity, operation));
+        byOperation.set(operation, hits.find(m => m?.kind === "code") || hits.find(Boolean) || null);
+      }
+      return byOperation.get(operation);
+    }
+    const operationOf = op => op.type === "sale" ? "sale" :
+      ["rental", "temporary_rental"].includes(op.type) ? "rent" : "";
+    const offers = record.operationOptions || [];
+    const types = own ? [own.operation] : [...new Set(offers.filter(o => o.compatible).map(operationOf))];
+    if (!types.length) types.push(record.operation);
+    const available = types.filter(type => !conflict(type));
+    const duplicate = available.length ? null : types.map(conflict).find(hit => hit?.kind === "code") || conflict(types[0]);
+    if (!own) record.operationOptions = offers.map(o => o.compatible && conflict(operationOf(o))
+      ? {...o, compatible:false, duplicate:true} : o);
+    if (row.source_id === matchUntil) return [{id:row.source_id, duplicate, operationOptions:record.operationOptions}];
     const published = own?.is_public && ["active", "featured"].includes(own.status);
     let status = row.decision;
     if (status !== "removed" && duplicate && status !== "disabled") status = "duplicate";
     else if (status === "active" && (!row.source_available || !published)) status = "disabled";
     if (row.source_available && !duplicate && !["removed", "disabled"].includes(status)) {
-      for (const candidate of identities) {
+      for (const candidate of identities) for (const operation of available) {
         index({
+          operation,
           id: own?.id || row.source_id,
           title: candidate.title,
           sourceId: row.source_id,
@@ -237,18 +255,23 @@ async function inventory(db, comparison = false) {
 // Use the same ordering, overrides, title + area matching and linked owners as
 // the inbox. Never move every gallery, description and private note over the
 // database connection while holding the write lock for a single draft.
-async function checkDraftDuplicate(db, id) {
+function checkOffer(item, operationKey) {
+  if (item.duplicate || (!item.propertyId && item.operationOptions?.some(o => o.key === operationKey && o.duplicate)))
+    throw fail(409, "Ya existe una ficha para esta operación. Revisa la venta o la renta seleccionada.");
+}
+
+async function checkDraftDuplicate(db, id, operationKey) {
   const rows = await db.query(`SELECT source_id, property_id, decision, source_available, first_imported_at,
       summary - ARRAY['detail','imageUrl'] AS summary,
       overrides - ARRAY['description','amenities','photoKeys','_draftPhotoKeys','_independentLocation'] AS overrides
     FROM easybroker_items
     WHERE source_id=$1 OR property_id IS NOT NULL
       OR (source_available AND decision NOT IN ('removed','disabled'))`, [id]);
-  const locals = await db.query(`SELECT id,title_es,zone,neighborhood,mls,status,is_public
+  const locals = await db.query(`SELECT id,title_es,zone,neighborhood,mls,status,is_public,operation
     FROM properties WHERE publication_section='properties'`);
   const [item] = assemble(rows.rows, locals.rows, id);
   if (!item) throw fail(409,"La ficha cambió. Actualiza el inventario.");
-  if (item.duplicate) throw fail(409,"Esta propiedad ya existe en el inventario.");
+  checkOffer(item, operationKey);
 }
 
 async function transaction(pool, callback, openingEditor = false) {
@@ -746,10 +769,10 @@ function registerRoutes(
         throw fail(409, "La ficha cambió durante la importación. Revisa la selección antes de publicar.");
       // Serialize against edits to the inventory as well as parallel imports.
       await db.query("LOCK TABLE properties IN SHARE ROW EXCLUSIVE MODE");
-      if (deferPhotos) await checkDraftDuplicate(db, id);
+      if (deferPhotos) await checkDraftDuplicate(db, id, operationKey);
       else {
         const checked = (await inventory(db)).find(i => i.id === id);
-        if (checked.duplicate) throw fail(409, "Esta propiedad ya existe en el inventario.");
+        checkOffer(checked, operationKey);
         if (job && (!checked.readyForPublication || (row.property_id && checked.batchRevision!==revision)))
           throw fail(409,"La ficha cambió después de seleccionarla. Revisa la selección antes de publicar.");
       }
@@ -758,6 +781,12 @@ function registerRoutes(
       if (!propertyId) {
         const input = staged ? listingInputFromSummary(row.summary, row.overrides, [], operationKey) :
           listingInput(detail, row.overrides, photos, operationKey);
+        // Keep the provider MLS on the source. Let the normal registry allocate
+        // a unique local MLS when the other transaction already owns that code.
+        if (input.mls && (await db.query(
+          "SELECT 1 FROM properties WHERE upper(btrim(mls))=upper(btrim($1)) AND operation<>$2 LIMIT 1",
+          [input.mls, input.operation]
+        )).rowCount) input.mls = "";
         const photoKeys = deferPhotos ? selectPhotos(row.summary,row.overrides).map(p=>p.key) : [];
         if (draft) Object.assign(input, {status:"draft", isPublic:false});
         if (opening) opening.stage = "draft";

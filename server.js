@@ -1695,7 +1695,7 @@ const PROPERTY_SUMMARY_COLUMNS = `
 `;
 
 const EXTERNAL_PROPERTY_COLUMNS = `
-  ep.id, ep.reference_code, ep.title_es, ep.title_en, ep.type, ep.operation, ep.state, ep.city, ep.zone,
+  ep.id, ep.development_id, ep.reference_code, ep.title_es, ep.title_en, ep.type, ep.operation, ep.state, ep.city, ep.zone,
   ep.neighborhood, ep.address, ep.latitude, ep.longitude, ep.map_place, ep.location_precision,
   ep.google_maps_url, ep.price_currency, ep.price_amount, ep.price_unit, ep.beds, ep.baths, ep.parking,
   ep.area, ep.lot, ep.features, ep.amenities, ep.keywords, ep.image_metadata, ep.description_es,
@@ -1706,6 +1706,7 @@ const EXTERNAL_PROPERTY_COLUMNS = `
 `;
 
 const EXTERNAL_PROPERTY_WRITE_COLUMNS = [
+  "development_id",
   "reference_code", "title_es", "title_en", "type", "operation", "state", "city", "zone", "neighborhood",
   "address", "latitude", "longitude", "map_place", "location_precision", "google_maps_url", "price_currency",
   "price_amount", "price_unit", "beds", "baths", "parking", "area", "lot", "features", "amenities", "keywords",
@@ -1716,7 +1717,7 @@ const EXTERNAL_PROPERTY_WRITE_COLUMNS = [
 
 function externalPropertyWriteValues(property) {
   return [
-    property.referenceCode, property.titleEs, property.titleEn, property.type, property.operation, property.state,
+    property.developmentId, property.referenceCode, property.titleEs, property.titleEn, property.type, property.operation, property.state,
     property.city, property.zone, property.neighborhood, property.address, property.latitude, property.longitude,
     property.mapPlace, property.locationPrecision, property.googleMapsUrl, property.currency, property.price,
     property.priceUnit, property.beds, property.baths, property.parking, property.area, property.lot,
@@ -1726,6 +1727,15 @@ function externalPropertyWriteValues(property) {
     property.externalContactName, property.externalCompany, property.externalPhone, property.externalWhatsapp,
     property.externalEmail || null, property.internalNotes, property.externalAdditionalInfo,
   ];
+}
+
+async function checkExternalDevelopment(client, property) {
+  if (!property.developmentId) return;
+  const result = await client.query(
+    "SELECT 1 FROM properties WHERE id=$1 AND publication_section='developments' AND status<>'archived'",
+    [property.developmentId]
+  );
+  if (!result.rowCount) throw Object.assign(new Error("Revisa el desarrollo seleccionado."), {status:400});
 }
 
 async function getExternalPropertySummary(id, client = { query }) {
@@ -3419,6 +3429,18 @@ async function initDatabase() {
       async up(db) { await db.query(require("./db/easybroker-match")); },
     });
     await runMigration(client, {
+      id: "20261228-separate-offer-guards",
+      description: "Validar duplicados de venta y renta por separado",
+      async up(db) { await db.query(require("./db/easybroker-visibility")); },
+    });
+    await runMigration(client, {
+      id: "20261228-external-development",
+      description: "Vincular el desarrollo de una ficha externa privada",
+      async up(db) {
+        await db.query("ALTER TABLE external_properties ADD COLUMN IF NOT EXISTS development_id TEXT REFERENCES properties(id) ON DELETE SET NULL");
+      },
+    });
+    await runMigration(client, {
       id: "20261126-guest-approval-status",
       description: "Admitir la aprobación de un anuncio sin registro",
       up: db => db.query(`ALTER TABLE guest_sale_requests DROP CONSTRAINT IF EXISTS guest_sale_requests_status_check,
@@ -3450,7 +3472,7 @@ app.use((req, res, next) => {
   }
   res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
   const allowedSharePath = /^\/f\/[A-Za-z0-9_-]{8,80}$/.test(req.path)
-    || /^\/ext\/[A-Za-z0-9_-]{8,80}(?:\/media\/(?:[0-9]|1[0-9]))?$/.test(req.path);
+    || /^\/ext\/[A-Za-z0-9_-]{8,80}(?:\/media\/(?:[0-9]|[1-5][0-9])|\/pdf)?$/.test(req.path);
   if (["GET", "HEAD"].includes(req.method) && allowedSharePath) {
     next();
     return;
@@ -4711,6 +4733,7 @@ app.post("/api/admin/external-properties", requireRole("admin"), async (req, res
     const id = uuid("external-property");
     const images = parseExternalUploadedImages(safeBody, [], id);
     const property = normalizeExternalPropertyInput(safeBody, { id, images });
+    await checkExternalDevelopment(client, property);
     const writeValues = externalPropertyWriteValues(property);
     const columns = ["id", ...EXTERNAL_PROPERTY_WRITE_COLUMNS, "created_by", "updated_by", "idempotency_key"];
     const values = [property.id, ...writeValues, req.session.user.id, req.session.user.id, idempotencyKey || null];
@@ -4753,6 +4776,7 @@ app.put("/api/admin/external-properties/:id", requireRole("admin"), async (req, 
     if (safeBody.imageMetadata === undefined) safeBody.imageMetadata = current.image_metadata;
     const images = parseExternalUploadedImages(safeBody, mergeLegacyImages(current.images, current.image), req.params.id);
     const property = normalizeExternalPropertyInput(safeBody, { id: req.params.id, images });
+    await checkExternalDevelopment(client, property);
     const writeValues = externalPropertyWriteValues(property);
     const assignments = EXTERNAL_PROPERTY_WRITE_COLUMNS.map((column, index) => `${column} = $${index + 2}`);
     const updatedByIndex = writeValues.length + 2;
@@ -4850,12 +4874,12 @@ app.post("/api/admin/external-properties/:id/duplicate", requireRole("admin"), a
          latitude, longitude, map_place, location_precision, google_maps_url, price_currency, price_amount,
          price_unit, beds, baths, parking, area, lot, features, amenities, keywords, image, images, image_metadata,
          description_es, description_en, additional_information, status, external_contact_name, external_company,
-         external_phone, external_whatsapp, external_email, internal_notes, external_additional_info, created_by, updated_by)
+         external_phone, external_whatsapp, external_email, internal_notes, external_additional_info, development_id, created_by, updated_by)
        SELECT $2, $3, title_es || ' (copia)', title_en, type, operation, state, city, zone, neighborhood, address,
          latitude, longitude, map_place, location_precision, google_maps_url, price_currency, price_amount,
          price_unit, beds, baths, parking, area, lot, features, amenities, keywords, image, images, image_metadata,
          description_es, description_en, additional_information, 'draft', external_contact_name, external_company,
-         external_phone, external_whatsapp, external_email, internal_notes, external_additional_info, $4, $4
+         external_phone, external_whatsapp, external_email, internal_notes, external_additional_info, development_id, $4, $4
        FROM external_properties WHERE id = $1
        RETURNING id`,
       [req.params.id, id, referenceCode, req.session.user.id]
@@ -4868,7 +4892,7 @@ app.post("/api/admin/external-properties/:id/duplicate", requireRole("admin"), a
 
 app.post("/api/admin/external-properties/:id/share", requireRole("admin"), async (req, res, next) => {
   try {
-    const includeContact = req.body?.includeContact === true || req.body?.includeContact === "true";
+    const includeContact = false; // New external shares are always neutral.
     const row = await getExternalPropertySummary(req.params.id);
     if (!row || row.status === "archived") {
       res.status(404).json({ error: "Publicación externa no encontrada o eliminada." });
@@ -4910,6 +4934,7 @@ app.post("/api/admin/external-properties/:id/share", requireRole("admin"), async
     const message = externalPropertyWhatsappText(property, shareUrl, { includeContact,exchangeRate:exchangeRateService.getSnapshot() });
     res.json({
       shareUrl,
+      pdfUrl: shareUrl + "/pdf",
       expiresAt: shareLink.rows[0].expires_at,
       includeContact,
       message,
@@ -10360,6 +10385,28 @@ app.get("/ext/:code/media/:index", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+app.get("/ext/:code/pdf", async (req, res, next) => {
+  try {
+    const {code} = req.params;
+    res.set({
+      "Cache-Control":"private, no-store",
+      "X-Robots-Tag":"noindex, nofollow, noarchive, nosnippet, noimageindex",
+      "Referrer-Policy":"no-referrer",
+      "X-Content-Type-Options":"nosniff",
+    });
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(code)) return res.status(404).end();
+    const result = await query(
+      `SELECT ep.* FROM external_property_share_links link JOIN external_properties ep ON ep.id=link.external_property_id
+       WHERE link.code=$1 AND link.is_active AND link.expires_at>NOW() AND ep.status<>'archived'`, [code]);
+    const row = result.rows[0];
+    if (!row) return res.status(410).type("text/plain").send("El enlace ya no está disponible.");
+    const listing = toExternalProperty(row, {includePrivate:false});
+    const images = row.images?.length ? row.images : [row.image].filter(Boolean);
+    const pdf = await require("./external-property-pdf").renderExternalPdf(listing, images, decodeDataImage);
+    res.attachment("Propiedad-compartida.pdf").type("application/pdf").send(pdf);
+  } catch (error) { next(error); }
 });
 
 app.get("/ext/:code", async (req, res, next) => {

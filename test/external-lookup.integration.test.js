@@ -44,6 +44,22 @@ test("external properties require staff access and an exact keyword or MLS to su
     const preview = await call(previewPath);
     assert.match(preview.headers.get("x-robots-tag"), /noindex/);
     assert.match(await preview.text(), new RegExp(title));
+    const link = await (await call(endpoint + "/" + property.id + "/share","POST",{includeContact:true})).json();
+    assert.equal(link.includeContact,false);
+    const shared = await fetch(base + new URL(link.shareUrl).pathname);
+    assert.equal(shared.status,200);
+    const page=await shared.text();
+    assert.match(page,/Propiedad compartida/);
+    for(const internal of [reference,keyword,"Nota confidencial","Origen privado de prueba"]) {
+      assert.ok(!page.includes(internal));
+      assert.ok(!link.message.includes(internal));
+    }
+    const pdf = await fetch(base + new URL(link.pdfUrl).pathname);
+    assert.equal(pdf.status,200);
+    assert.match(pdf.headers.get("cache-control"),/no-store/);
+    assert.match(pdf.headers.get("x-robots-tag"),/noindex/);
+    assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,4).toString(),"%PDF");
+    assert.equal((await fetch(base + "/ext/invalidqa0000001/pdf")).status,410);
     assert.equal((await fetch(base + previewPath)).status, 401);
     for (const path of ["/api/catalog?q=" + reference, "/sitemap.xml", "/propiedades?q=" + reference]) {
       const publicResponse = await fetch(base + path);

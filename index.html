@@ -2293,7 +2293,19 @@
                 <div class="form-row">
                   <label><span data-i18n="stateField">Estado</span><input name="state" data-location-select="state" autocomplete="address-level1" required /></label>
                   <label><span data-i18n="cityField">Ciudad / municipio</span><input name="city" data-location-select="city" autocomplete="address-level2" required /></label>
-                  <label><span data-i18n="filterZone">Zona</span><input name="zone" data-location-select="zone" autocomplete="address-level3" required /></label>
+                </div>
+                <div class="form-row external-places">
+                  <div class="external-combo">
+                    <label for="externalZone" data-i18n="filterZone">Zona</label>
+                    <input name="zone" id="externalZone" maxlength="160" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="externalZoneList" autocomplete="off" required />
+                    <div id="externalZoneList" role="listbox" hidden></div>
+                  </div>
+                  <div class="external-combo">
+                    <label for="externalDevelopment" data-i18n="externalDevelopment">Desarrollo (opcional)</label>
+                    <input id="externalDevelopment" name="neighborhood" maxlength="160" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="externalDevelopmentList" autocomplete="off" />
+                    <input type="hidden" name="developmentId" />
+                    <div id="externalDevelopmentList" role="listbox" hidden></div>
+                  </div>
                 </div>
                 <div class="form-row">
                   <label><span data-i18n="currency">Moneda</span><select name="currency"><option value="USD">USD</option><option value="MXN">MXN</option></select></label>
@@ -2304,6 +2316,7 @@
               <fieldset class="external-form-section external-origin">
                 <legend data-i18n="externalOrigin">Origen y búsqueda privada</legend>
                 <p data-i18n="externalOriginHelp">Indica el nombre del agente o de su empresa.</p>
+                <label class="check-row"><input name="originPending" type="checkbox" /><span data-i18n="externalPending">Origen por confirmar</span></label>
                 <div class="form-row">
                   <label><span data-i18n="externalAgent">Agente</span><input name="externalContactName" maxlength="180" /></label>
                   <label><span data-i18n="externalCompany">Inmobiliaria</span><input name="externalCompany" maxlength="180" /></label>
@@ -2317,7 +2330,7 @@
                 <summary data-i18n="externalMapSection">Dirección y mapa</summary>
                 <div class="external-group-body">
                 <div class="form-row">
-                  <label><span data-i18n="externalNeighborhood">Colonia / desarrollo</span><input name="neighborhood" data-location-select="neighborhood" autocomplete="address-line2" /></label>
+
                   <label><span data-i18n="address">Dirección</span><input name="address" maxlength="300" autocomplete="street-address" /></label>
                 </div>
                 <div class="map-picker" data-map-picker>
@@ -3004,15 +3017,18 @@
         <p id="externalSharePropertyTitle"></p>
         <form id="externalShareForm" class="stacked-form">
           <input name="propertyId" type="hidden" />
-          <fieldset class="external-share-options">
-            <legend data-i18n="externalVisible">¿Qué datos podrá ver el cliente?</legend>
-            <label><input type="radio" name="includeContact" value="false" checked /><span><i data-lucide="shield-check"></i><b data-i18n="externalNoContact">Sin datos de contacto</b><small data-i18n="externalNoContactHelp">Comparte únicamente la información confirmada de la propiedad.</small></span></label>
-            <label><input type="radio" name="includeContact" value="true" /><span><i data-lucide="contact"></i><b data-i18n="externalWithContact">Con datos de contacto</b><small data-i18n="externalWithContactHelp">Incluye nombre, empresa, teléfono, WhatsApp y correo del colaborador.</small></span></label>
-          </fieldset>
-          <p class="external-share-security"><i data-lucide="lock-keyhole"></i><span data-i18n="externalSharePolicy">El enlace vence en 7 días, no aparece en Google y siempre muestra la identificación EXT.</span></p>
-          <button class="primary-button external-whatsapp-button" type="submit"><i data-lucide="message-circle"></i><span data-i18n="externalPrepareMessage">Preparar en WhatsApp</span></button>
+          <p class="external-share-security"><i data-lucide="lock-keyhole"></i><span data-i18n="externalSharePolicy">Solo quien tenga el enlace podrá ver la ficha durante 7 días. Sin contactos ni notas internas.</span></p>
+          <div id="externalShareResult" hidden>
+            <p id="externalShareSummary" dir="auto"></p>
+            <input id="externalShareUrl" aria-label="Enlace privado" readonly />
+            <div class="external-delivery">
+              <button type="button" class="ghost-button" id="externalShareCopy"><i data-lucide="copy"></i><span data-i18n="externalCopyLink">Copiar enlace</span></button>
+              <a id="externalSharePdf" class="ghost-button" rel="noreferrer" download="Propiedad-compartida.pdf"><i data-lucide="download"></i><span data-i18n="externalPdf">Descargar PDF</span></a>
+              <a id="externalShareWhatsapp" class="primary-button" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle"></i>WhatsApp</a>
+            </div>
+          </div>
+          <button class="primary-button" type="submit" hidden data-i18n="externalPrepareMessage">Volver a intentar</button>
           <p class="form-message" id="externalShareMessage" aria-live="polite"></p>
-          <a class="mini-button primary pdf-share-fallback" id="externalShareFallback" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir WhatsApp de nuevo</a>
         </form>
       </section>
     </div>

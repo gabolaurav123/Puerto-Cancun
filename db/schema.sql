@@ -564,6 +564,7 @@ CREATE INDEX IF NOT EXISTS idx_document_share_links_expires ON document_share_li
 
 CREATE TABLE IF NOT EXISTS external_properties (
   id TEXT PRIMARY KEY,
+  development_id TEXT REFERENCES properties(id) ON DELETE SET NULL,
   reference_code TEXT NOT NULL UNIQUE,
   title_es TEXT NOT NULL,
   title_en TEXT NOT NULL DEFAULT '',
