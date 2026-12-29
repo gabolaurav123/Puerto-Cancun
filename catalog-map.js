@@ -8,7 +8,7 @@
   const instances = new WeakMap();
   const active = new Set();
   const loaders = new WeakMap();
-  const listingLocations = new WeakMap();
+  const listingLocations = (typeof window !== "undefined" && window.PccSheetLocations) || new WeakMap();
   const ASSETS = {
     css: "/assets/leaflet-1.9.4/leaflet.css",
     js: "/assets/leaflet-1.9.4/leaflet.js",
@@ -791,6 +791,19 @@
       return controller;
     });
   }
+  // Use the same controller on server-rendered sheets and dynamically inserted
+  // listings. A slow catalog bundle must not delay the map or create a second one.
+  function earlyLocationScript() {
+    return `<script>(() => {
+      const listingLocations = window.PccSheetLocations ||= new WeakMap();
+      const locationZoom = ${locationZoom.toString()};
+      ${number.toString()}
+      ${satelliteUrl.toString()}
+      ${mountListingLocationMaps.toString()}
+      mountListingLocationMaps(document);
+    })();</script>`;
+  }
+
   function hide(root) { instances.get(root)?.hide(); }
   function dispose(root) {
     if (root) {
@@ -802,5 +815,5 @@
   }
 
   return { mount, open: mount, hide, dispose, prepareItems, clusterItems, serializeBounds, openStreetMapEmbed, loadLeaflet, mountListingLocationMaps,
-    pinSymbol, DEFAULT_TILES, ATTRIBUTION, installSatelliteControl, satelliteUrl, locationZoom };
+    pinSymbol, DEFAULT_TILES, ATTRIBUTION, installSatelliteControl, satelliteUrl, locationZoom, earlyLocationScript };
 });

@@ -323,6 +323,8 @@ function resolvePublicLocation(property = {}, { lang = "es", directory = {}, pro
 function bindSheetReturn() {
   const back = document.querySelector("[data-sheet-back], [data-return-catalog]");
   if (!back) return false;
+  if (back.hasAttribute("data-return-bound")) return false;
+  back.setAttribute("data-return-bound", "");
   const branded = back.hasAttribute("data-return-catalog");
   const key = "sheet-navigation";
   const here = location.pathname;
@@ -336,7 +338,7 @@ function bindSheetReturn() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) || "null");
     sessionStorage.removeItem(key);
-    if (saved?.to === here && historyType === "navigate" && Date.now() - saved.time < 60000 &&
+    if (saved?.to === here && historyType === "navigate" && performance.timeOrigin - saved.time < 60000 &&
         (!previous || !saved.entry || previous.key === saved.entry)) {
       from = saved.from;
       history.replaceState({ ...history.state, sheetFrom: from }, "");
@@ -365,7 +367,7 @@ function bindSheetReturn() {
     const path = new URL(previous.url).pathname;
     if (/^\/ext\/[\w-]+$/.test(path)) from = "property";
     else if (path === "/d") from = "directory";
-    else if (/^\/d\/[\w-]+$/.test(path)) from = "project";
+    else if (inDirectory && /^\/d\/[\w-]+$/.test(path)) from = "project";
   }
   if (!from || history.length < 2 || (nav && !nav.canGoBack)) return false;
   const label = from === "property" ? (english ? "Back to property" : "Volver a la propiedad")

@@ -154,6 +154,43 @@ test("browser: linked sheets return to the source without exposing the private l
   await direct.goto(links.url);
   assert.equal(await direct.locator("a.sheet-back").getAttribute("href"),"/d");
   assert.equal(await direct.locator("header .directory").isVisible(),false);
+  await direct.locator("a.jump").click();
+  assert.equal(direct.url(), links.url);
+  await direct.locator("iframe.pcc-satellite").waitFor();
+  assert.equal(await direct.locator('script[src*="catalog-map"]').count(),0);
+});
+
+test("browser: navigate branded listings before the app loads, then reuse the same satellite frame", {
+  skip: process.env.PCC_LAYOUT_BROWSER !== "1", timeout: 45000,
+}, async t => {
+  const { renderPropertyPage } = require("../seo-pages");
+  const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+  const browser = await chromium.launch({ headless:true, executablePath:process.env.PCC_LAYOUT_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const url = siteUrl + "/propiedades/unidad";
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  for (const lang of ["es", "en"]) {
+    await page.route("**/*", route => {
+      if (!route.request().url().startsWith(siteUrl)) return route.abort();
+      const data = route.request().url() === url ? unit : project;
+      const { html } = renderPropertyPage(data,lang,[],{},directory);
+      return route.fulfill({contentType:"text/html",body:`<!doctype html><html lang="${lang}"><body>${html}</body></html>`});
+    });
+    await page.goto(url);
+    await page.locator(".listing-development a").first().click();
+    const button = page.locator("button.sheet-back");
+    assert.match(await button.innerText(), lang === "en" ? /Back to property/ : /Volver a la propiedad/);
+    await page.locator("[data-location-canvas]").scrollIntoViewIfNeeded();
+    const frame = await page.locator("iframe.pcc-satellite").elementHandle();
+    await page.addScriptTag({path:require.resolve("../catalog-map")});
+    assert.equal(await frame.evaluate(element => window.PccCatalogMap.mountListingLocationMaps(document)[0].map === element),true);
+    await button.click();
+    await page.waitForURL(url);
+    await page.unrouteAll();
+  }
+  assert.deepEqual(errors, []);
 });
 
 test("a linked property with eight photos and a full list of amenities fits on two sheets",async()=>{

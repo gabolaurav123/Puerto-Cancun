@@ -1346,7 +1346,9 @@ function renderPropertyPage(property, lang = "es", similar = [], directory = {},
     <section class="property-page-information">${hiddenBlocks.has("description") || !description ? "" : `<section class="property-description-section"><h2>${developmentMode ? (english ? "About this community" : "Sobre el desarrollo") : (english ? "Property details" : "Detalles de la propiedad")}</h2>
       <div class="property-long-description">${String(description || "").split(/\n+/).map(part => part.trim()).filter(Boolean).map(part => `<p>${escapeHtml(part)}</p>`).join("")}</div>
     </section>`}${amenities}${exchangeInquiry}</section></div>${images.length && !hiddenBlocks.has("gallery") ? galleryModal : ""}${relatedContent}`;
-  return { page, html: pageShell(page, content, heading) };
+  const backScript = `<script>(${require("./public-listing-details").bindSheetReturn.toString()})();</script>`;
+  const mapScript = mapSection.includes("data-location-canvas") ? require("./catalog-map").earlyLocationScript() : "";
+  return { page, html: pageShell(page, content + mapScript, heading + backScript) };
 }
 
 function renderPropertyHead(property, baseUrl = DEFAULT_SITE_URL, lang = "es", exchangeRate) {

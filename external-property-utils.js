@@ -354,6 +354,7 @@ function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = 
 <style>${styles}</style>
 </head><body class="${project ? "project" : "unit"}">
 <header>${nav}</header>
+<script>(${bindSheetReturn.toString()})();</script>
 <main>
   <div class="hero${count ? "" : " without-image"}">
     ${imageMarkup}
@@ -373,11 +374,9 @@ function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = 
   ${about || groups || contactMarkup ? `<div class="content"><article class="copy">${about}${groups ? `<div class="groups">${groups}</div>` : ""}</article>${contactMarkup}</div>` : ""}
   ${locationMap ? `<div id="ubicacion">${locationMap}</div>` : ""}
 </main>
-${locationMap ? '<script src="/catalog-map.js?v=satellite-2"></script><script>window.PccCatalogMap?.mountListingLocationMaps(document)</script>' : ""}
-<script>
-(${bindSheetReturn.toString()})();
-${count ? `(${bindGallery.toString()})();` : ""}
-</script></body></html>`;
+${count ? `<script>(${bindGallery.toString()})();</script>` : ""}
+${locationMap ? require("./catalog-map").earlyLocationScript() : ""}
+</body></html>`;
 }
 module.exports = {
   EXTERNAL_PROPERTY_STATUSES,
