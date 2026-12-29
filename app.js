@@ -2309,6 +2309,7 @@ function sortedProperties(properties) {
 }
 
 function restoreCatalogBackLink() {
+  if (window.PccPublicListingDetails?.bindSheetReturn?.()) return;
   const back = document.querySelector("[data-return-catalog]");
   if (!back || !document.referrer) return;
   const previous = new URL(document.referrer);

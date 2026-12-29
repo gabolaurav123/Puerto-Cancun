@@ -105,11 +105,15 @@ body[data-page="seo"] .property-page-heading {
 .property-video-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; font-weight: 600; font-size: .9rem; }
 .property-page-layout { gap: 32px; }
 .property-page-layout .public-location-section { margin-top: 0; padding-top: 24px; }
+.property-page-navigation .sheet-back { background: none; border: 0; padding: 0; box-shadow: none; min-height: 44px; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
+.property-page-navigation .sheet-back:hover { text-decoration: underline; text-underline-offset: 4px; }
 .public-location-section h2 { margin: 0 0 10px; font-size: clamp(1.35rem, 2.2vw, 1.75rem); }
 .public-location-section :is(.public-location-summary, .public-location-address) { margin: 0 0 6px; line-height: 1.55; }
 .public-location-section .public-location-precision { margin: 12px 0 4px; font-size: .8rem; font-weight: 650; }
 .public-location-section .public-location-notice { max-width: 72ch; margin: 0 0 14px; color: var(--muted); font-size: .85rem; line-height: 1.55; }
 .public-location-section .public-location-canvas { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.public-location-section .pcc-map-detail { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 6px; font-size: .9rem; font-weight: 700; text-underline-offset: 4px; }
+.public-location-section [data-location-canvas][hidden], .public-location-status:empty { display:none; }
 .property-page-information :is(h2,h3) { margin-top: 0; }
 .property-page-information p { max-width: 78ch; line-height: 1.7; }
 .property-page-information,

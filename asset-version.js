@@ -9,7 +9,7 @@ const RUNTIME_FILES = Object.freeze([
   "admin-inventory-ui.js", "admin-inventory-map.js", "admin-inventory.css", "admin-quality-query.js",
   "admin-easybroker.js", "admin-portal-directory.js", "portal-directory.js", "portal-directory-store.js",
   "easybroker-client.js", "easybroker-store.js", "easybroker-tracking.js", "easybroker-batches.js", "db/easybroker-visibility.js",
-  "external-property-pdf.js", "shared-developments.js",
+  "external-property-pdf.js", "shared-developments.js", "shared-sheet.css", "shared-sheet.js",
   "ai-prompts.js", "app.js", "asset-version.js", "auth-utils.js",
   "assets/holiday-ornaments-v1.svg", "assets/holiday-star-v1.svg",
   "blog-list-view.js", "local-news.js", "catalog-directory.js", "catalog-assistant.js", "catalog-map.js", "catalog-search.js", "catalog-ui.js",

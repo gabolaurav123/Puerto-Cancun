@@ -118,6 +118,44 @@ test("the unbranded directory excludes listings and private projects, including 
   for (const path of [url,url+"/foto/0"]) assert.equal((await fetch(base+path)).status,404);
 });
 
+test("browser: linked sheets return to the source without exposing the private link", {
+  skip: process.env.PCC_LAYOUT_BROWSER !== "1", timeout: 45000,
+}, async t => {
+  const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+  const browser = await chromium.launch({ headless:true, executablePath:process.env.PCC_LAYOUT_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const links = developmentLinks(external, directory, { ...neutral, external:true });
+  const source = shareOrigin + "/ext/privateToken1234";
+  const html = renderExternalPropertyShareHtml({ ...external, images:["/first","/second"] }, { links });
+  const detail = renderExternalPropertyShareHtml(project, {project:true, mapHtml:links.mapHtml});
+  await context.route("**/*", route => {
+    const url = route.request().url();
+    if (url === source || url === links.url) return route.fulfill({contentType:"text/html",body:url === source ? html : detail});
+    return route.abort();
+  });
+  for (const width of [360,768,1440]) {
+    const page = await context.newPage();
+    await page.setViewportSize({ width,height:844 });
+    await page.goto(source);
+    await page.locator("a.view-project").click();
+    await page.waitForURL(links.url);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.equal(await page.locator("button.sheet-back").innerText(), "← Volver a la propiedad");
+    assert.doesNotMatch(await page.content(), /privateToken1234/);
+    assert.equal(await page.locator("header .directory").isVisible(), true);
+    await page.locator("a.jump").click();
+    await page.reload();
+    await page.locator("button.sheet-back").click();
+    await page.waitForURL(source);
+    await page.close();
+  }
+  const direct = await context.newPage();
+  await direct.goto(links.url);
+  assert.equal(await direct.locator("a.sheet-back").getAttribute("href"),"/d");
+  assert.equal(await direct.locator("header .directory").isVisible(),false);
+});
+
 test("a linked property with eight photos and a full list of amenities fits on two sheets",async()=>{
   const links=developmentLinks(external,directory,{...neutral,external:true});
   const image=await sharp({create:{width:160,height:110,channels:3,background:"#224455"}}).jpeg().toBuffer();
