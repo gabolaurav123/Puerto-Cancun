@@ -117,3 +117,20 @@ test("the unbranded directory excludes listings and private projects, including 
   records[0]={...project,status:"draft"};
   for (const path of [url,url+"/foto/0"]) assert.equal((await fetch(base+path)).status,404);
 });
+
+test("a linked property with eight photos and a full list of amenities fits on two sheets",async()=>{
+  const links=developmentLinks(external,directory,{...neutral,external:true});
+  const image=await sharp({create:{width:160,height:110,channels:3,background:"#224455"}}).jpeg().toBuffer();
+  const listing={
+    ...external, area:150,beds:2,baths:2,parking:1,
+    descriptionEs:"Habitaciones amplias, sala, comedor, cocina y área de servicio. ".repeat(4),
+    additionalInformation:"Se entrega sin muebles. Se admite una oferta.",
+    features:["Terraza","Sin muebles","Vista al mar"],
+    amenities:["Piscina","Cancha","Parque infantil","Jardín","Gimnasio","Salón de usos múltiples para los residentes","Seguridad","Elevador","Spa","Terraza"],
+  };
+  const pdf=await renderExternalPdf(listing,Array(8).fill(image),buffer=>({buffer}),links);
+  const content=pdf.toString("latin1");
+  assert.equal(content.match(/\/Type \/Page\b/g)?.length,2);
+  assert.equal(content.match(/\/Subtype \/Image\b/g)?.length,8);
+  assert.ok(content.includes(links.url));
+});

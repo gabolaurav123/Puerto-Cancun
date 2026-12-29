@@ -63,17 +63,38 @@ async function renderExternalPdf(p, images, decode, links) {
     }
     y+=6;
   }
-  async function photo(i,left,top,w,h) {
+  function inputPhoto(i) {
     const input=decode(images[i])?.buffer;
     if(!input) throw new Error("No se pudo leer una foto de la ficha.");
+    return input;
+  }
+  async function photo(i,left,top,w,h,input=inputPhoto(i)) {
     const data=await sharp(input).rotate().resize({width:Math.round(2.6*w),height:Math.round(2.6*h),fit:"inside",withoutEnlargement:true})
       .flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();
     doc.save().roundedRect(left,top,w,h,6).fill("#eff3f0").restore();
     doc.image(data,left,top,{fit:[w,h],align:"center",valign:"center"});
   }
   next(p.operation==="rent"?"En renta":"En venta");
-  const coverHeight=links?.url ? 246 : 277;
-  if(images.length) { await photo(0,x,y,width,coverHeight); y+=18+coverHeight; }
+  let start=0;
+  if(links?.url && images.length>=2) {
+    // Keep the first two views intact and reserve room for the linked project and amenities.
+    const inputs=[inputPhoto(0),inputPhoto(1)];
+    const ratios=await Promise.all(inputs.map(async input=>{
+      const meta=await sharp(input).metadata();
+      return meta.orientation>=5 ? meta.height/meta.width : meta.width/meta.height;
+    }));
+    const available=width-10;
+    const h=Math.min(194,available/(ratios[0]+ratios[1]));
+    const firstWidth=available*ratios[0]/(ratios[0]+ratios[1]);
+    await photo(0,x,y,firstWidth,h,inputs[0]);
+    await photo(1,x+firstWidth+10,y,available-firstWidth,h,inputs[1]);
+    start=2;
+    y+=h+18;
+  } else if(images.length) {
+    const h=links?.url ? 210 : 277;
+    await photo(start++,x,y,width,h);
+    y+=h+18;
+  }
   for(const [value,size,font,color] of [
     [p.titleEs,24,"Times-Bold",ink],
     [locationLabel(links?.name ? {...p,neighborhood:""} : p),11,"Helvetica",muted],
@@ -123,21 +144,22 @@ async function renderExternalPdf(p, images, decode, links) {
     }
     y+=8;
   }
-  // A few lines overflowing the cover must not consume a whole page on their own.
-  let start=1;
-  if (page>1 && y<bottom-210 && images.length>1) {
-    y+=12;
-    await photo(start++,x,y,width,bottom-y);
-  }
+  // When the description runs over, start the gallery below it on that same page.
+  let continuing=page>1 && y<=bottom-224;
   for(;start<images.length;) {
-    next("Galería");
+    if (continuing) y+=12;
+    else next("Galería");
+    continuing=false;
     const remaining=images.length-start;
-    if (remaining%2) {
-      const height=remaining===1 ? 600 : remaining===3 ? 370 : 224;
+    const available=bottom-y;
+    const wide=remaining===1 || (remaining%2 && available>=370);
+    const rows=Math.min(wide ? 3 : 4,Math.floor(remaining/2),Math.floor((available-(wide ? 190 : 0))/150));
+    if (wide) {
+      const height=Math.min(remaining===1 ? 600 : remaining===3 ? 370 : 224,available-rows*150);
       await photo(start++,x,y,width,height);
       y+=height+10;
     }
-    const rows=Math.min(4, (images.length-start)/2, y>66 ? 3 : 4);
+    if (!rows) continue;
     const height=Math.min(300,(bottom-y+10)/rows-10);
     for(let r=0;r<rows;r++){
       for(let col=0;col<2;col++) await photo(start++,x+col*267,y,256,height);
