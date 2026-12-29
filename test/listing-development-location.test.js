@@ -4,10 +4,43 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const location = require("../listing-development-location");
+const seed = require("../location-catalog").buildLocationSeedOptions();
 
 const master = { id: "master-a", publicationSection: "developments", titleEs: "Edificio A", state: "Quintana Roo", city: "Cancún",
   zone: "Puerto Cancún", neighborhood: "Marina", address: "Calle A 1", latitude: 21.17, longitude: -86.8,
   locationPrecision: "exact", mapPlace: "Edificio A", catalogData: { locationId: "puerto-cancun" } };
+
+test("suggestions stay in the chosen city even when that city is not in the catalog", () => {
+  const mexico = {state:"Ciudad de México", city:"CDMX", zone:"Cuauhtémoc, Ciudad de México"};
+  const local = {...master, ...mexico, city:"Ciudad de México", zone:"Cuauhtémoc", neighborhood:"Guerrero"};
+  assert.deepEqual(location.placeRows("neighborhood",mexico,seed,[master]),[]);
+  assert.deepEqual(location.placeRows("neighborhood",mexico,seed,[master,local]),[{name:"Guerrero"}]);
+  assert.equal(location.placeName("city","Benito Juárez",mexico),"Benito Juárez");
+  assert.equal(location.placeName("city","Benito Juárez",master),"Cancún");
+  assert.deepEqual(location.projectRows([master],mexico,""),[]);
+});
+
+test("equivalent spellings, catalog aliases and full addresses yield one zone", () => {
+  const rows = location.placeRows("zone",master,seed,[master, {...master,city:"Benito Juárez",zone:"Puerto Cancun, Benito Juárez, Quintana Roo"},
+    {...master,zone:"Zona Hotelera, Benito Juárez, Quintana Roo"}, {...master,zone:"Benito Juárez"}]);
+  assert.deepEqual(rows.filter(row=>/Puerto Canc|Hotelera|Benito|Bonfil/.test(row.name)),[{name:"Puerto Cancún"},{name:"Zona Hotelera"}]);
+  assert.equal(location.placeRows("neighborhood",{},[],[]).length,0);
+});
+
+test("an actual development supersedes a plain neighborhood alias and retains its record id", () => {
+  const parent = {...master,zone:"Zona Hotelera",titleEs:"Bay View Grand Cancún (original)",mls:"PCC-1696",portalAreaId:"zona-hotelera"};
+  const selected = {...parent,zone:"Zona Hotelera, Benito Juárez",titleEs:"Bay View Grand Cancun",developmentData:{id:"dev-2"}};
+  const ctx = {city:"Cancun",zone:"Zona Hotelera Cancún"};
+  const data = [parent,selected,{...parent,status:"archived",titleEs:"Prueba"},{...parent,publicationSection:"properties",titleEs:"Unidad"}];
+  const parents = location.projectRows(data,ctx,"zona-hotelera","dev-2");
+  const rows = location.withNeighborhoods(parents,location.placeRows("neighborhood",ctx,seed));
+  assert.deepEqual(parents.map(row=>row.id),["dev-2"]);
+  for(const query of ["bayview","Cancún bay","pcc 1696","1696 grand"]) {
+    assert.deepEqual(location.searchRows(rows,query).map(row=>row.id),["dev-2"]);
+  }
+  assert.deepEqual(location.projectRows(data,ctx,"puerto-cancun"),[]);
+  assert.ok(!location.placeRows("neighborhood",{},seed,[],"puerto-cancun").some(r=>r.name==="La Amada"));
+});
 
 test("inheritance preserves a unit's location overrides, privacy, prices and gallery", () => {
   const unit = { state: "Yucatán", city: "Mérida", zone: "Centro", address: "Calle propia 2", latitude: 20.97, longitude: -89.62,

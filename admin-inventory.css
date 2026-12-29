@@ -498,7 +498,13 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 #listingForm #listingParentToggle::after { content:""; width:.45rem; height:.45rem; flex:none; transform:rotate(45deg); border:solid currentColor; border-width:0 2px 2px 0; margin-right:.3rem; }
 #listingForm #listingParentToggle[aria-expanded=true]::after { transform:rotate(225deg); }
 #listingForm #listingParentResults { max-height:min(32dvh,18rem); overflow:auto; margin-top:.4rem; }
-#listingForm #listingParentResults button { width:100%; display:block; text-align:left; min-height:44px; padding:.6rem; border:0; background:white; color:inherit; border-radius:5px; overflow-wrap:anywhere; }
+#listingForm #listingParentResults button { width:100%; display:block; text-align:left; min-height:44px; padding:.65rem .75rem; border:0; background:white; color:inherit; border-radius:7px; overflow-wrap:anywhere; font-weight:650; }
+#listingForm #listingParentResults small {display:block;font-size:.8rem;line-height:1.45;font-weight:500;color:#47646a;margin-top:3px}
+#listingForm #listingParentResults > small {padding:10px}
+#listingForm #listingParentToggle, #listingForm #listingParentSearch {font:inherit;font-size:.92rem;color:#073540;min-width:0}
+#listingForm #listingParentToggle[aria-expanded=true] {border-color:#075562;background:#f2f8f7}
+#listingForm #listingParentOptions {border-radius:12px;box-shadow:0 9px 22px #07313b12}
+#listingForm #listingParentResults button:focus-visible {outline-offset:-3px}
 #listingForm #listingParentResults :is(button:hover,button[aria-pressed=true]) { background:#eaf4f1; color:#034651; }
 :is(#listingForm,#easyBrokerPanel) .eb-terms { margin:.5rem 0; min-width:0; }
 :is(#listingForm,#easyBrokerPanel) .eb-terms summary { font-size:.86rem; font-weight:700; cursor:pointer; color:#064c55; line-height:1.5; min-height:44px; padding-block:.65rem; }
@@ -895,11 +901,40 @@ button[data-portal-command="delete-presale"] { color: var(--danger, #923b32); }
 /* External listings use in-page results instead of browser address history. */
 #adminExternalPropertiesCard .external-places {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 .external-combo {position:relative;min-width:0;display:grid;gap:6px}
-.external-combo [role=listbox] {margin:0;border:1px solid var(--line);border-radius:10px;max-height:min(265px,38dvh);overflow-y:auto;overscroll-behavior:contain;background:white;padding:5px;box-shadow:0 8px 20px #07313b12}
-.external-combo [role=option] {display:grid;align-content:center;padding:9px 12px;min-height:44px;cursor:pointer;font-weight:650;font-size:.9rem;color:var(--blue-950);border-radius:7px}
-.external-combo small {display:block;font-size:.8rem;color:var(--muted);font-weight:500}
-.external-combo [role=listbox]>small {padding:12px}
-.external-combo [role=option]:is(:hover,[aria-selected=true]) {background:#e9f3f1;box-shadow:inset 3px 0 var(--blue-900)}
+#listingForm .form-row.listing-places {align-items:start}
+#listingForm .listing-places > label {align-content:start}
+#listingForm #listingLinkedPlace, #externalPropertyForm #externalLinkedPlace {
+  color:#305762;font-size:.8rem;line-height:1.45;font-weight:550;overflow-wrap:anywhere;
+}
+#listingForm [data-property-development-link]:has(#listingDevelopmentLocationStatus:not(:empty)) [data-i18n=listingDevelopmentHelp] {display:none}
+#externalPropertyForm .external-combo input.place-search {font-size:.91rem;font-weight:600;border-radius:.5rem}
+/* Shared geographic suggestions. The fallback on older browsers stays in the field's column. */
+:is(#listingForm,#externalPropertyForm,form) input.place-search[role=combobox] {
+  width:100%;min-width:0;padding-right:2.2rem;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23055562' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='6.5'/%3E%3Cpath d='M15 15l5 5'/%3E%3C/svg%3E");
+  background-position:right .75rem center;background-repeat:no-repeat;
+}
+form .place-options[role=listbox] {
+  box-sizing:border-box;margin:0;padding:5px;width:100%;min-width:0;
+  max-height:min(267px,38dvh);overflow:auto;overscroll-behavior:contain;
+  background:white;color:#073540;border:1px solid #aecac9;border-radius:11px;
+  font:500 .92rem/1.35 Montserrat,system-ui,sans-serif;letter-spacing:normal;
+  box-shadow:0 10px 28px #07313b20,0 2px 6px #07313b0c;
+  scrollbar-width:thin;scrollbar-color:#86aca9 #f4f9f8;touch-action:pan-y;
+}
+form .place-options[popover] {position:fixed;inset:auto;}
+form .place-options[hidden] {display:none;}
+form .place-options [role=option] {
+  display:grid;align-content:center;min-height:44px;padding:9px 12px;cursor:pointer;
+  border-radius:7px;font-size:.9rem;font-weight:650;white-space:normal;overflow-wrap:anywhere;
+}
+form .place-options small {display:block;font-size:.79rem;line-height:1.4;color:#456168;font-weight:500;padding-top:2px}
+form .place-options > small {padding:12px}
+form .place-options [role=option][aria-selected=true] {background:#e5f2f0;box-shadow:inset 3px 0 #075562}
+@media(hover:hover){form .place-options [role=option]:hover {background:#ebf5f4;box-shadow:inset 3px 0 #075562}}
+@media(max-width:700px){
+  form input.place-search[role=combobox], #listingForm #listingParentSearch, #externalPropertyForm .external-combo input.place-search {font-size:16px}
+}
 #externalShareModal .external-share-modal {width:min(94vw,610px);max-height:91dvh;overflow:auto}
 #externalShareModal h2 {font-size:clamp(1.55rem,4vw,2.3rem);padding-right:28px}
 #externalShareResult:not([hidden]) {display:grid;gap:12px;min-width:0}

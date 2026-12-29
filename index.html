@@ -675,7 +675,7 @@
             <input type="hidden" name="flow" value="valuation" />
             <label class="span-2">
               <span data-i18n="zone">Zona</span>
-              <input name="zone" data-location-select="zone" maxlength="140" required />
+              <input name="zone" data-location-select="zone" autocomplete="off" maxlength="140" required />
             </label>
             <details class="valuation-options span-2">
               <summary data-i18n="valuationOptionalDetails">Añadir datos opcionales</summary>
@@ -784,21 +784,21 @@
               <div class="form-row">
                 <label>
                   <span data-i18n="stateField">Estado</span>
-                  <input name="state" data-location-select="state" autocomplete="address-level1" required />
+                  <input name="state" data-location-select="state" autocomplete="off" required />
                 </label>
                 <label>
                   <span data-i18n="cityField">Ciudad / municipio</span>
-                  <input name="city" data-location-select="city" autocomplete="address-level2" required />
+                  <input name="city" data-location-select="city" autocomplete="off" required />
                 </label>
               </div>
               <div class="form-row">
                 <label>
                   <span data-i18n="zone">Zona</span>
-                  <input name="zone" data-location-select="zone" autocomplete="address-level3" required />
+                  <input name="zone" data-location-select="zone" autocomplete="off" required />
                 </label>
                 <label>
                   <span data-i18n="neighborhoodField">Colonia / desarrollo</span>
-                  <input name="neighborhood" data-location-select="neighborhood" autocomplete="address-line2" />
+                  <input name="neighborhood" data-location-select="neighborhood" autocomplete="off" />
                 </label>
                 <label>
                   <span data-i18n="price">Precio</span>
@@ -2291,8 +2291,8 @@
                   <label><span data-i18n="externalAvailability">Disponibilidad</span><select name="status"><option value="available" data-i18n="externalAvailable">Disponible</option><option value="draft" data-i18n="statusDraft">Borrador</option><option value="reserved" data-i18n="externalReserved">Reservada</option><option value="unavailable" data-i18n="externalUnavailable">No disponible</option><option value="sold" data-i18n="statusSold">Vendida</option><option value="rented" data-i18n="statusRented">Rentada</option><option value="archived" data-i18n="statusArchived">Archivada</option></select></label>
                 </div>
                 <div class="form-row">
-                  <label><span data-i18n="stateField">Estado</span><input name="state" data-location-select="state" autocomplete="address-level1" required /></label>
-                  <label><span data-i18n="cityField">Ciudad / municipio</span><input name="city" data-location-select="city" autocomplete="address-level2" required /></label>
+                  <label><span data-i18n="stateField">Estado</span><input name="state" data-location-select="state" autocomplete="off" required /></label>
+                  <label><span data-i18n="cityField">Ciudad / municipio</span><input name="city" data-location-select="city" autocomplete="off" required /></label>
                 </div>
                 <div class="form-row external-places">
                   <div class="external-combo">
@@ -2302,9 +2302,10 @@
                   </div>
                   <div class="external-combo">
                     <label for="externalDevelopment" data-i18n="externalDevelopment">Desarrollo (opcional)</label>
-                    <input id="externalDevelopment" name="neighborhood" maxlength="160" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="externalDevelopmentList" autocomplete="off" />
+                    <input id="externalDevelopment" name="neighborhood" maxlength="160" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="externalDevelopmentList" aria-describedby="externalLinkedPlace" autocomplete="off" />
                     <input type="hidden" name="developmentId" />
                     <div id="externalDevelopmentList" role="listbox" hidden></div>
+                    <small id="externalLinkedPlace" role="status" hidden></small>
                   </div>
                 </div>
                 <div class="form-row">
@@ -2639,21 +2640,22 @@
               <div class="form-row">
                 <label>
                   <span data-i18n="stateField">Estado</span>
-                  <input name="state" data-location-select="state" autocomplete="address-level1" />
+                  <input name="state" data-location-select="state" autocomplete="off" />
                 </label>
                 <label>
                   <span data-i18n="cityField">Ciudad / municipio</span>
-                  <input name="city" data-location-select="city" autocomplete="address-level2" />
+                  <input name="city" data-location-select="city" autocomplete="off" />
                 </label>
               </div>
-              <div class="form-row">
+              <div class="form-row listing-places">
                 <label>
                   <span data-i18n="zone">Zona</span>
-                  <input name="zone" data-location-select="zone" autocomplete="address-level3" />
+                  <input name="zone" data-location-select="zone" autocomplete="off" />
                 </label>
                 <label>
                   <span data-i18n="neighborhoodField">Colonia / desarrollo</span>
-                  <input name="neighborhood" data-location-select="neighborhood" autocomplete="address-line2" />
+                  <input name="neighborhood" data-location-select="neighborhood" autocomplete="off" aria-describedby="listingLinkedPlace" />
+                  <small id="listingLinkedPlace" role="status" hidden></small>
                 </label>
               </div>
               <label>
