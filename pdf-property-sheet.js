@@ -127,10 +127,35 @@ function drawNeutralFooter(document, disclaimer) {
   );
 }
 
-function drawNeutralPropertyPdf(document, { property, images, options }) {
+// Full button hit areas remain usable in mobile PDF readers and downloaded sheets.
+function drawDevelopmentActions(document, links, x, y, width, propertyUrl="") {
+  if (!links?.all) return;
+  const buttons = [
+    propertyUrl && ["Ver propiedad",propertyUrl],
+    links.url && ["Ver desarrollo",links.url],
+    ["Todos los desarrollos",links.all],
+    links.satellite && ["Vista satelital",links.satellite],
+  ].filter(Boolean);
+  if (links.name) {
+    document.font("Helvetica-Bold").fontSize(10).fillColor(COLORS.ink)
+      .text((links.isProject ? "Desarrollo" : "Desarrollo vinculado")+"   ·   "+links.name,x,y,{width,height:14,ellipsis:true});
+  }
+  const gap=7, w=(width-gap*(buttons.length-1))/buttons.length;
+  const top=y+18;
+  buttons.forEach(([title,href],i)=>{
+    const left=x+i*(w+gap), primary=i===0;
+    document.roundedRect(left,top,w,32,5).lineWidth(.8)
+      .fillAndStroke(primary ? COLORS.navy : COLORS.surface,primary ? COLORS.navy : "#aec9c8");
+    document.font("Helvetica-Bold").fontSize(9).fillColor(primary ? COLORS.white : COLORS.navy)
+      .text(title,left,top+11,{width:w,align:"center",lineBreak:false});
+    document.link(left,top,w,32,href);
+  });
+}
+
+function drawNeutralPropertyPdf(document, { property, images, options, links }) {
   document.page.margins.bottom = 10;
   drawNeutralHeader(document, "FICHA NEUTRA DE PROPIEDAD");
-  document.fillColor(COLORS.ink).font("Times-Bold").fontSize(20).text(property.titleEs, 42, 84, {
+  document.fillColor(COLORS.ink).font("Times-Bold").fontSize(18).text(property.titleEs, 42, 84, {
     width: 511,
     height: 46,
     ellipsis: true,
@@ -177,7 +202,7 @@ function drawNeutralPropertyPdf(document, { property, images, options }) {
     Number(property.baths) > 0 ? `${formatNumber(property.baths)} baños` : "",
     Number(property.area) > 0 ? `${formatNumber(property.area)} m² construcción` : "",
     Number(property.lot) > 0 ? `${formatNumber(property.lot)} m² terreno` : "",
-    Number(property.parking) > 0 ? `${formatNumber(property.parking)} estacionamientos` : "",
+    Number(property.parking) > 0 ? `${formatNumber(property.parking)} ${Number(property.parking)===1 ? "estacionamiento" : "estacionamientos"}` : "",
     property.mls ? `MLS# ${property.mls}` : "",
   ].filter(Boolean);
   let pillX = 42;
@@ -206,10 +231,10 @@ function drawNeutralPropertyPdf(document, { property, images, options }) {
     conciseDescription(property.descriptionEs || "Consulta la información completa de esta propiedad.", 980),
     42,
     contentY + 21,
-    { width: 511, height: 105, lineGap: 2.5, ellipsis: true, align: "justify" }
+    { width: 511, height: links ? 94 : 105, lineGap: 2.5, ellipsis: true, align: "justify" }
   );
   const amenities = Array.isArray(property.amenities) ? property.amenities.filter(Boolean) : [];
-  const amenitiesY = contentY + 136;
+  const amenitiesY = contentY + (links ? 124 : 136);
   document.fillColor(COLORS.ink).font("Times-Bold").fontSize(13).text("Amenidades", 42, amenitiesY);
   document.fillColor(COLORS.ink).font("Helvetica").fontSize(8.5).text(
     amenities.length ? amenities.slice(0, 12).map((item) => `• ${item}`).join("     ") : "No se registraron amenidades.",
@@ -217,6 +242,7 @@ function drawNeutralPropertyPdf(document, { property, images, options }) {
     amenitiesY + 21,
     { width: 511, height: 44, lineGap: 4, ellipsis: true }
   );
+  drawDevelopmentActions(document,links,42,686,511);
   drawNeutralFooter(document, options.disclaimer);
 }
 
@@ -237,7 +263,7 @@ function neutralizeProperty(property) {
   return sanitized;
 }
 
-function drawPropertyPdf(document, { property, images = [], propertyUrl, logoPath, businessPhone = contacts[0].display, options = {} }) {
+function drawPropertyPdf(document, { property, images = [], propertyUrl, logoPath, businessPhone = contacts[0].display, options = {}, links }) {
   const branded = options.brandMode !== "neutral";
   const renderedProperty = branded ? property : neutralizeProperty(property);
   const renderedOptions = branded ? options : { ...options, disclaimer: stripBrand(options.disclaimer) };
@@ -248,7 +274,7 @@ function drawPropertyPdf(document, { property, images = [], propertyUrl, logoPat
   document.info.Producer = branded ? "Puerto Cancún Center" : "Generador de ficha de propiedad";
 
   if (!branded) {
-    drawNeutralPropertyPdf(document, { property: renderedProperty, images, options: renderedOptions });
+    drawNeutralPropertyPdf(document, { property: renderedProperty, images, options: renderedOptions, links });
     return;
   }
 
@@ -310,7 +336,7 @@ function drawPropertyPdf(document, { property, images = [], propertyUrl, logoPat
     Number(property.baths) > 0 ? `${formatNumber(property.baths)} baños` : "",
     Number(property.area) > 0 ? `${formatNumber(property.area)} m² construcción` : "",
     Number(property.lot) > 0 ? `${formatNumber(property.lot)} m² terreno` : "",
-    Number(property.parking) > 0 ? `${formatNumber(property.parking)} estacionamientos` : "",
+    Number(property.parking) > 0 ? `${formatNumber(property.parking)} ${Number(property.parking)===1 ? "estacionamiento" : "estacionamientos"}` : "",
     property.mls ? `MLS# ${property.mls}` : "",
   ].filter(Boolean);
   let pillX = 42;
@@ -340,7 +366,9 @@ function drawPropertyPdf(document, { property, images = [], propertyUrl, logoPat
   }
 
   const ctaY = 696;
-  if (branded && propertyUrl) {
+  if (links?.all) {
+    drawDevelopmentActions(document,links,42,685,511,links.isProject ? "" : propertyUrl);
+  } else if (branded && propertyUrl) {
     document.roundedRect(42, ctaY, 250, 38, 3).fill(COLORS.teal);
     document.fillColor(COLORS.white).font("Helvetica-Bold").fontSize(10).text("VER MÁS FOTOS Y DETALLES", 54, ctaY + 14, { width: 226, align: "center", link: propertyUrl, underline: false });
     document.link(42, ctaY, 250, 38, propertyUrl);
@@ -364,4 +392,4 @@ function drawPropertyPdf(document, { property, images = [], propertyUrl, logoPat
   );
 }
 
-module.exports = { drawPropertyPdf, preparePropertyPdfImages, stripBrand, propertyPdfPrice };
+module.exports = { drawPropertyPdf, preparePropertyPdfImages, stripBrand, propertyPdfPrice, drawDevelopmentActions };

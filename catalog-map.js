@@ -17,6 +17,144 @@
   };
   const DEFAULT_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
   const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  // The original 2016 mosaic is the CC BY layer. WMTS orders coordinates as row, column.
+  const SATELLITE_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg";
+  const SATELLITE_CREDIT = 'Sentinel-2 cloudless by <a href="https://cloudless.eox.at/" rel="noreferrer">EOX IT Services GmbH</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a> (Contains modified Copernicus Sentinel data 2016)';
+  function satelliteUrl({lat,lng}, zoom) {
+    return "https://www.google.com/maps/@?" + new URLSearchParams({
+      api:"1", map_action:"map", center:lat+","+lng, zoom, basemap:"satellite",
+    });
+  }
+
+  const locationZoom = scope => scope==="community" ? 15 : scope==="complex" ? 16 : 17;
+
+  function layerPicker(doc, t) {
+    if (!doc.getElementById("pccLayerPickerStyles")) {
+      const style=doc.createElement("style");
+      style.id="pccLayerPickerStyles";
+      style.textContent=`
+        .pcc-map-views { display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:12px 0 8px; }
+        .pcc-map-views.leaflet-control { flex-direction:column;align-items:end;max-width:190px; }
+        .pcc-map-views [role=group] { display:flex;background:#fff;padding:3px;border:1px solid #bdd4d1;border-radius:12px;box-shadow:0 2px 8px #08273120; }
+        .pcc-map-views [role=group] button { box-sizing:border-box;background:#fff;color:#073540;border:0;box-shadow:none;border-radius:9px;font:700 13px/1.2 system-ui,sans-serif;width:auto;min-width:0;min-height:42px;cursor:pointer;padding:7px 13px;margin:0; }
+        .pcc-map-views [role=group] button[aria-pressed=true] { background:#075562;color:white; }
+        .pcc-map-views [role=group] button:is(:hover,:focus-visible) { outline:2px solid #d9ae4d;outline-offset:-3px; }
+        .pcc-map-views a.pcc-map-detail, .pcc-map-views [role=status]:not(:empty) { font:600 13px/1.3 system-ui,sans-serif;padding:10px 12px;background:white;border-radius:8px;color:#073540;text-underline-offset:3px; }
+        .pcc-map-views [hidden], .pcc-map-views [role=status]:empty { display:none; }
+        [data-public-location] iframe.pcc-satellite { display:block;width:100%;height:clamp(280px,42vh,420px);border:1px solid #bdd4d1;border-radius:12px;box-sizing:border-box; }
+        [data-public-location] [data-location-canvas][hidden] { display:none; }
+      `;
+      doc.head.append(style);
+    }
+    const bar=doc.createElement("div");
+    bar.className="pcc-map-views";
+    const group=doc.createElement("div");
+    group.setAttribute("role","group");
+    group.setAttribute("aria-label",t("Vista del mapa","Map view"));
+    const street=doc.createElement("button"), satellite=doc.createElement("button");
+    street.type=satellite.type="button";
+    street.textContent=t("Calles","Streets");
+    satellite.textContent=t("Satélite","Satellite");
+    group.append(street,satellite);
+    const detail=doc.createElement("a"), status=doc.createElement("span");
+    detail.className="pcc-map-detail";
+    detail.textContent=t("Ampliar satélite ↗","Larger satellite map ↗");
+    detail.target="_blank";
+    detail.rel="noopener noreferrer";
+    status.setAttribute("role","status");
+    bar.append(group,detail,status);
+    function select(on) {
+      street.setAttribute("aria-pressed",String(!on));
+      satellite.setAttribute("aria-pressed",String(on));
+      detail.hidden=!on;
+      status.textContent="";
+    }
+    select(false);
+    return {bar,street,satellite,select,detail,status};
+  }
+
+  // In inventory and catalog views only switch the base layer. The pins, selected area
+  // and editing events belong to the same Leaflet instance on both maps.
+  function installSatelliteControl(L, map, getStreetLayer, t) {
+    const doc=map.getContainer().ownerDocument;
+    const ui=layerPicker(doc,t);
+    const control=L.control({position:"topright"});
+    control.onAdd=()=>{
+      L.DomEvent.disableClickPropagation(ui.bar);
+      L.DomEvent.disableScrollPropagation(ui.bar);
+      L.DomEvent.on(ui.bar,"keydown",L.DomEvent.stopPropagation);
+      return ui.bar;
+    };
+    control.addTo(map);
+    let satellite;
+    const refreshLink=()=>{
+      if (satellite) ui.detail.href=satelliteUrl(map.getCenter(), Math.min(19,Math.max(14,map.getZoom())));
+    };
+    const restore=()=>{
+      if (!satellite) return;
+      map.removeLayer(satellite);
+      satellite=null;
+      ui.select(false);
+      const streets=getStreetLayer();
+      if (!map.hasLayer(streets)) streets.addTo(map);
+    };
+    ui.street.onclick=restore;
+    ui.satellite.onclick=()=>{
+      if (satellite) return;
+      const layer=L.tileLayer(SATELLITE_TILES,{maxNativeZoom:14,maxZoom:19,attribution:SATELLITE_CREDIT,referrerPolicy:"no-referrer",zIndex:2});
+      satellite=layer;
+      ui.select(true);
+      ui.status.textContent=t("Cargando satélite…","Loading satellite…");
+      refreshLink();
+      layer.once("tileload",()=>{
+        if (layer!==satellite) return;
+        map.removeLayer(getStreetLayer());
+        ui.status.textContent="";
+      });
+      layer.on("tileerror",()=>{
+        if (layer!==satellite) return;
+        restore();
+        ui.status.textContent=t("Satélite no disponible. Intenta de nuevo.","Satellite unavailable. Try again.");
+        ui.detail.hidden=false;
+      });
+      layer.addTo(map);
+    };
+    map.on("moveend",refreshLink);
+    map.once("unload",()=>{ satellite=null; map.off("moveend",refreshLink); });
+  }
+
+  // A single verified point can use high-resolution imagery with its own labeled pin.
+  // No map provider receives a unit ID, the shared link or the referring page.
+  function installLocationViews(canvas,point,zoom,t,revealStreet) {
+    const doc=canvas.ownerDocument;
+    const ui=layerPicker(doc,t);
+    ui.detail.href=satelliteUrl({lat:point.latitude,lng:point.longitude},zoom);
+    canvas.before(ui.bar);
+    let frame;
+    ui.satellite.onclick=()=>{
+      if (frame) return;
+      frame=doc.createElement("iframe");
+      frame.title=t("Vista satelital de la ubicación publicada","Satellite view of the published location");
+      frame.className="pcc-satellite";
+      frame.referrerPolicy="no-referrer";
+      frame.allowFullscreen=true;
+      frame.src="https://www.google.com/maps?"+new URLSearchParams({
+        q:point.latitude+","+point.longitude,t:"k",z:zoom,hl:t("es","en"),output:"embed",
+      });
+      ui.select(true);
+      canvas.hidden=true;
+      canvas.after(frame);
+    };
+    ui.street.onclick=()=>{
+      if (!frame) return;
+      frame.remove();
+      frame=null;
+      ui.select(false);
+      canvas.hidden=false;
+      revealStreet();
+    };
+    return ()=>{ frame?.remove(); ui.bar.remove(); canvas.hidden=false; };
+  }
   const STYLES = `
     .pcc-catalog-map-mounted [data-catalog-map] { scroll-margin-top:calc(var(--public-header-height,116px) + 10px);min-width:0;align-self:start;border-radius:16px;background:#fff;border:1px solid #cbdedf;box-shadow:0 8px 26px #0735400d; }
     .pcc-catalog-map-mounted [data-catalog-map] [hidden] { display:none; }
@@ -499,6 +637,7 @@
           } else map.fitBounds(data.items.map(item => [item.latitude, item.longitude]), { padding: [38, 38], maxZoom: 14, animate: false });
         };
         recenter();
+        installSatelliteControl(L,map,()=>tiles,t);
         reset.disabled = false; reset.onclick = recenter;
         const kind = data.items[0]?.kind;
         legend.hidden = !kind;
@@ -610,7 +749,7 @@
       const verifiedLabel = scope === "building" ? t("Ubicación verificada del edificio", "Verified building location")
         : scope === "complex" ? t("Ubicación verificada del conjunto", "Verified complex location")
           : scope === "community" ? t("Ubicación verificada de la comunidad", "Verified community location") : "";
-      let map, viewport, resize, removal, loading, destroyed = false, resolveReady;
+      let map, viewport, resize, removal, loading, removeViews, destroyed = false, resolveReady;
       let failedTiles = false;
       const ready = new Promise(resolve => { resolveReady = resolve; });
       const setStatus = (message) => { if (status && !destroyed) status.textContent = message; };
@@ -632,6 +771,7 @@
             if (!["exact", "approximate"].includes(precision)) throw new Error("location-not-public");
             const point = validPoint({ latitude:section.dataset.locationLatitude, longitude:section.dataset.locationLongitude });
             if (precision !== "exact" || !point) throw new Error("unconfirmed-location");
+            removeViews=installLocationViews(canvas,point,locationZoom(scope),t,()=>map?.invalidateSize({pan:false}));
             const L = await loadLeaflet(doc);
             if (destroyed || !section.isConnected) { controller.destroy(); return null; }
             if (!doc.getElementById("pccCatalogMapStyles")) {
@@ -662,7 +802,7 @@
       const controller = {
         ready, load,
         get map() { return map || null; },
-        destroy() { if (destroyed) return; destroyed = true; viewport?.disconnect(); resize?.disconnect(); removal?.disconnect(); map?.remove(); map = null; listingLocations.delete(section); resolveReady(null); },
+        destroy() { if (destroyed) return; destroyed = true; viewport?.disconnect(); resize?.disconnect(); removal?.disconnect(); removeViews?.(); map?.remove(); map = null; listingLocations.delete(section); resolveReady(null); },
       };
       listingLocations.set(section, controller);
       if (win.IntersectionObserver) { viewport = new win.IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) void load(); }, { rootMargin: "300px 0px" }); viewport.observe(section); }
@@ -682,5 +822,5 @@
   }
 
   return { mount, open: mount, hide, dispose, prepareItems, clusterItems, serializeBounds, openStreetMapEmbed, loadLeaflet, mountListingLocationMaps,
-    pinSymbol, DEFAULT_TILES, ATTRIBUTION };
+    pinSymbol, DEFAULT_TILES, ATTRIBUTION, installSatelliteControl, satelliteUrl, locationZoom };
 });

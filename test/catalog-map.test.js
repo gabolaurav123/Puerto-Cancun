@@ -243,6 +243,17 @@ test("browser: mapa real, privacidad, teclado, bbox, filtros, fallos y ciclo de 
   assert.match(await page.locator(".pcc-catalog-map-summary").innerText(), /3 de 5.*2 sin.*1 aproximado\b/);
   const before = await page.locator("[data-catalog-list]").innerHTML();
   const initialForm = await page.evaluate(() => [...new FormData(document.querySelector('form'))]);
+  const view=()=>page.evaluate(()=>[catalogMapUnderTest.getZoom(),catalogMapUnderTest.getCenter().lat,catalogMapUnderTest.getCenter().lng,document.querySelectorAll(".leaflet-marker-icon").length]);
+  const initialView=await view();
+  const image=await sharp({create:{width:256,height:256,channels:3,background:"#307758"}}).jpeg().toBuffer();
+  await page.route("https://tiles.maps.eox.at/**",route=>route.fulfill({contentType:"image/jpeg",body:image}));
+  await page.getByRole("button",{name:"Satélite",exact:true}).click();
+  await page.locator('.leaflet-tile-loaded[src*="tiles.maps.eox.at"]').first().waitFor();
+  assert.deepEqual(await view(),initialView);
+  assert.match(await page.locator(".leaflet-control-attribution").innerText(),/Copernicus/);
+  await page.getByRole("button",{name:"Calles",exact:true}).click();
+  assert.deepEqual(await view(),initialView);
+  assert.equal(await page.locator('.leaflet-tile[src*="tiles.maps.eox.at"]').count(),0);
   await page.locator(".pcc-catalog-map-pin", { hasText: "2" }).focus();
   assert.ok(await page.locator(".pcc-catalog-map-pin", { hasText:"2" }).evaluate(pin => {
     const range = new Range(); range.selectNodeContents(pin.firstElementChild);

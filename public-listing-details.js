@@ -229,10 +229,10 @@ function renderListingAmenities(property, { lang = "es", properties = [] } = {},
   const english = lang === "en";
   const parent = linkedPublicDevelopment(property, properties);
   const name = parent && ((english ? parent.titleEn : parent.titleEs) || parent.titleEs || parent.titleEn);
-  const link = name ? `<p class="listing-development"><a href="${escapeHtml(propertyPath(parent, lang))}">
-    <span>${english ? "Linked development" : "Desarrollo vinculado"}</span>
-    <span class="text-link">${escapeHtml(name)}&nbsp;<span aria-hidden="true">→</span></span>
-  </a></p>` : "";
+  const link = name ? `<nav class="listing-development" aria-label="${english ? "Development" : "Desarrollo"}"><a href="${escapeHtml(propertyPath(parent, lang))}">
+    <span><small>${english ? "Linked development" : "Desarrollo vinculado"}</small><strong>${escapeHtml(name.replace(/\s*\(original\)$/i,""))}</strong></span>
+    <span class="listing-development-action">${english ? "View development" : "Ver desarrollo"} <span aria-hidden="true">→</span></span>
+  </a><a class="text-link" href="${english ? "/en/properties/developments-cancun" : "/propiedades/desarrollos-cancun"}">${english ? "All developments" : "Todos los desarrollos"}</a></nav>` : "";
   const amenities = publicAmenities(property, properties);
   if (!amenities.length) return link;
   const heading = headingLevel === 3 ? "h3" : "h2";
@@ -337,5 +337,5 @@ function renderPublicLocationSection(property, options = {}) {
   </section>`;
 }
 
-return { propertySlug, propertyPath, publicAmenities, renderListingAmenities, safePublicImages, optimizedPublicImage, homeEditorialCovers, localizedAmenity, parsePlacePin, publicCoordinatePair, locationPrecisionOf, resolvePublicLocation, renderPublicLocationSection };
+return { propertySlug, propertyPath, publicAmenities, linkedPublicDevelopment, renderListingAmenities, safePublicImages, optimizedPublicImage, homeEditorialCovers, localizedAmenity, parsePlacePin, publicCoordinatePair, locationPrecisionOf, resolvePublicLocation, renderPublicLocationSection };
 });

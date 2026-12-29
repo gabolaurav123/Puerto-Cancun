@@ -12,6 +12,7 @@ const { ACCOUNT_ROLES, ACCOUNT_PERMISSIONS, passwordPolicyError, normalizeAccoun
 const PDFDocument = require("pdfkit");
 const sharp = require("sharp");
 const { drawPropertyPdf, preparePropertyPdfImages } = require("./pdf-property-sheet");
+const { developmentLinks, registerSharedDevelopments } = require("./shared-developments");
 const { createPublicPdfCache } = require("./public-pdf-cache");
 const publicPropertyPdfCache = createPublicPdfCache();
 const { createWhatsappService, normalizeBotSettings } = require("./whatsapp-service");
@@ -92,6 +93,10 @@ const exchangeRateService = createExchangeRateService({ query });
 const port = Number(process.env.PORT || 3000);
 const siteUrl = process.env.PUBLIC_SITE_URL || process.env.SITE_URL || DEFAULT_SITE_URL;
 const publicShareDomain = String(process.env.PUBLIC_SHARE_DOMAIN || "https://pic.estate").trim().replace(/\/+$/, "");
+const shareOrigin = publicShareDomain && !/^https?:\/\//i.test(publicShareDomain) ? "https://"+publicShareDomain : publicShareDomain || siteUrl;
+const externalLinks = async property => property.developmentId
+  ? developmentLinks(property, await getPublicProperties(), {neutral:true,external:true,siteUrl,shareOrigin})
+  : undefined;
 const publicShareHostname = (() => {
   try {
     return new URL(/^https?:\/\//i.test(publicShareDomain) ? publicShareDomain : `https://${publicShareDomain}`).hostname.toLowerCase();
@@ -1559,7 +1564,8 @@ async function renderCurrentSharedPropertyPdf(documentRow) {
   const result = await query(`SELECT ${PROPERTY_SUMMARY_COLUMNS} FROM properties p WHERE p.id = $1`, [documentRow.property_id]);
   const row = result.rows[0];
   if (!row) return null;
-  const protectedPublic = (await getPublicProperties()).find(property => property.id === row.id);
+  const records = await getPublicProperties();
+  const protectedPublic = records.find(property => property.id === row.id);
   const baseProperty = protectedPublic || toProperty(withPropertyMediaPlaceholders(row));
   const hidden = new Set(baseProperty.portalHiddenBlocks || []);
   const property = {...baseProperty,...(hidden.has("description") ? {descriptionEs:"",descriptionEn:""} : {}),...(hidden.has("amenities") ? {amenities:[]} : {})};
@@ -1569,13 +1575,14 @@ async function renderCurrentSharedPropertyPdf(documentRow) {
   const routing = options.brandMode === "neutral" ? {} : await readContactRouting({query});
   const businessPhone = options.brandMode === "neutral" ? "" : businessPhoneLabel(routing.mx || routing.us);
   const propertyUrl = protectedPublic ? absoluteUrl(property.urlEs,siteUrl) : "";
+  const links = developmentLinks(property,records,{neutral:options.brandMode==="neutral",siteUrl,shareOrigin});
   const identity = {documentId:documentRow.id,propertyId:row.id,updatedAt:row.updated_at,price:require("./inventory-contract").priceOf(property),
-    options:{...options,now:undefined},exchangeRate:require("./public-pricing").usableRate(exchangeRate),businessPhone,propertyUrl,
+    options:{...options,now:undefined},exchangeRate:require("./public-pricing").usableRate(exchangeRate),businessPhone,propertyUrl,links,
     hidden:property.portalHiddenBlocks || [],precision:property.locationPrecision,presale:property.portalPresale};
   return publicPropertyPdfCache.get(identity,async()=>{
     const media = property.portalHiddenBlocks?.includes("gallery") ? {} : (await query("SELECT images, image FROM properties WHERE id = $1",[row.id])).rows[0] || {};
     const images=property.portalHiddenBlocks?.includes("gallery") ? [] : await preparePropertyPdfImages(mergeLegacyImages(media.images,media.image),options.brandMode === "neutral" ? 6 : 4);
-    return pdfBuffer(document=>drawPropertyPdf(document,{property,images,propertyUrl,businessPhone,logoPath:path.join(__dirname,"assets","puerto-cancun-logo.png"),options}));
+    return pdfBuffer(document=>drawPropertyPdf(document,{property,images,propertyUrl,businessPhone,logoPath:path.join(__dirname,"assets","puerto-cancun-logo.png"),options,links}));
   });
 }
 
@@ -3472,6 +3479,8 @@ app.use((req, res, next) => {
   }
   res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
   const allowedSharePath = /^\/f\/[A-Za-z0-9_-]{8,80}$/.test(req.path)
+    || /^\/d(?:\/[A-Za-z0-9_-]{16}(?:\/foto\/[0-9]{1,2})?)?$/.test(req.path)
+    || /^\/(?:catalog-map\.js|assets\/leaflet-1\.9\.4\/leaflet\.(?:css|js))$/.test(req.path)
     || /^\/ext\/[A-Za-z0-9_-]{8,80}(?:\/media\/(?:[0-9]|[1-5][0-9])|\/pdf)?$/.test(req.path);
   if (["GET", "HEAD"].includes(req.method) && allowedSharePath) {
     next();
@@ -3493,6 +3502,7 @@ app.use((req, res, next) => {
   res.redirect(308, canonical.href);
 });
 app.use("/assets", express.static(path.join(__dirname, "assets"), { immutable: true, maxAge: "1y" }));
+registerSharedDevelopments(app,{getPublicProperties,query,decodeDataImage,sharp});
 app.get("/health", (_req, res) => {
   res.json({
     ok: true,
@@ -4688,7 +4698,7 @@ app.get("/api/admin/external-properties/:id/preview", requireRole("admin"), asyn
     const property = toExternalProperty(row, { includePrivate: false });
     res.set("X-Robots-Tag", "noindex, nofollow, noarchive, noimageindex");
     res.type("html").send(renderExternalPropertyShareHtml(property, {
-      shareUrl: "", exchangeRate: exchangeRateService.getSnapshot()
+      shareUrl: "", exchangeRate: exchangeRateService.getSnapshot(), links: await externalLinks(property)
     }));
   } catch (error) { next(error); }
 });
@@ -10195,11 +10205,15 @@ app.post("/api/admin/documents/generate", requireRole("admin"), async (req, res,
     };
     let entity;
     let propertyPdfImages = [];
+    let links;
     let businessPhone;
     if (documentType === "property") {
       const result = await query("SELECT * FROM properties WHERE id = $1", [String(req.body.propertyId || "")]);
       entity = result.rows[0] ? toProperty(result.rows[0]) : null;
       if (result.rows[0]) {
+        const records = await getPublicProperties();
+        const visible = records.find(p=>p.id===entity.id) || entity;
+        links = developmentLinks(visible,records,{neutral:options.brandMode==="neutral",siteUrl,shareOrigin});
         if (options.brandMode !== "neutral") {
           const routing = await readContactRouting({ query });
           businessPhone = businessPhoneLabel(routing.mx || routing.us);
@@ -10219,6 +10233,7 @@ app.post("/api/admin/documents/generate", requireRole("admin"), async (req, res,
       if (documentType === "property") {
         drawPropertyPdf(document, {
           property: entity,
+          links,
           businessPhone,
           images: propertyPdfImages,
           propertyUrl: absoluteUrl(
@@ -10404,7 +10419,7 @@ app.get("/ext/:code/pdf", async (req, res, next) => {
     if (!row) return res.status(410).type("text/plain").send("El enlace ya no está disponible.");
     const listing = toExternalProperty(row, {includePrivate:false});
     const images = row.images?.length ? row.images : [row.image].filter(Boolean);
-    const pdf = await require("./external-property-pdf").renderExternalPdf(listing, images, decodeDataImage);
+    const pdf = await require("./external-property-pdf").renderExternalPdf(listing, images, decodeDataImage, await externalLinks(listing));
     res.attachment("Propiedad-compartida.pdf").type("application/pdf").send(pdf);
   } catch (error) { next(error); }
 });
@@ -10449,6 +10464,7 @@ app.get("/ext/:code", async (req, res, next) => {
     });
     res.type("html").send(renderExternalPropertyShareHtml(property, {
       shareUrl,
+      links: await externalLinks(property),
       includeContact: Boolean(link.include_contact),
       exchangeRate:exchangeRateService.getSnapshot(),
     }));

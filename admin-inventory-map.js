@@ -249,8 +249,9 @@
         if (!live() || !visible[0]?.pin) return;
         map = leaflet.map(canvas, {zoomControl:false,scrollWheelZoom:false,zoomAnimation:false, minZoom:2, maxZoom:19, attributionControl:true});
         layer = leaflet.layerGroup().addTo(map);
-        leaflet.tileLayer(engine.DEFAULT_TILES, {maxZoom:19,attribution:engine.ATTRIBUTION})
+        const streets=leaflet.tileLayer(engine.DEFAULT_TILES, {maxZoom:19,attribution:engine.ATTRIBUTION})
           .on("tileerror", () => { if (live()) reportFailure(); }).addTo(map);
+        engine.installSatelliteControl(leaflet,map,()=>streets,t);
         drag(false);
         if (window.ResizeObserver) {
           resize = new ResizeObserver(() => { if (live() && canvas.clientWidth) map?.invalidateSize({pan:false}); });

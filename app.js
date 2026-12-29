@@ -1152,6 +1152,7 @@ async function enhanceLeafletMapPicker(picker) {
       .addTo(map);
   };
   addTileLayer();
+  window.PccCatalogMap?.installSatelliteControl?.(L,map,()=>tileLayer,(es,en)=>state.lang==="en" ? en : es);
   const icon = L.divIcon({
     className: "draggable-map-pin",
     html: '<span aria-hidden="true"></span>',
@@ -1201,7 +1202,7 @@ async function enhanceMapPicker(picker) {
   const map = new google.maps.Map(canvas, {
     center,
     zoom: 13,
-    mapTypeControl: false,
+    mapTypeControl: true,
     streetViewControl: false,
     fullscreenControl: false,
   });

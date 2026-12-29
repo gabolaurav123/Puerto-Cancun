@@ -4,9 +4,10 @@ const PDFDocument = require("pdfkit");
 const sharp = require("sharp");
 const { locationLabel } = require("./external-property-utils");
 const { publicPriceText } = require("./inventory-contract");
+const { drawDevelopmentActions } = require("./pdf-property-sheet");
 
 // Draw from the private gallery, never from a remote URL or the contact record.
-async function renderExternalPdf(p, images, decode) {
+async function renderExternalPdf(p, images, decode, links) {
   const doc = new PDFDocument({size:"A4", margin:0, autoFirstPage:false, info:{
     Title:"Propiedad compartida", Subject:p.titleEs, Author:"", Creator:"", Producer:"PDF"
   }});
@@ -71,10 +72,11 @@ async function renderExternalPdf(p, images, decode) {
     doc.image(data,left,top,{fit:[w,h],align:"center",valign:"center"});
   }
   next(p.operation==="rent"?"En renta":"En venta");
-  if(images.length) { await photo(0,x,y,width,277); y+=18+277; }
+  const coverHeight=links?.url ? 246 : 277;
+  if(images.length) { await photo(0,x,y,width,coverHeight); y+=18+coverHeight; }
   for(const [value,size,font,color] of [
     [p.titleEs,24,"Times-Bold",ink],
-    [locationLabel(p),11,"Helvetica",muted],
+    [locationLabel(links?.name ? {...p,neighborhood:""} : p),11,"Helvetica",muted],
     [publicPriceText(p,null,"es"),17,"Helvetica-Bold",ink]
   ]) {
     if(!value) continue;
@@ -94,6 +96,11 @@ async function renderExternalPdf(p, images, decode) {
       label(value,left,y+25,12,"Helvetica-Bold",ink,{lineBreak:false});
     });
     y+=64;
+  }
+  if (links?.url) {
+    room(62);
+    drawDevelopmentActions(doc,links,x,y,width);
+    y+=62;
   }
   if (p.descriptionEs || p.additionalInformation) {
     heading("Sobre la propiedad");
@@ -116,7 +123,13 @@ async function renderExternalPdf(p, images, decode) {
     }
     y+=8;
   }
-  for(let start=1;start<images.length;) {
+  // A few lines overflowing the cover must not consume a whole page on their own.
+  let start=1;
+  if (page>1 && y<bottom-210 && images.length>1) {
+    y+=12;
+    await photo(start++,x,y,width,bottom-y);
+  }
+  for(;start<images.length;) {
     next("Galería");
     const remaining=images.length-start;
     if (remaining%2) {

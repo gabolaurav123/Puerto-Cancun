@@ -47,6 +47,7 @@ test("legacy public PDF is regenerated from the current listing while its stored
   const stored={id:"old-pdf",property_id:"p",options:{brandMode:"neutral",priceMode:"original",showAddress:true},content_base64:Buffer.from("OLD MXN PDF").toString("base64")},before=JSON.stringify(stored);
   let calls=0;const queries=[],draws=[];
   const ctx={require:id=>require(path.join(__dirname,"..",id)),Date,path,Set,__dirname:path.join(__dirname,".."),siteUrl:"https://example.com",PROPERTY_SUMMARY_COLUMNS:"p.id, p.price_amount",withPropertyMediaPlaceholders:r=>r,
+    developmentLinks:require("../shared-developments").developmentLinks,shareOrigin:"https://neutral.example.org",
     query:async(sql)=>{queries.push(sql);return{rows:[original]};},getPublicProperties:async()=>[original],toProperty:r=>r,
     exchangeRateService:{getSnapshot:()=>rate},readContactRouting:async()=>({}),businessPhoneLabel:()=>"",absoluteUrl:(url,base)=>base+url,
     publicPropertyPdfCache:createPublicPdfCache(),preparePropertyPdfImages:async()=>{calls++;return[];},mergeLegacyImages:()=>[],
@@ -55,6 +56,7 @@ test("legacy public PDF is regenerated from the current listing while its stored
   assert.equal((await render(stored)).toString(),"NEW PUBLIC PDF");await render(stored);
   assert.equal(calls,1);assert.equal(draws[0].options.priceMode,"public-usd");assert.equal(draws[0].options.showAddress,false);
   assert.equal(JSON.stringify(stored),before);assert.equal(original.currency,"MXN");
+  assert.equal(draws[0].links.all,"https://neutral.example.org/d");
   assert.ok(queries.every(sql=>/^SELECT\b/.test(sql)));assert.ok(!queries.some(sql=>/generated_documents/.test(sql)));
   original.updated_at="two";await render(stored);assert.equal(calls,2);
 });
