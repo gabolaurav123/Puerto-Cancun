@@ -78,14 +78,23 @@ input{font:inherit;border:1px solid #abc0b8;border-radius:10px;min-height:48px;w
 .photo{aspect-ratio:16/9;background:#e7eeea}.photo:empty{display:none}img{display:block;width:100%;height:100%;object-fit:cover}
 .text{padding:17px 20px;overflow-wrap:anywhere}strong{display:block;font-size:22px;margin-bottom:6px}span{font-size:14px;color:#50605c}
 </style></head>
-<body><main><h1>Todos los desarrollos</h1><header><input id="search" type="search" placeholder="Buscar por desarrollo o zona" aria-label="Buscar por desarrollo o zona"><output id="count" for="search" role="status"></output></header>
+<body><main><h1>Todos los desarrollos</h1><header><input id="search" type="search" placeholder="Buscar por desarrollo o zona" aria-label="Buscar por desarrollo o zona"><output id="count" for="search" role="status">${rows.length===1?"1 desarrollo":rows.length+" desarrollos"}</output></header>
 <div id="items">${items.join("")}</div></main>
 <script>
 const field=document.querySelector('#search'),list=[...document.querySelectorAll('.item')];
 const fold=s=>s.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const terms=list.map(row=>fold(row.textContent));
+const titles=list.map(row=>fold(row.querySelector('strong').textContent));
+let promoted=-1;
 function filter(){
  const q=field.value.trim().split(/\\s+/).map(fold);let count=0;
+ const exact=titles.indexOf(fold(field.value));
+ if(promoted!==exact){
+   const items=document.querySelector('#items');
+   if(promoted>0) items.insertBefore(list[promoted],list[promoted+1]||null);
+   if(exact>0) items.prepend(list[exact]);
+   promoted=exact;
+ }
  list.forEach((row,i)=>{row.hidden=!q.every(word=>terms[i].includes(word));if(!row.hidden)count++});
  document.querySelector('#count').textContent=count===0?'Sin resultados. Prueba otra zona o nombre.':count+(count===1?' desarrollo':' desarrollos');
 }
