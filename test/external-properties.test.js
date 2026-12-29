@@ -9,7 +9,9 @@ const source = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 test("el pin elegido tiene prioridad sobre la ubicación sugerida para un externo", () => {
   const setCoords = source("app.js").match(/function setMapCoordinates\([^]*?\n}/)[0];
-  const form = { id: "externalPropertyForm", dataset: {}, querySelector: () => null };
+  // The hidden named control shadows HTMLFormElement.id in a real browser.
+  const form = { id: { name:"id", value:"external-1" }, matches:selector=>selector==="#externalPropertyForm",
+    dataset: { developmentPrecision:"exact" }, querySelector: () => null };
   const picker = { closest: () => form }, fields = { latitude: {}, longitude: {} };
   const controller = new AbortController(), cleared = [];
   const update = vm.runInNewContext("(" + setCoords + ")", {
@@ -21,6 +23,7 @@ test("el pin elegido tiene prioridad sobre la ubicación sugerida para un extern
   assert.deepEqual(cleared, [12]);
   assert.ok(controller.signal.aborted);
   assert.equal(form.dataset.dirty, "true");
+  assert.equal(form.dataset.developmentPrecision, undefined);
   assert.equal(fields.latitude.value, "21.190000");
   assert.equal(fields.longitude.value, "-86.840000");
 });

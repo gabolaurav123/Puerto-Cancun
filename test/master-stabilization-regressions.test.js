@@ -44,7 +44,9 @@ test("el catálogo sugiere ubicaciones en tiempo real sin impedir texto libre y 
   for (const field of ["state", "city", "zone", "neighborhood"]) {
     assert.match(listingForm, new RegExp(`<input name="${field}"[^>]+data-location-select`));
   }
-  assert.match(app, /select\.setAttribute\("list", select\.dataset\.locationListId\)/);
+  assert.match(app, /bindAddressField\(select,type\)/);
+  assert.match(app, /input\.setAttribute\("role","combobox"\)/);
+  assert.doesNotMatch(app, /document\.createElement\("datalist"\)/);
   assert.match(app, /async function reverseGeocodeMapPosition/);
   assert.match(app, /applyGeocodedLocation/);
   assert.match(server, /app\.get\("\/api\/reverse-geocode"/);

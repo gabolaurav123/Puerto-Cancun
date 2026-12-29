@@ -257,10 +257,10 @@ function listingParentOptions(form, selected, area, original) {
     ["Selecciona una zona","Zona Hotelera","Puerto Cancún","Ciudad de Cancún","Fuera de Cancún"];
   Array.from(zone.options).forEach((o,i)=>{o.textContent = names[i];});
   zone.value = area || "";
-  link.hidden = dev || area === "fuera-de-cancun";
+  link.hidden = dev;
   const search = $("#listingParentSearch"), toggle=$("#listingParentToggle");
   search.value="";
-  search.placeholder = en ? "Search by name" : "Buscar por nombre";
+  search.placeholder = en ? "Name, area or MLS" : "Nombre, zona o MLS";
   search.setAttribute("aria-label",search.placeholder);
   $("#listingParentOptions").hidden=true;
   toggle.setAttribute("aria-expanded","false");
@@ -269,7 +269,7 @@ function listingParentOptions(form, selected, area, original) {
   const independent = en ? "Independent property" : "Propiedad independiente";
   select.replaceChildren(new Option(independent,""));
   const list = window.PccListingDevelopmentLocation.choices(state.properties,area,selected);
-  for (const row of list) select.append(new Option(row.title,row.id));
+  for (const row of list) select.append(new Option(row.title.replace(/\s*\(original\)$/i,""),row.id));
   if (selected && !list.some(row=>row.id===selected)) {
     const parent = state.properties.find(p=>developmentRecordId(p)===selected);
     select.append(new Option(parent?.titleEs || original?.parentDevelopment?.nameEs || (en ? "Linked development" : "Desarrollo vinculado"),selected));
@@ -277,23 +277,52 @@ function listingParentOptions(form, selected, area, original) {
   select.value = selected || "";
   toggle.textContent = area || selected ? select.selectedOptions[0].textContent : en ? "Select a zone first" : "Selecciona primero una zona";
   $("#listingParentResults").replaceChildren();
+  refreshLinkedPlace(form);
+}
+
+function refreshLinkedPlace(form) {
+  const hint=$("#listingLinkedPlace"), input=formField(form,"neighborhood");
+  const select=$("#listingDevelopmentSelect"), area=$("#listingMainArea").value;
+  const en=state.lang==="en", development=listingFormIsDevelopment(form);
+  input.placeholder=!development && area ? en?"Neighborhood, development or MLS":"Colonia, desarrollo o MLS"
+    : en?"Neighborhood or district":"Colonia o fraccionamiento";
+  hint.hidden=development;
+  hint.textContent=development ? "" : select.value
+    ? (en?"Linked to ":"Vinculado a ")+select.selectedOptions[0].textContent
+    : area ? en?"Choose a development from the list to link it.":"Elige un desarrollo de la lista para vincularlo."
+    : en?"Select a main zone first to link a development.":"Elige primero la zona principal para vincular un desarrollo.";
 }
 
 function paintListingParents() {
-  const select=$("#listingDevelopmentSelect"), text=window.PccInventory.fold($("#listingParentSearch").value);
-  const matches=Array.from(select.options).filter(o=>!o.value || window.PccInventory.fold(o.textContent).includes(text));
+  const select=$("#listingDevelopmentSelect"), text=$("#listingParentSearch").value.trim();
+  const locations=window.PccListingDevelopmentLocation, english=state.lang==="en";
+  const records=new Map(state.properties.filter(p=>p.publicationSection==="developments").map(p=>[developmentRecordId(p),p]));
+  const rows=Array.from(select.options).filter(o=>o.value).map(o=>{
+    const p=records.get(o.value);
+    const detail=p ? locations.projectDetail(p) : "";
+    return {name:o.textContent,detail,p,option:o};
+  });
+  const matches=locations.searchRows(rows,text);
+  if (!text) matches.unshift({option:select.options[0],name:select.options[0].textContent});
   const results=$("#listingParentResults");
-  results.replaceChildren(...matches.map(o=>{
+  results.replaceChildren(...matches.map(({option:o,name,detail})=>{
     const button=document.createElement("button");
     button.type="button";
     button.dataset.parentId=o.value;
     button.setAttribute("aria-pressed",String(o.selected));
-    button.textContent=o.textContent;
+    button.textContent=name;
+    if(detail){
+      const sub=document.createElement("small");
+      sub.textContent=detail;
+      button.append(sub);
+    }
     return button;
   }));
-  if(matches.length===1){
+  results.scrollTop=0;
+  if(!matches.some(row=>row.option.value)){
     const note=document.createElement("small");
-    note.textContent=state.lang==="en"?"No matching developments":"Sin desarrollos coincidentes";
+    note.textContent=text ? english ? "No match. Try a different name or MLS." : "Sin coincidencias. Prueba otro nombre o MLS."
+      : english ? "No developments in this area. You can save without linking one." : "No hay desarrollos en esta zona. Puedes guardar sin vincular uno.";
     results.append(note);
   }
 }
@@ -329,6 +358,7 @@ function initListingParentPicker() {
     }
   });
   link.addEventListener("focusout",event=>{if(event.relatedTarget && !link.contains(event.relatedTarget)) close();});
+  form.addEventListener("reset",()=>close());
   document.addEventListener("click",event=>{if(!link.contains(event.target)) close();});
   $("#listingParentResults").addEventListener("click",event=>{
     const button=event.target.closest("[data-parent-id]");
@@ -657,6 +687,189 @@ function ensureSelectOption(select, value) {
   }
 }
 
+// Use the same accessible, field-width menu in every address editor. The top
+// layer keeps the menu clear of accordion clipping, maps and mobile dialogs.
+const locationPickers=new WeakMap();
+let nextLocationMenu=0;
+function bindLocationPicker(input,{rows,choose,placeholder,edit,commit,empty}) {
+  input.placeholder=placeholder;
+  if(locationPickers.has(input)) return;
+  const form=input.form;
+  const list=document.getElementById(input.getAttribute("aria-controls")) || document.createElement("div");
+  list.id ||= "place-options-"+(++nextLocationMenu);
+  list.classList.add("place-options");
+  list.setAttribute("role","listbox");
+  list.hidden=true;
+  const floating=typeof list.showPopover==="function";
+  if(floating) list.setAttribute("popover","manual");
+  if(!list.isConnected) {
+    if(floating) form.append(list);
+    else input.after(list);
+  }
+  input.classList.add("place-search");
+  input.autocomplete="off";
+  input.setAttribute("role","combobox");
+  input.setAttribute("aria-controls",list.id);
+  input.setAttribute("aria-autocomplete","list");
+  input.setAttribute("aria-expanded","false");
+  let options=[],active=-1,watch,applying=false,originalValue=input.value;
+  function close(){
+    watch?.abort();
+    watch=null;
+    if(floating && list.matches(":popover-open")) list.hidePopover();
+    list.hidden=true;
+    input.setAttribute("aria-expanded","false");
+    input.removeAttribute("aria-activedescendant");
+    active=-1;
+  }
+  function position(){
+    if(!floating || list.hidden) return;
+    const rect=input.getBoundingClientRect(), view=window.visualViewport;
+    const top=view?.offsetTop || 0,left=view?.offsetLeft || 0;
+    const edge=top+(view?.height || window.innerHeight);
+    const width=view?.width || document.documentElement.clientWidth;
+    if(!rect.width || rect.bottom<top || rect.top>edge) return close();
+    const above=rect.top-top-10,below=edge-rect.bottom-10;
+    const up=below<Math.min(220,list.scrollHeight+4) && above>below;
+    const w=Math.min(width-16,rect.width);
+    list.style.width=w+"px";
+    list.style.left=Math.max(left+8,Math.min(rect.left,left+width-w-8))+"px";
+    list.style.maxHeight=Math.max(48,Math.min(267,up?above:below))+"px";
+    list.style.top=(up?rect.top-list.offsetHeight-5:rect.bottom+5)+"px";
+  }
+  function select(i){
+    const row=options[i];
+    if (!row) return;
+    close();
+    if(!row.p && row.name===input.value) return;
+    applying=true;
+    try {
+      choose(row,originalValue);
+      originalValue=input.value;
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+    } finally {applying=false;}
+  }
+  function open(query=""){
+    active=-1;
+    input.removeAttribute("aria-activedescendant");
+    const lang=state.lang==="en";
+    list.setAttribute("aria-label",input.placeholder);
+    options=window.PccListingDevelopmentLocation.searchRows(rows(),query);
+    list.replaceChildren(...options.map((row,i)=>{
+      const option=document.createElement("div");
+      option.setAttribute("role","option");
+      option.id=list.id+"-"+i;
+      option.setAttribute("aria-selected","false");
+      option.dataset.index=i;
+      option.textContent=row.name;
+      if(row.detail || row.p){
+        const sub=document.createElement("small");
+        sub.textContent=[row.p && (lang?"Link development":"Vincular desarrollo"),row.detail].filter(Boolean).join(" · ");
+        option.append(sub);
+      }
+      return option;
+    }));
+    if(!options.length){
+      const note=document.createElement("small");
+      note.textContent=empty?.() || (lang?"No matches. You can type the name.":"Sin coincidencias. Puedes escribir el nombre.");
+      list.append(note);
+    }
+    if(list.hidden){
+      list.hidden=false;
+      if(floating) list.showPopover();
+      input.setAttribute("aria-expanded","true");
+      watch=new AbortController();
+      const signal=watch.signal;
+      window.addEventListener("scroll",event=>{if(event.target!==list) position();},{capture:true,passive:true,signal});
+      window.addEventListener("resize",position,{signal});
+      window.visualViewport?.addEventListener("resize",position,{signal});
+      window.visualViewport?.addEventListener("scroll",position,{signal});
+      document.addEventListener("pointerdown",event=>{
+        if(event.target!==input && !list.contains(event.target)) close();
+      },{capture:true,signal});
+    }
+    list.scrollTop=0;
+    position();
+  }
+  list.addEventListener("mousedown",e=>e.preventDefault());
+  list.addEventListener("click",event=>{
+    event.preventDefault();
+    const option=event.target.closest("[role=option]");
+    if(option) select(Number(option.dataset.index));
+  });
+  input.addEventListener("focus",()=>{originalValue=input.value;open();input.select();});
+  input.addEventListener("click",()=>{if(list.hidden) open();});
+  input.addEventListener("input",()=>{
+    if(applying) return;
+    edit?.();
+    if(document.activeElement===input) open(input.value);
+  });
+  input.addEventListener("blur",()=>{close();commit?.();});
+  input.addEventListener("keydown",event=>{
+    if(event.isComposing) return;
+    if(!list.hidden && ["Escape","Enter"].includes(event.key)){
+      event.preventDefault();
+      event.stopPropagation();
+      if(event.key==="Enter" && (active>=0 || (options.length===1 && input.value.trim()))) select(Math.max(0,active));
+      else close();
+      return;
+    }
+    if(!["ArrowUp","ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    if(list.hidden) open();
+    if(!options.length) return;
+    list.children[active]?.setAttribute("aria-selected","false");
+    const down=event.key==="ArrowDown";
+    active=active<0 ? (down ? 0 : options.length-1) : (active+(down?1:-1)+options.length)%options.length;
+    const item=list.children[active];
+    item.setAttribute("aria-selected","true");
+    input.setAttribute("aria-activedescendant",item.id);
+    item.scrollIntoView({block:"nearest"});
+  });
+  form?.addEventListener("reset",close);
+  locationPickers.set(input,close);
+}
+
+function placeContext(form){
+  return Object.fromEntries(LOCATION_FIELD_ORDER.map(key=>[key,formField(form,key)?.value.trim() || ""]));
+}
+
+function bindAddressField(input,type){
+  const form=input.form,listing=form?.matches("#listingForm"),isExternal=form?.matches("#externalPropertyForm");
+  const locations=window.PccListingDevelopmentLocation;
+  const en=state.lang==="en";
+  const parentSearch=()=>listing && type==="neighborhood" && !listingFormIsDevelopment(form) && $("#listingMainArea").value;
+  const hints=en ? {state:"Find or enter a state",city:"City or municipality",zone:"Find or enter an area",neighborhood:"Neighborhood or district"}
+    : {state:"Busca o escribe un estado",city:"Ciudad o municipio",zone:"Busca o escribe una zona",neighborhood:"Colonia o fraccionamiento"};
+  function rows(){
+    const context=placeContext(form);
+    const data=listing || isExternal ? state.properties.filter(p=>p.publicationSection==="developments") : [];
+    const area=parentSearch();
+    const places=locations.placeRows(type,context,state.locationOptions,data,area);
+    if(!area) return places;
+    const select=$("#listingDevelopmentSelect");
+    const available=new Set(Array.from(select.options,o=>o.value));
+    const parents=locations.projectRows(data,context,area,select.value).filter(row=>available.has(row.id));
+    return locations.withNeighborhoods(parents,places);
+  }
+  bindLocationPicker(input,{
+    placeholder:parentSearch() ? en?"Neighborhood, development or MLS":"Colonia, desarrollo o MLS" : hints[type],
+    rows,
+    choose:(row,originalValue)=>{
+      if(row.p){
+        const select=$("#listingDevelopmentSelect");
+        input.value=originalValue;
+        select.value=row.id;
+        select.dispatchEvent(new Event("change",{bubbles:true}));
+        const inherited=JSON.parse(form.dataset.inheritedDevelopmentLocation || "{}");
+        form.dataset.inheritedDevelopmentLocation=JSON.stringify({...inherited,neighborhood:row.name});
+      }
+      input.value=row.name;
+    },
+  });
+}
+
 function fillLocationSelect(select, selectedValue = select?.value || "", optionsConfig = {}) {
   if (!select) return;
   const type = select.dataset.locationSelect;
@@ -664,22 +877,12 @@ function fillLocationSelect(select, selectedValue = select?.value || "", options
   const required = select.required;
   const current = selectedValue || select.value;
   const preserveUnknown = optionsConfig.preserveUnknown !== false;
-  const options = locationOptionsByType(type, select.form);
   if (select.tagName === "INPUT") {
-    if (!select.dataset.locationListId) {
-      select.dataset.locationListId = `location-suggestions-${type}-${Math.random().toString(36).slice(2, 9)}`;
-      select.setAttribute("list", select.dataset.locationListId);
-    }
-    let list = document.getElementById(select.dataset.locationListId);
-    if (!list) {
-      list = document.createElement("datalist");
-      list.id = select.dataset.locationListId;
-      select.after(list);
-    }
-    list.innerHTML = options.map((option) => `<option value="${escapeHtml(option.name)}"></option>`).join("");
+    bindAddressField(select,type);
     if (current) select.value = current;
     return;
   }
+  const options = locationOptionsByType(type, select.form);
   select.innerHTML = required ? "" : `<option value="">${escapeHtml(t("optionalLocation"))}</option>`;
   options.forEach((option) => {
     select.append(new Option(option.name, option.name));
@@ -1036,7 +1239,7 @@ function setMapCoordinates(picker, latitude, longitude, messageKey = "") {
   mapGeocodeControllers.get(picker)?.abort();
   formField(form, "latitude").value = Number(latitude).toFixed(6);
   formField(form, "longitude").value = Number(longitude).toFixed(6);
-  if (form.id === "externalPropertyForm") {
+  if (form.matches("#externalPropertyForm")) {
     form.dataset.dirty = "true";
     delete form.dataset.developmentPrecision;
   }
@@ -1228,7 +1431,7 @@ function bindMapPickers() {
     if (!picker.querySelector("[data-map-search]")) {
       const search = document.createElement("div");
       search.className = "map-location-search";
-      const searchId = picker.closest("form").id + "-map-search";
+      const searchId = picker.closest("form").getAttribute("id") + "-map-search";
       search.innerHTML = `
         <div class="map-search-field">
           <label for="${searchId}" data-i18n="mapSearchLabel">${escapeHtml(t("mapSearchLabel"))}</label>
@@ -1252,9 +1455,13 @@ function bindMapPickers() {
     const form = picker.closest("form");
     ["address", "location", "state", "city", "zone", "neighborhood"].forEach((name) => {
       const field = form?.elements[name];
-      const schedule = () => {
+      const schedule = (event) => {
         if (name === "location" && formField(form, "address")?.type === "hidden") formField(form, "address").value = field.value;
-        if (form.id==="externalPropertyForm" && name!=="address") return;
+        // A named "id" control masks form.id. Never geocode a partial
+        // development search or overwrite the pin supplied by a selection.
+        if (form.matches("#externalPropertyForm") && name!=="address") return;
+        if (name==="neighborhood" && form.matches("#listingForm") &&
+            (event.type==="input" || formField(form,"developmentId")?.value)) return;
         if (!picker.closest("[data-guest-optional-map]:not([open])")) scheduleMapAddressGeocode(picker);
       };
       field?.addEventListener("input", schedule);
@@ -5018,6 +5225,16 @@ function updateExternalEditorHeading() {
     : editing ? (en ? "Edit external property" : "Editar propiedad externa") : (en ? "Add external property" : "Agregar propiedad externa");
   const label = $("#externalPropertySubmit span");
   if (label) label.textContent = editing ? (en ? "Save changes" : "Guardar cambios") : (en ? "Save external listing" : "Guardar ficha externa");
+  refreshExternalLinkedPlace(form);
+}
+
+function refreshExternalLinkedPlace(form) {
+  const hint=$("#externalLinkedPlace"), id=formField(form,"developmentId")?.value;
+  const project=id && state.properties.find(p=>p.id===id && p.publicationSection==="developments");
+  const name=project && (project.titleEs || project.titleEn || "").replace(/\s*\(original\)$/i,"");
+  hint.hidden=!id;
+  hint.textContent=!id ? "" : name ? (state.lang==="en"?"Linked to ":"Vinculado a ")+name
+    : state.lang==="en"?"Development linked":"Desarrollo vinculado";
 }
 
 function confirmDiscardExternalChanges() {
@@ -5027,143 +5244,65 @@ function confirmDiscardExternalChanges() {
 
 function bindExternalLocationSearch(form) {
   if (!form) return;
-  const field = name => formField(form, name);
-  const fold = s => window.PccInventory.fold(s || "");
-  const normalizeZone = text => {
-    const original = String(text || "").trim();
-    const name = original.split(",")[0].trim();
-    return ({"zona hotelera":"Zona Hotelera","zona hotelera cancun":"Zona Hotelera",
-      "puerto cancun":"Puerto Cancún","cancun centro":"Cancún Centro","lagos del sol":"Lagos del Sol"})[fold(name)] || original;
-  };
-  const developments = () => state.properties.filter(p => p.publicationSection === "developments" && p.status !== "archived");
-  function zones() {
-    const names = new Map();
-    const add = raw => {
-      const zone = normalizeZone(raw);
-      const key = fold(zone);
-      if (key && !names.has(key)) names.set(key,zone);
-    };
-    locationOptionsByType("zone",form).forEach(o=>add(o.name));
-    if (fold(field("city").value)==="cancun") ["Zona Hotelera", "Puerto Cancún", "Cancún Centro", "Lagos del Sol"].forEach(add);
-    for (const p of [...developments(), ...state.externalProperties]) {
-      if (fold(p.zone)==="benito juarez" && p.neighborhood) continue;
-      if (p.state && field("state").value && fold(p.state)!==fold(field("state").value)) continue;
-      if (p.city && field("city").value && fold(p.city)!==fold(field("city").value)) continue;
-      add(p.zone);
-    }
-    return [...names.values()].map(name=>({name}));
+  const field=name=>formField(form,name);
+  const locations=window.PccListingDevelopmentLocation;
+  const fold=window.PccInventory.fold;
+  const normalizeZone=raw=>locations.placeName("zone",raw,placeContext(form));
+  function zones(){
+    const data=[...state.properties.filter(p=>p.publicationSection==="developments"),...state.externalProperties];
+    return locations.placeRows("zone",placeContext(form),state.locationOptions,data);
   }
-  function developmentRows() {
-    const zone=fold(normalizeZone(field("zone").value));
-    return developments().filter(p=>!zone || zone===fold(normalizeZone(p.zone)))
-      .map(p=>({name:p.titleEs || p.titleEn,detail:[p.zone,p.mls].filter(Boolean).join(" · "),p}));
+  function developments(){
+    return locations.projectRows(state.properties,placeContext(form),"",field("developmentId").value);
   }
-  function detach() {
+  function detach(){
     resetMapPickerForForm(form);
     if (!field("developmentId").value) return;
     field("developmentId").value="";
+    refreshExternalLinkedPlace(form);
     for(const key of ["address","mapPlace","latitude","longitude"]) field(key).value="";
     delete form.dataset.developmentPrecision;
     updateMapPickerForForm(form);
   }
-  function choose(input,row) {
-    if(row.p) {
-      resetMapPickerForForm(form);
-      const location=window.PccListingDevelopmentLocation.fromDevelopment(row.p);
-      field("developmentId").value=row.p.id;
-      field("zone").value=normalizeZone(location.zone) || field("zone").value;
-      for(const name of ["state","city"]) if(location[name]) field(name).value=fold(location[name])==="cancun" ? "Cancún" : location[name];
-      for(const name of ["address","mapPlace","latitude","longitude"]) field(name).value=location[name] ?? "";
-      form.dataset.developmentPrecision=location.locationPrecision;
-    } else if (fold(row.name)!==fold(input.value)) {
-      detach();
-      field("neighborhood").value="";
-    }
-    input.value=row.name;
-    form.dataset.dirty="true";
-    updateMapPickerForForm(form);
+  function clearZone(){
+    detach();
+    field("neighborhood").value="";
   }
   for(const key of ["state","city"]) field(key).addEventListener("input",()=>{
-    detach();
-    field("zone").value=field("neighborhood").value="";
+    clearZone();
+    field("zone").value="";
   });
   for(const key of ["latitude","longitude"]) field(key).addEventListener("input",()=>delete form.dataset.developmentPrecision);
-  for (const [name,rows] of [["zone",zones],["neighborhood",developmentRows]]) {
-    const input=field(name), list=document.getElementById(input.getAttribute("aria-controls"));
-    let active=-1, options=[];
-    function close() {
-      list.hidden=true;
-      input.setAttribute("aria-expanded","false");
-      input.removeAttribute("aria-activedescendant");
-      active=-1;
-    }
-    function select(i) {
-      if(!options[i]) return;
-      choose(input,options[i]);
-      close();
-    }
-    function show(query="") {
-      const search=fold(query);
-      const en=state.lang==="en";
-      input.removeAttribute("aria-activedescendant");
-      active=-1;
-      options=rows().filter(o=>o.name && fold([o.name,o.detail,o.p?.titleEn].join(" ")).includes(search))
-        .sort((a,b)=>Number(fold(b.name).startsWith(search))-Number(fold(a.name).startsWith(search)) || a.name.localeCompare(b.name,"es",{numeric:true}));
-      list.replaceChildren(...options.map((o,i)=>{
-        const element=document.createElement("div");
-        element.setAttribute("role","option");
-        element.id=list.id+"-"+i;
-        element.textContent=o.name;
-        if(o.detail){
-          const sub=document.createElement("small");
-          sub.textContent=o.detail;
-          element.append(sub);
-        }
-        element.addEventListener("mousedown",e=>e.preventDefault());
-        element.addEventListener("click",()=>select(i));
-        return element;
-      }));
-      if(!options.length) {
-        const empty=document.createElement("small");
-        empty.textContent=en?"No matches. Enter a name or change the zone.":"Sin coincidencias. Escribe el nombre o cambia la zona.";
-        list.append(empty);
-      }
-      list.hidden=false;
-      list.scrollTop=0;
-      input.setAttribute("aria-expanded","true");
-    }
-    input.placeholder=name==="zone" ? state.lang==="en" ? "Search or enter a zone" : "Busca o escribe una zona"
-      : state.lang==="en" ? "Search by name or MLS" : "Busca por nombre o MLS";
-    input.addEventListener("focus",()=>{ show();input.select(); });
-    input.addEventListener("click",()=>{ if(list.hidden) show(); });
-    input.addEventListener("input",()=>{
-      if (name==="zone") field("neighborhood").value="";
-      detach();
-      show(input.value);
-    });
-    input.addEventListener("blur",()=>{close();if(name==="zone") input.value=normalizeZone(input.value);});
-    input.addEventListener("keydown",e=>{
-      if(e.key==="Escape" && !list.hidden){e.preventDefault();e.stopPropagation();close();return;}
-      if(e.key==="Enter" && !list.hidden) {
-        e.preventDefault();
-        if(active>=0 || options.length===1) select(Math.max(active,0));
-        else close();
-        return;
-      }
-      if(!["ArrowDown","ArrowUp"].includes(e.key)) return;
-      e.preventDefault();
-      if(list.hidden) show();
-      if(!options.length) return;
-      list.children[active]?.setAttribute("aria-selected","false");
-      active=active<0 ? e.key==="ArrowDown"?0:options.length-1 :
-        (active+(e.key==="ArrowDown"?1:-1)+options.length)%options.length;
-      const item=list.children[active];
-      item.setAttribute("aria-selected","true");
-      input.setAttribute("aria-activedescendant",item.id);
-      item.scrollIntoView({block:"nearest"});
-    });
-    form.addEventListener("reset",close);
-  }
+  const english=state.lang==="en";
+  bindLocationPicker(field("zone"),{
+    placeholder:english?"Find or enter an area":"Busca o escribe una zona",
+    rows:zones,
+    edit:clearZone,
+    commit:()=>{field("zone").value=normalizeZone(field("zone").value);},
+    choose:row=>{
+      if(fold(row.name)!==fold(normalizeZone(field("zone").value))) clearZone();
+      field("zone").value=row.name;
+      updateMapPickerForForm(form);
+    },
+  });
+  bindLocationPicker(field("neighborhood"),{
+    placeholder:english?"Development, MLS or neighborhood":"Desarrollo, MLS o colonia",
+    rows:developments,
+    edit:detach,
+    empty:()=>state.lang==="en"?"No linked projects here. You can enter a neighborhood.":"Sin desarrollos coincidentes. Puedes escribir una colonia.",
+    choose:row=>{
+      resetMapPickerForForm(form);
+      const location=locations.fromDevelopment(row.p);
+      field("developmentId").value=row.p.id;
+      refreshExternalLinkedPlace(form);
+      field("neighborhood").value=row.name;
+      for(const name of ["state","city"]) if(location[name]) field(name).value=locations.placeName(name,location[name],location);
+      field("zone").value=normalizeZone(location.zone) || field("zone").value;
+      for(const name of ["address","mapPlace","latitude","longitude"]) field(name).value=location[name] ?? "";
+      form.dataset.developmentPrecision=location.locationPrecision;
+      updateMapPickerForForm(form);
+    },
+  });
 }
 
 function resetExternalPropertyForm() {
@@ -14107,6 +14246,9 @@ function bindEvents() {
   initListingParentPicker();
   formField($("#listingForm"), "developmentId")?.addEventListener("change", () => {
     const form=$("#listingForm"), select=$("#listingDevelopmentSelect"), area=$("#listingMainArea").value;
+    const picker=form.querySelector("[data-map-picker]");
+    window.clearTimeout(mapGeocodeTimers.get(picker));
+    mapGeocodeControllers.get(picker)?.abort();
     form.dataset.developmentLinkDirty = "true";
     if (!form.independentLocation || !form.dataset.inheritedDevelopmentLocation && !listingFormRecordId(form)) {
       form.independentLocation=Object.fromEntries([...LOCATION_FIELD_ORDER,"address","latitude","longitude","mapPlace","publicLocationPrecision"].map(name=>[name,formField(form,name)?.value || ""]));
@@ -14115,6 +14257,7 @@ function bindEvents() {
     applyListingDevelopmentLocation();
     $("#listingMainArea").value=area;
     $("#listingParentToggle").textContent=select.selectedOptions[0]?.textContent || "";
+    refreshLinkedPlace(form);
     saveListingDraft();
   });
   $("#developmentPropertyResults")?.addEventListener("change", (event) => {
