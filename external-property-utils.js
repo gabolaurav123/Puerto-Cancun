@@ -275,10 +275,17 @@ function externalPropertyWhatsappText(property, shareUrl, { includeContact = fal
   ].filter(Boolean).join("\n");
 }
 
-function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = false, exchangeRate } = {}) {
-  const price = require("./inventory-contract").publicPriceText(property,exchangeRate,"es");
+function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = false, exchangeRate, links, project=false, planned=false, mapHtml="" } = {}) {
+  const price = project ? "" : require("./inventory-contract").publicPriceText(property,exchangeRate,"es");
   const contact = includeContact ? property.externalContact || {} : {};
-  const location = locationLabel(property);
+  const location = locationLabel(links?.name ? {...property,neighborhood:""} : property);
+  const heading = project ? "Desarrollo" : "Propiedad compartida";
+  const directory = `<a class="directory" href="${escapeHtml(links?.all || "/d")}">Todos los desarrollos</a>`;
+  const development = links?.url ? `<aside class="development">
+    <span class="kicker">Desarrollo vinculado</span><strong>${escapeHtml(links.name)}</strong>
+    <div><a class="view-project" href="${escapeHtml(links.url)}">Ver desarrollo <span aria-hidden="true">→</span></a>${directory}</div>
+  </aside>` : "";
+  const locationMap = mapHtml || links?.mapHtml || "";
   const imageDescription = property.imageMetadata?.[0]?.descriptionEs || property.titleEs;
   const whatsappNumber = normalizeWhatsAppNumber(contact.whatsapp || contact.phone);
   const contactRows = [
@@ -297,7 +304,7 @@ function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = 
     property.type && !(property.titleEs || "").toLowerCase().includes(property.type.toLowerCase()) ? ["Tipo", property.type] : null,
 
   ].filter(Boolean);
-  const imageMarkup = property.images.length
+  const imageMarkup = property.images?.length
     ? `<section class="gallery" aria-label="Fotografías de la propiedad">
         <div class="gallery-stage">${property.images.map((src, index) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(property.imageMetadata?.[index]?.descriptionEs || `${property.titleEs}, fotografía ${index + 1}`)}" ${index ? "hidden" : ""} loading="${index ? "lazy" : "eager"}" data-gallery-image="${index}" />`).join("")}</div>
         ${property.images.length > 1 ? `<div class="gallery-controls"><button type="button" data-gallery-prev aria-label="Fotografía anterior">‹</button><span><b data-gallery-current>1</b> / ${property.images.length}</span><button type="button" data-gallery-next aria-label="Fotografía siguiente">›</button></div><div class="gallery-thumbs">${property.images.map((src, index) => `<button type="button" data-gallery-thumb="${index}" class="${index === 0 ? "active" : ""}" aria-label="Ver fotografía ${index + 1}"><img src="${escapeHtml(src)}" alt="" loading="lazy" /></button>`).join("")}</div>` : ""}
@@ -308,7 +315,7 @@ function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = 
     : "";
   const ogImage = property.image ? `<meta property="og:image" content="${escapeHtml(property.image)}"><meta property="og:image:alt" content="${escapeHtml(imageDescription)}">` : "";
   const pdfLink = shareUrl ? `<a href="${escapeHtml(shareUrl)}/pdf" download="Propiedad-compartida.pdf"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Descargar PDF</a>` : "";
-  const groups = [["Características",property.features],["Amenidades",property.amenities]]
+  const groups = [["Características",property.features],[planned ? "Amenidades previstas" : "Amenidades",property.amenities]]
     .filter(([,list]) => list?.length)
     .map(([heading,list]) => `<section><h2>${heading}</h2><ul>${list.map(item=>`<li>${escapeHtml(item)}</li>`).join("")}</ul></section>`).join("");
   const operation = property.operation === "rent" ? "En renta" : "En venta";
@@ -318,9 +325,9 @@ function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = 
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
 <meta name="referrer" content="no-referrer"><link rel="icon" href="data:,">
-<title>Propiedad compartida · ${escapeHtml(property.titleEs)}</title>
-<meta property="og:title" content="Propiedad compartida">
-<meta property="og:description" content="${escapeHtml([property.titleEs,price,location].filter(Boolean).join(' · '))}">${ogImage}
+<title>${heading} · ${escapeHtml(property.titleEs)}</title>
+<meta property="og:title" content="${heading}">
+<meta property="og:description" content="${escapeHtml([property.titleEs,links?.name,price,location].filter(Boolean).join(' · '))}">${ogImage}
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f7f7f4;color:#183333;font:16px/1.58 system-ui,sans-serif;overflow-wrap:anywhere}
 main,header{max-width:1160px;width:91%;margin:auto}header,header a,.gallery-controls,.gallery-controls button,.contact-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -339,19 +346,30 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0 0}dl div{bo
 .details{background:white;border:1px solid #dde4df;padding:clamp(18px,3vw,40px);border-radius:18px;margin:0 0 36px}
 .details p{white-space:pre-line;max-width:85ch}.details section{border-top:1px solid #dde4df;margin-top:22px;padding-top:14px}ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px 30px;list-style:none;margin:0;padding:0}li{display:flex;gap:10px}li:before{content:"";background:#b2955c;flex:none;width:6px;height:6px;border-radius:50%;margin-top:10px}
 .contact-actions{justify-content:start;margin-top:10px}.hero>*:only-child{grid-column:1/-1}
+.development{border-left:3px solid #b2955c;border-radius:0 12px 12px 0;background:#edf2ee;padding:14px 18px;margin-top:20px}
+.development strong{display:block;font:600 23px/1.22 Georgia,serif;margin:5px 0 13px}
+.development div{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}
+.development a{display:inline-flex;align-items:center;gap:12px;font-size:14px;font-weight:650;min-height:44px;color:#183f40;text-underline-offset:4px}
+.development .view-project{color:#fff;background:#183f40;padding:10px 16px;text-decoration:none;border-radius:9px}
+.view-project:hover,header a:hover{background:#265b58}
+.public-location-section{margin:20px 0 36px}.public-location-section p{margin:4px 0}.public-location-summary{display:none}
+.public-location-precision{color:#50605c;font-size:14px}.public-location-canvas{margin-top:14px;overflow:hidden;border:1px solid #cdd6d1;border-radius:14px}
 @media(max-width:800px){.hero{display:flex;flex-direction:column;align-items:stretch;gap:14px;margin:18px 0 24px}.gallery-thumbs button{width:58px}.gallery-thumbs{gap:5px;padding-bottom:2px}header{padding:12px 0;font-size:14px;line-height:1.25}header a{white-space:nowrap;font-size:13px;padding:12px 10px;gap:6px}h1{margin:8px 0 10px;font-size:30px}.price{margin-top:8px}dl{margin-top:12px;gap:12px}.details{font-size:15px}h2{font-size:24px}}
 @media print{header a,.gallery-thumbs,.gallery-controls{display:none}.details{break-inside:avoid}body{background:white}}
 </style>
-</head><body><header><span>Propiedad compartida</span>${pdfLink}</header>
-<main><div class="hero">${imageMarkup}<div><span class="kicker">${operation}</span>
+</head><body><header><span>${heading}</span>${project ? directory : pdfLink}</header>
+<main><div class="hero">${imageMarkup}<div>${project ? "" : `<span class="kicker">${operation}</span>`}
 <h1>${escapeHtml(property.titleEs)}</h1><p class="place">${escapeHtml(location)}</p>
-<strong class="price">${escapeHtml(price)}</strong>
-<dl>${facts.map(([label,value])=>`<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
+${price ? `<strong class="price">${escapeHtml(price)}</strong>` : ""}
+${development}
+${facts.length ? `<dl>${facts.map(([label,value])=>`<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
 </div></div>
 ${property.descriptionEs || property.additionalInformation || groups || contactMarkup ? `<article class="details">
-${property.descriptionEs ? `<h2>Sobre la propiedad</h2><p>${escapeHtml(property.descriptionEs)}</p>` : ""}
+${property.descriptionEs ? `<h2>${project ? "Sobre el desarrollo" : "Sobre la propiedad"}</h2><p>${escapeHtml(property.descriptionEs)}</p>` : ""}
 ${property.additionalInformation ? `<p>${escapeHtml(property.additionalInformation)}</p>` : ""}${groups}${contactMarkup}</article>` : ""}
+${locationMap}
 </main>
+${locationMap ? '<script src="/catalog-map.js"></script><script>window.PccCatalogMap?.mountListingLocationMaps(document)</script>' : ""}
 <script>
 const pictures=[...document.querySelectorAll('[data-gallery-image]')],thumbs=[...document.querySelectorAll('[data-gallery-thumb]')],stage=document.querySelector('.gallery-stage');
 let current=0,start;
@@ -368,12 +386,13 @@ document.querySelector('[data-gallery-prev]')?.addEventListener('click',()=>show
 document.querySelector('[data-gallery-next]')?.addEventListener('click',()=>show(current+1));
 stage?.addEventListener('touchstart',e=>start=e.touches[0],{passive:true});
 stage?.addEventListener('touchend',e=>{if(!start)return;const t=e.changedTouches[0],dx=start.clientX-t.clientX;if(Math.abs(dx)>44 && Math.abs(dx)>Math.abs(start.clientY-t.clientY))show(current+Math.sign(dx));start=null});
-document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(current+1);if(e.key==='ArrowLeft')show(current-1)});
+document.addEventListener('keydown',e=>{if(e.target.closest('[data-public-location]'))return;if(e.key==='ArrowRight')show(current+1);if(e.key==='ArrowLeft')show(current-1)});
 </script></body></html>`;
 }
 
 module.exports = {
   EXTERNAL_PROPERTY_STATUSES,
+  escapeHtml,
   locationLabel,
   externalPropertyWhatsappText,
   normalizeExternalPropertyInput,

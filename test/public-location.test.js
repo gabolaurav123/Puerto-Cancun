@@ -147,6 +147,17 @@ test("browser: lazy automatic location, zoom, approximate zone, provider failure
   assert.equal(await page.locator(".leaflet-marker-icon").count(), 1);
   assert.equal(await page.evaluate(() => PccCatalogMap.mountListingLocationMaps(document)[0] === controls[0]), true);
   const initial = await page.evaluate(() => controls[0].map.getZoom());
+  assert.equal(await page.locator("iframe.pcc-satellite").count(),0);
+  await page.route("https://www.google.com/maps**",route=>route.fulfill({contentType:"text/html",body:"satellite"}));
+  await page.getByRole("button",{name:"Satélite",exact:true}).click();
+  const satellite=page.locator("iframe.pcc-satellite");
+  assert.equal(await satellite.isVisible(),true);
+  assert.equal(await satellite.getAttribute("referrerpolicy"),"no-referrer");
+  assert.equal(new URL(await satellite.getAttribute("src")).searchParams.get("t"),"k");
+  assert.equal(await page.locator("[data-location-canvas]").isVisible(),false);
+  await page.getByRole("button",{name:"Calles",exact:true}).click();
+  assert.equal(await satellite.count(),0);
+  assert.equal(await page.locator(".leaflet-marker-icon").isVisible(),true);
   await page.getByRole("button", { name: "Acercar mapa" }).click();
   await page.waitForFunction(zoom => controls[0].map.getZoom() === zoom + 1, initial);
   assert.equal(await page.evaluate(() => controls[0].map.scrollWheelZoom.enabled()), false);
@@ -180,7 +191,7 @@ test("browser: lazy automatic location, zoom, approximate zone, provider failure
   for (let step = 1; step <= 8; step++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 195, y: startY + (endY - startY) * step / 8 }] });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await mobile.waitForFunction(y => scrollY > y + 30, beforeScroll);
-  const output = path.join(rootPath, "outputs", "qa-20261115"); fs.mkdirSync(output, { recursive: true });
+  const output = process.env.PCC_LOCATION_OUTPUT || path.join(rootPath, "outputs", "qa-20261115"); fs.mkdirSync(output, { recursive: true });
   await mobile.locator("[data-public-location]").screenshot({ path: path.join(output, "location-mobile.png") });
   assert.deepEqual(errors, []);
 });
