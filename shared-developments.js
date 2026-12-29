@@ -77,10 +77,13 @@ input{font:inherit;border:1px solid #abc0b8;border-radius:10px;min-height:48px;w
 .item:is(:hover,:focus-visible){border-color:#306760;box-shadow:0 6px 16px #183f4018}
 .photo{aspect-ratio:16/9;background:#e7eeea}.photo:empty{display:none}img{display:block;width:100%;height:100%;object-fit:cover}
 .text{padding:17px 20px;overflow-wrap:anywhere}strong{display:block;font-size:22px;margin-bottom:6px}span{font-size:14px;color:#50605c}
+.sheet-back{background:none;border:0;padding:0 0 14px;min-height:44px;cursor:pointer;font:600 15px system-ui;color:#174940}
+.sheet-back:hover{text-decoration:underline;text-underline-offset:4px}
 </style></head>
-<body><main><h1>Todos los desarrollos</h1><header><input id="search" type="search" placeholder="Buscar por desarrollo o zona" aria-label="Buscar por desarrollo o zona"><output id="count" for="search" role="status">${rows.length===1?"1 desarrollo":rows.length+" desarrollos"}</output></header>
+<body><main><span hidden data-sheet-back></span><h1>Todos los desarrollos</h1><header><input id="search" type="search" placeholder="Buscar por desarrollo o zona" aria-label="Buscar por desarrollo o zona"><output id="count" for="search" role="status">${rows.length===1?"1 desarrollo":rows.length+" desarrollos"}</output></header>
 <div id="items">${items.join("")}</div></main>
 <script>
+(${details.bindSheetReturn.toString()})();
 const field=document.querySelector('#search'),list=[...document.querySelectorAll('.item')];
 const fold=s=>s.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const terms=list.map(row=>fold(row.textContent));

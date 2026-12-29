@@ -228,6 +228,9 @@ test("browser: mapa real, privacidad, teclado, bbox, filtros, fallos y ciclo de 
   const page = await browser.newPage();
   const url = `http://127.0.0.1:${server.address().port}`;
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+  const image=await sharp({create:{width:256,height:256,channels:3,background:"#307758"}}).jpeg().toBuffer();
+  await page.route("https://tiles.maps.eox.at/**",route=>route.fulfill({contentType:"image/jpeg",body:image}));
+  page.on("request", req => { if (req.url().includes("tile.openstreetmap.org")) errors.push("unexpected street tile"); });
   await page.goto(url);
   await page.evaluate(async () => {
     const L = await PccCatalogMap.loadLeaflet(document);
@@ -245,15 +248,11 @@ test("browser: mapa real, privacidad, teclado, bbox, filtros, fallos y ciclo de 
   const initialForm = await page.evaluate(() => [...new FormData(document.querySelector('form'))]);
   const view=()=>page.evaluate(()=>[catalogMapUnderTest.getZoom(),catalogMapUnderTest.getCenter().lat,catalogMapUnderTest.getCenter().lng,document.querySelectorAll(".leaflet-marker-icon").length]);
   const initialView=await view();
-  const image=await sharp({create:{width:256,height:256,channels:3,background:"#307758"}}).jpeg().toBuffer();
-  await page.route("https://tiles.maps.eox.at/**",route=>route.fulfill({contentType:"image/jpeg",body:image}));
-  await page.getByRole("button",{name:"Satélite",exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:/^(Calles|Satélite)$/}).count(),0);
   await page.locator('.leaflet-tile-loaded[src*="tiles.maps.eox.at"]').first().waitFor();
   assert.deepEqual(await view(),initialView);
   assert.match(await page.locator(".leaflet-control-attribution").innerText(),/Copernicus/);
-  await page.getByRole("button",{name:"Calles",exact:true}).click();
-  assert.deepEqual(await view(),initialView);
-  assert.equal(await page.locator('.leaflet-tile[src*="tiles.maps.eox.at"]').count(),0);
+  assert.equal(await page.locator('.leaflet-tile[src*="openstreetmap"]').count(),0);
   await page.locator(".pcc-catalog-map-pin", { hasText: "2" }).focus();
   assert.ok(await page.locator(".pcc-catalog-map-pin", { hasText:"2" }).evaluate(pin => {
     const range = new Range(); range.selectNodeContents(pin.firstElementChild);
@@ -349,10 +348,10 @@ test("browser: mapa real, privacidad, teclado, bbox, filtros, fallos y ciclo de 
   assert.equal(await page.locator(".leaflet-container").count(), 0);
 
   await page.goto(url);
-  await page.route("https://tile.openstreetmap.org/**", (route) => route.abort());
+  await page.route("https://tiles.maps.eox.at/**", (route) => route.abort());
   assert.equal(await page.evaluate(() => start()), "ready");
   await page.waitForFunction(() => document.querySelector('.catalog-map-status').textContent.includes('imágenes'));
   assert.equal(await page.locator("[data-catalog-list]").isVisible(), true);
-  await page.unroute("https://tile.openstreetmap.org/**");
+  await page.unroute("https://tiles.maps.eox.at/**");
   assert.deepEqual(errors, []);
 });

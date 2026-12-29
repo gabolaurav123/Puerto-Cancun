@@ -41,8 +41,6 @@
         .pcc-map-views [role=group] button:is(:hover,:focus-visible) { outline:2px solid #d9ae4d;outline-offset:-3px; }
         .pcc-map-views a.pcc-map-detail, .pcc-map-views [role=status]:not(:empty) { font:600 13px/1.3 system-ui,sans-serif;padding:10px 12px;background:white;border-radius:8px;color:#073540;text-underline-offset:3px; }
         .pcc-map-views [hidden], .pcc-map-views [role=status]:empty { display:none; }
-        [data-public-location] iframe.pcc-satellite { display:block;width:100%;height:clamp(280px,42vh,420px);border:1px solid #bdd4d1;border-radius:12px;box-sizing:border-box; }
-        [data-public-location] [data-location-canvas][hidden] { display:none; }
       `;
       doc.head.append(style);
     }
@@ -123,38 +121,6 @@
     map.once("unload",()=>{ satellite=null; map.off("moveend",refreshLink); });
   }
 
-  // A single verified point can use high-resolution imagery with its own labeled pin.
-  // No map provider receives a unit ID, the shared link or the referring page.
-  function installLocationViews(canvas,point,zoom,t,revealStreet) {
-    const doc=canvas.ownerDocument;
-    const ui=layerPicker(doc,t);
-    ui.detail.href=satelliteUrl({lat:point.latitude,lng:point.longitude},zoom);
-    canvas.before(ui.bar);
-    let frame;
-    ui.satellite.onclick=()=>{
-      if (frame) return;
-      frame=doc.createElement("iframe");
-      frame.title=t("Vista satelital de la ubicación publicada","Satellite view of the published location");
-      frame.className="pcc-satellite";
-      frame.referrerPolicy="no-referrer";
-      frame.allowFullscreen=true;
-      frame.src="https://www.google.com/maps?"+new URLSearchParams({
-        q:point.latitude+","+point.longitude,t:"k",z:zoom,hl:t("es","en"),output:"embed",
-      });
-      ui.select(true);
-      canvas.hidden=true;
-      canvas.after(frame);
-    };
-    ui.street.onclick=()=>{
-      if (!frame) return;
-      frame.remove();
-      frame=null;
-      ui.select(false);
-      canvas.hidden=false;
-      revealStreet();
-    };
-    return ()=>{ frame?.remove(); ui.bar.remove(); canvas.hidden=false; };
-  }
   const STYLES = `
     .pcc-catalog-map-mounted [data-catalog-map] { scroll-margin-top:calc(var(--public-header-height,116px) + 10px);min-width:0;align-self:start;border-radius:16px;background:#fff;border:1px solid #cbdedf;box-shadow:0 8px 26px #0735400d; }
     .pcc-catalog-map-mounted [data-catalog-map] [hidden] { display:none; }
@@ -623,10 +589,9 @@
         }).addTo(map);
         // Keep the zoom buttons out of the tappable map, including on narrow phones.
         toolbar.append(zoom.getContainer());
-        const tileUrl = root.getAttribute("data-catalog-tile-url") || DEFAULT_TILES;
-        const attribution = tileUrl === DEFAULT_TILES ? ATTRIBUTION : root.getAttribute("data-catalog-tile-attribution");
-        if (!/^https:\/\//.test(tileUrl) || !attribution) throw new Error("tile-configuration");
-        const tiles = L.tileLayer(tileUrl, { maxZoom: 19, attribution });
+        const tiles = L.tileLayer(SATELLITE_TILES, {
+          maxNativeZoom: 14, maxZoom: 19, referrerPolicy: "no-referrer", attribution: SATELLITE_CREDIT,
+        });
         tiles.on("tileerror", () => { failedTiles = true; status.textContent = t("No se cargaron algunas imágenes del mapa. Las fichas siguen disponibles en la lista.", "Some map tiles could not load. Listings remain available in the list."); });
         tiles.addTo(map);
         const recenter = () => {
@@ -637,7 +602,6 @@
           } else map.fitBounds(data.items.map(item => [item.latitude, item.longitude]), { padding: [38, 38], maxZoom: 14, animate: false });
         };
         recenter();
-        installSatelliteControl(L,map,()=>tiles,t);
         reset.disabled = false; reset.onclick = recenter;
         const kind = data.items[0]?.kind;
         legend.hidden = !kind;
@@ -735,7 +699,8 @@
     return controller;
   }
 
-  function mountListingLocationMaps(root, options = {}) {
+  // Detail pages use only the public, verified point. Never forward the source URL to Maps.
+  function mountListingLocationMaps(root) {
     if (!root?.querySelectorAll) return [];
     const sections = [...(root.matches?.("[data-public-location]") ? [root] : []), ...root.querySelectorAll("[data-public-location]")];
     return sections.filter(section => section.querySelector("[data-location-canvas]")).map(section => {
@@ -743,74 +708,89 @@
       const doc = section.ownerDocument, win = doc.defaultView;
       const canvas = section.querySelector("[data-location-canvas]"), status = section.querySelector("[data-location-status]");
       const english = (section.lang || doc.documentElement.lang || "").startsWith("en"), t = (es, en) => english ? en : es;
-      const touchDevice = win.matchMedia?.("(pointer: coarse)").matches || win.navigator.maxTouchPoints > 0;
-      const precision = section.dataset.locationPrecision;
-      const scope = section.dataset.locationScope;
-      const verifiedLabel = scope === "building" ? t("Ubicación verificada del edificio", "Verified building location")
-        : scope === "complex" ? t("Ubicación verificada del conjunto", "Verified complex location")
-          : scope === "community" ? t("Ubicación verificada de la comunidad", "Verified community location") : "";
-      let map, viewport, resize, removal, loading, removeViews, destroyed = false, resolveReady;
-      let failedTiles = false;
+      let viewport, removal, frame, link, timer, resolveReady, started = false, destroyed = false;
       const ready = new Promise(resolve => { resolveReady = resolve; });
-      const setStatus = (message) => { if (status && !destroyed) status.textContent = message; };
-      const validPoint = (raw) => {
-        const latitude = number(raw?.latitude), longitude = number(raw?.longitude);
-        return latitude !== null && longitude !== null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0) ? { latitude, longitude } : null;
+      const setState = (state, message = "") => {
+        section.dataset.locationMapState = state;
+        if (status) status.textContent = message;
       };
-      const failure = () => {
-        setStatus(t("Mapa no disponible por el momento.", "The map is currently unavailable."));
-        section.dataset.locationMapState = "unavailable";
+      const failed = () => {
+        win.clearTimeout(timer);
+        if (destroyed) return;
+        frame?.remove();
+        frame = null;
+        canvas.hidden = true;
+        setState("unavailable", t("Mapa no disponible por el momento.", "The map is currently unavailable."));
+        resolveReady(null);
       };
       const load = () => {
-        if (loading || destroyed) return loading || Promise.resolve(null);
+        if (started || destroyed) return ready;
+        started = true;
         viewport?.disconnect();
-        loading = (async () => {
-          try {
-            section.dataset.locationMapState = "loading";
-            setStatus(t("Cargando mapa…", "Loading map…"));
-            if (!["exact", "approximate"].includes(precision)) throw new Error("location-not-public");
-            const point = validPoint({ latitude:section.dataset.locationLatitude, longitude:section.dataset.locationLongitude });
-            if (precision !== "exact" || !point) throw new Error("unconfirmed-location");
-            removeViews=installLocationViews(canvas,point,locationZoom(scope),t,()=>map?.invalidateSize({pan:false}));
-            const L = await loadLeaflet(doc);
-            if (destroyed || !section.isConnected) { controller.destroy(); return null; }
-            if (!doc.getElementById("pccCatalogMapStyles")) {
-              const style = doc.createElement("style"); style.id = "pccCatalogMapStyles"; style.textContent = STYLES; doc.head.append(style);
-            }
-            canvas.classList.toggle("is-page-scroll", Boolean(touchDevice));
-            map = L.map(canvas, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, dragging: !touchDevice, touchZoom: false, doubleClickZoom: !touchDevice, boxZoom: false, keyboard: true });
-            map.setView([point.latitude, point.longitude], scope === "building" ? 17 : scope === "community" ? 15 : 16);
-            const tiles = L.tileLayer(options.tileUrl || DEFAULT_TILES, { maxZoom: 19, attribution: ATTRIBUTION });
-            tiles.on("tileerror", () => { failedTiles = true; failure(); });
-            tiles.addTo(map);
-            L.marker([point.latitude, point.longitude], { icon: L.divIcon({ className: "pcc-location-point", iconSize: [24, 30], iconAnchor: [12, 30] }), title: verifiedLabel || t("Ubicación exacta publicada", "Published exact location"), keyboard: true }).addTo(map);
-            const zoomIn = canvas.querySelector(".leaflet-control-zoom-in"), zoomOut = canvas.querySelector(".leaflet-control-zoom-out");
-            if (zoomIn) { zoomIn.title = t("Acercar mapa", "Zoom in"); zoomIn.setAttribute("aria-label", zoomIn.title); }
-            if (zoomOut) { zoomOut.title = t("Alejar mapa", "Zoom out"); zoomOut.setAttribute("aria-label", zoomOut.title); }
-            setStatus("");
-            section.dataset.locationMapState = "ready";
-            if (win.ResizeObserver) { resize = new win.ResizeObserver(() => map?.invalidateSize()); resize.observe(canvas); }
-            if (win.MutationObserver) { removal = new win.MutationObserver(() => { if (!section.isConnected) controller.destroy(); }); removal.observe(doc.documentElement, { childList: true, subtree: true }); }
-            map.invalidateSize();
-            if (failedTiles) failure();
-            return map;
-          } catch { if (!destroyed) failure(); return null; }
-          finally { resolveReady(map || null); }
-        })();
-        return loading;
+        const lat = number(section.dataset.locationLatitude), lng = number(section.dataset.locationLongitude);
+        if (section.dataset.locationPrecision !== "exact" || lat === null || lng === null ||
+            Math.abs(lat) > 90 || Math.abs(lng) > 180 || (!lat && !lng)) {
+          failed();
+          return ready;
+        }
+        const zoom = locationZoom(section.dataset.locationScope);
+        link = doc.createElement("a");
+        link.className = "pcc-map-detail";
+        link.href = satelliteUrl({lat,lng}, zoom);
+        link.target = "_blank";
+        link.rel = "noreferrer noopener";
+        link.textContent = t("Ampliar vista satelital ↗", "Open satellite view ↗");
+        canvas.before(link);
+        setState("loading", t("Cargando vista satelital…", "Loading satellite view…"));
+        frame = doc.createElement("iframe");
+        frame.title = t("Vista satelital de la ubicación", "Satellite view of the location");
+        frame.className = "pcc-satellite";
+        frame.referrerPolicy = "no-referrer";
+        frame.allowFullscreen = true;
+        frame.style.cssText = "display:block;width:100%;height:100%;border:0";
+        frame.onload = () => {
+          if (destroyed || !frame) return;
+          win.clearTimeout(timer);
+          setState("ready");
+          resolveReady(frame);
+        };
+        frame.onerror = failed;
+        frame.src = "https://www.google.com/maps?" + new URLSearchParams({
+          q: lat + "," + lng, t: "k", z: zoom, hl: t("es", "en"), output: "embed",
+        });
+        timer = win.setTimeout(failed, 20000);
+        canvas.hidden = false;
+        canvas.replaceChildren(frame);
+        return ready;
       };
       const controller = {
         ready, load,
-        get map() { return map || null; },
-        destroy() { if (destroyed) return; destroyed = true; viewport?.disconnect(); resize?.disconnect(); removal?.disconnect(); removeViews?.(); map?.remove(); map = null; listingLocations.delete(section); resolveReady(null); },
+        get map() { return frame || null; },
+        destroy() {
+          if (destroyed) return;
+          destroyed = true;
+          win.clearTimeout(timer);
+          viewport?.disconnect();
+          removal?.disconnect();
+          frame?.remove();
+          frame = null;
+          link?.remove();
+          listingLocations.delete(section);
+          resolveReady(null);
+        },
       };
       listingLocations.set(section, controller);
-      if (win.IntersectionObserver) { viewport = new win.IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) void load(); }, { rootMargin: "300px 0px" }); viewport.observe(section); }
-      else void load();
+      if (win.MutationObserver) {
+        removal = new win.MutationObserver(() => { if (!section.isConnected) controller.destroy(); });
+        removal.observe(doc.documentElement, { childList: true, subtree: true });
+      }
+      if (win.IntersectionObserver) {
+        viewport = new win.IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) void load(); }, { rootMargin: "300px 0px" });
+        viewport.observe(section);
+      } else void load();
       return controller;
     });
   }
-
   function hide(root) { instances.get(root)?.hide(); }
   function dispose(root) {
     if (root) {

@@ -110,12 +110,11 @@ test("public parent projection needs proof of publication and relationship, caps
   assert.equal(JSON.stringify(source), before);
 });
 
-test("browser: lazy automatic location, zoom, approximate zone, provider failure and normal mobile scrolling", { skip: process.env.PCC_LOCATION_BROWSER !== "1", timeout: 120000 }, async t => {
+test("browser: satellite only, lazy load, approximate zone, provider failure and normal mobile scrolling", { skip: process.env.PCC_LOCATION_BROWSER !== "1", timeout: 120000 }, async t => {
   const { chromium } = require("playwright");
   const fs = require("node:fs"), path = require("node:path"), http = require("node:http");
   const rootPath = path.join(__dirname, "..");
   const requests = [];
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64");
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     const url = new URL(req.url, "http://localhost");
@@ -123,13 +122,12 @@ test("browser: lazy automatic location, zoom, approximate zone, provider failure
       res.setHeader("Content-Type", url.pathname.endsWith(".js") ? "application/javascript" : "text/css");
       return res.end(fs.readFileSync(path.join(rootPath, url.pathname)));
     }
-    if (url.pathname.startsWith("/tile/")) { res.setHeader("Content-Type", "image/png"); return res.end(png); }
     if (url.pathname === "/api/geocode") { res.statusCode = 503; res.setHeader("Content-Type", "application/json"); return res.end('{"error":"fixture provider unavailable"}'); }
     const approximate = url.searchParams.has("approximate"), missing = url.searchParams.has("providerfail");
     const row = property({ ...(approximate || missing ? { locationPrecision: "approximate" } : {}), ...(missing ? { latitude: null, longitude: null } : {}) });
     const markup = renderPublicLocationSection(row, { lang: url.searchParams.get("lang") || "es", contactHref: "#contact-form" });
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.end(`<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:16px;font:16px Arial;line-height:1.5}.public-location-section{max-width:900px;margin:auto}h2{line-height:1.3}.spacer{height:2200px}</style><body><h1>Ficha de prueba</h1><div class="spacer"></div>${markup}<div id="contact-form" class="spacer">Formulario</div><script src="/catalog-map.js"></script><script>window.controls=PccCatalogMap.mountListingLocationMaps(document,{tileUrl:'/tile/{z}/{x}/{y}.png'});</script></body></html>`);
+    res.end(`<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:16px;font:16px Arial;line-height:1.5}.public-location-section{max-width:900px;margin:auto}h2{line-height:1.3}.spacer{height:2200px}</style><body><h1>Ficha de prueba</h1><div class="spacer"></div>${markup}<div id="contact-form" class="spacer">Formulario</div><script src="/catalog-map.js"></script><script>window.controls=PccCatalogMap.mountListingLocationMaps(document);</script></body></html>`);
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -138,29 +136,25 @@ test("browser: lazy automatic location, zoom, approximate zone, provider failure
   const origin = `http://127.0.0.1:${server.address().port}`;
   const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
   const errors = []; page.on("pageerror", error => errors.push(error.message));
+  const google = route => route.fulfill({ contentType:"text/html",body:"satellite" });
+  page.on("request", req => { if (req.url().includes("openstreetmap.org")) errors.push("unexpected street tile"); });
+  await page.route("https://www.google.com/maps**", google);
   await page.goto(origin);
+  assert.equal(await page.locator("iframe.pcc-satellite").count(),0);
   assert.equal(await page.locator(".leaflet-container").count(), 0);
   assert.equal(requests.some(url => /leaflet/.test(url)), false, "map assets are not fetched far below the viewport");
   await page.locator("[data-public-location]").scrollIntoViewIfNeeded();
   await page.evaluate(() => controls[0].ready.then(() => true));
   assert.equal(await page.locator("[data-public-location]").getAttribute("data-location-map-state"), "ready");
-  assert.equal(await page.locator(".leaflet-marker-icon").count(), 1);
+  assert.equal(await page.locator(".leaflet-marker-icon").count(), 0);
   assert.equal(await page.evaluate(() => PccCatalogMap.mountListingLocationMaps(document)[0] === controls[0]), true);
-  const initial = await page.evaluate(() => controls[0].map.getZoom());
-  assert.equal(await page.locator("iframe.pcc-satellite").count(),0);
-  await page.route("https://www.google.com/maps**",route=>route.fulfill({contentType:"text/html",body:"satellite"}));
-  await page.getByRole("button",{name:"Satélite",exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:/^(Calles|Satélite)$/}).count(),0);
   const satellite=page.locator("iframe.pcc-satellite");
   assert.equal(await satellite.isVisible(),true);
   assert.equal(await satellite.getAttribute("referrerpolicy"),"no-referrer");
   assert.equal(new URL(await satellite.getAttribute("src")).searchParams.get("t"),"k");
-  assert.equal(await page.locator("[data-location-canvas]").isVisible(),false);
-  await page.getByRole("button",{name:"Calles",exact:true}).click();
-  assert.equal(await satellite.count(),0);
-  assert.equal(await page.locator(".leaflet-marker-icon").isVisible(),true);
-  await page.getByRole("button", { name: "Acercar mapa" }).click();
-  await page.waitForFunction(zoom => controls[0].map.getZoom() === zoom + 1, initial);
-  assert.equal(await page.evaluate(() => controls[0].map.scrollWheelZoom.enabled()), false);
+  assert.equal(new URL(await page.locator(".pcc-map-detail").getAttribute("href")).searchParams.get("basemap"),"satellite");
+  assert.equal(requests.some(url=>/leaflet/.test(url)),false);
   await page.goto(origin + "/?approximate=1&lang=en");
   await page.locator("[data-public-location]").scrollIntoViewIfNeeded();
   assert.equal(await page.locator("[data-location-canvas]").count(), 0);
@@ -170,19 +164,22 @@ test("browser: lazy automatic location, zoom, approximate zone, provider failure
   assert.equal(await page.locator(".leaflet-container").count(), 0);
   assert.equal(await page.locator(".public-location-summary").isVisible(), true);
   assert.equal(await page.getByRole("link", { name: "Consultar esta ubicación" }).isVisible(), true);
-  await page.route("**/assets/leaflet-1.9.4/**", route => route.abort());
   await page.goto(origin);
   await page.locator("[data-public-location]").scrollIntoViewIfNeeded();
   await page.evaluate(() => controls[0].ready.then(() => true));
+  await satellite.dispatchEvent("error");
+  assert.equal(await page.locator(".pcc-map-detail").isVisible(),true);
+  assert.equal(await satellite.count(),0);
   assert.match(await page.locator("[data-location-status]").innerText(), /Mapa no disponible/);
   assert.equal(await page.locator(".public-location-address").isVisible(), true);
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   mobile.on("pageerror", error => errors.push(error.message));
+  await mobile.route("https://www.google.com/maps**", google);
   await mobile.goto(origin);
   await mobile.locator("[data-location-canvas]").scrollIntoViewIfNeeded();
   await mobile.evaluate(() => controls[0].ready.then(() => true));
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  assert.deepEqual(await mobile.evaluate(() => [controls[0].map.dragging.enabled(), controls[0].map.touchZoom.enabled(), controls[0].map.scrollWheelZoom.enabled()]), [false, false, false]);
+  assert.equal(await mobile.locator(".pcc-satellite").isVisible(),true);
   const bounds = await mobile.locator("[data-location-canvas]").boundingBox();
   const startY = bounds.y + bounds.height * .8, endY = Math.max(30, startY - 170);
   const beforeScroll = await mobile.evaluate(() => scrollY);

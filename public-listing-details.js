@@ -318,6 +318,69 @@ function resolvePublicLocation(property = {}, { lang = "es", directory = {}, pro
   return result;
 }
 
+// Also embedded on the neutral domain. Record only the type of the previous
+// page, never the private property link, even across a reload or a PDF visit.
+function bindSheetReturn() {
+  const back = document.querySelector("[data-sheet-back], [data-return-catalog]");
+  if (!back) return false;
+  const branded = back.hasAttribute("data-return-catalog");
+  const key = "sheet-navigation";
+  const here = location.pathname;
+  const inDirectory = here === "/d";
+  const isProject = /^\/d\/[\w-]+$/.test(here);
+  const english = document.documentElement.lang === "en";
+  const historyType = window.performance?.getEntriesByType?.("navigation")[0]?.type;
+  const nav = window.navigation;
+  const previous = nav?.entries?.()[nav.currentEntry.index - 1];
+  let from = history.state?.sheetFrom;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) || "null");
+    sessionStorage.removeItem(key);
+    if (saved?.to === here && historyType === "navigate" && Date.now() - saved.time < 60000 &&
+        (!previous || !saved.entry || previous.key === saved.entry)) {
+      from = saved.from;
+      history.replaceState({ ...history.state, sheetFrom: from }, "");
+    }
+  } catch { /* Private browsing may disallow session storage. */ }
+  document.addEventListener("click", event => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // An in-page jump must not replace the previous property in the back stack.
+    const jump = !branded && event.target.closest('a[href="#ubicacion"], a[href="#amenidades"]');
+    const target = jump && document.getElementById(jump.hash.slice(1));
+    if (target) {
+      event.preventDefault();
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+      return;
+    }
+    const link = event.target.closest("a.view-project, a.directory, a.item, .listing-development > a:first-child");
+    if (!link || link.origin !== location.origin || link.target === "_blank") return;
+    if (branded ? !link.closest(".listing-development") : !/^\/d(?:\/[\w-]+)?$/.test(link.pathname)) return;
+    const source = inDirectory ? "directory" : isProject ? "project" : "property";
+    try { sessionStorage.setItem(key, JSON.stringify({ to: link.pathname, from: source, time: Date.now(), entry: nav?.currentEntry?.key })); } catch {}
+  });
+  if (!branded && !inDirectory && !isProject) return false;
+  if (!branded && previous?.url) {
+    const path = new URL(previous.url).pathname;
+    if (/^\/ext\/[\w-]+$/.test(path)) from = "property";
+    else if (path === "/d") from = "directory";
+    else if (/^\/d\/[\w-]+$/.test(path)) from = "project";
+  }
+  if (!from || history.length < 2 || (nav && !nav.canGoBack)) return false;
+  const label = from === "property" ? (english ? "Back to property" : "Volver a la propiedad")
+    : from === "directory" ? "Volver a los resultados" : "Volver al desarrollo";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "sheet-back";
+  button.textContent = "← " + label;
+  button.addEventListener("click", () => history.back());
+  back.replaceWith(button);
+  const all = document.querySelector("header .directory");
+  if (all && from !== "directory") all.hidden = false;
+  return true;
+}
+
 function renderPublicLocationSection(property, options = {}) {
   const model = resolvePublicLocation(property, options), english = options.lang === "en";
   const e = escapeHtml;
@@ -337,5 +400,5 @@ function renderPublicLocationSection(property, options = {}) {
   </section>`;
 }
 
-return { propertySlug, propertyPath, publicAmenities, linkedPublicDevelopment, renderListingAmenities, safePublicImages, optimizedPublicImage, homeEditorialCovers, localizedAmenity, parsePlacePin, publicCoordinatePair, locationPrecisionOf, resolvePublicLocation, renderPublicLocationSection };
+return { propertySlug, propertyPath, publicAmenities, linkedPublicDevelopment, renderListingAmenities, safePublicImages, optimizedPublicImage, homeEditorialCovers, localizedAmenity, parsePlacePin, publicCoordinatePair, locationPrecisionOf, resolvePublicLocation, renderPublicLocationSection, bindSheetReturn };
 });
