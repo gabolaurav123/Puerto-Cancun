@@ -38,7 +38,7 @@ const { features, registryForRole, searchFeatures } = require("./feature-registr
 const { PROMPT_VERSION, prompts, sanitizeAiMetadata } = require("./ai-prompts");
 const { sanitizeTranslationText, hasDistinctEnglishTranslation, englishPropertyTitle } = require("./property-translations");
 const { analyzePhotos } = require("./photo-analysis");
-const { registerInventoryCaptions } = require("./inventory-captions");
+const { registerInventoryCaptions, captionMigration, matchReviewedPhotos } = require("./inventory-captions");
 const {
   extractBrochureFields,
   featureEnabled,
@@ -3454,6 +3454,7 @@ async function initDatabase() {
       up: db => db.query(`ALTER TABLE guest_sale_requests DROP CONSTRAINT IF EXISTS guest_sale_requests_status_check,
         ADD CONSTRAINT guest_sale_requests_status_check CHECK (status IN ('pending', 'contacted', 'approved', 'archived'))`),
     });
+    await runMigration(client, captionMigration);
     await recordMigration(client, "0001-legacy-schema", "Esquema base idempotente consolidado");
     await client.query("COMMIT");
   } catch (error) {
@@ -7036,13 +7037,14 @@ app.post("/api/admin/integrations/:id/test", requireRole("admin"), async (req, r
   res.json({ diagnostic: payload });
 });
 
-registerInventoryCaptions(app, {
+const inventoryCaptionOptions = {
   requireRole, pool, mergeImages: mergeLegacyImages, maxImages: IMAGE_MAX_COUNT,
   photoCountSql: propertyPhotoCountSql, invalidate: invalidatePublicPropertyCache, log: logAiOperation,
   responseOutputText, createResponseError: createOpenAIResponseError,
   apiKey: process.env.OPENAI_API_KEY, enabled: featureEnabled(process.env.AI_IMAGE_ANALYSIS, true),
   model: process.env.OPENAI_CAPTION_MODEL || "gpt-4.1-mini",
-});
+};
+registerInventoryCaptions(app, inventoryCaptionOptions);
 
 app.get("/api/admin/data-quality", requireRole("admin"), async (_req, res, next) => {
   try {
@@ -13150,6 +13152,7 @@ async function initializeDatabaseWithRetry() {
       documentRetentionTimer = setInterval(() => void cleanExpiredDocuments(), 60_000);
       documentRetentionTimer.unref?.();
     }
+    void matchReviewedPhotos(inventoryCaptionOptions).catch(error => console.warn("Photo matching failed:", error.code));
     void backfillAutomaticPropertyTranslations().catch((error) => console.warn("Automatic translation backfill failed:", error.message));
     void whatsappService.resume().catch((error) => console.warn("WhatsApp resume failed:", error.message));
   } catch (error) {

@@ -299,10 +299,12 @@ body:is([data-page="home"], [data-page="seo"], [data-page="property"]) .office-i
   }
   .public-card-arriving:focus-within, .public-card-arriving:focus-within > div { animation: none; }
   .seo-property-card.public-card-arriving:focus-within > div > h2 { animation: none; }
-  body[data-page="home"] .hero-media img {
-    --coast-travel: clamp(38px, 6vw, 80px);
-    height: calc(100% + var(--coast-travel));
-    translate: 0 calc((var(--coast-scroll, 0) - 1) * var(--coast-travel));
+  @media (min-width: 1001px) and (pointer: fine) {
+    body[data-page="home"] .hero-media img {
+      --coast-travel: clamp(38px, 6vw, 80px);
+      height: calc(100% + var(--coast-travel));
+      translate: 0 calc((var(--coast-scroll, 0) - 1) * var(--coast-travel));
+    }
   }
   @keyframes pcc-heading-arrive { from { opacity: .5; translate: -16px 0; } to { opacity: 1; translate: 0 0; } }
   @keyframes pcc-heading-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -366,15 +368,6 @@ body:is([data-page="home"], [data-page="seo"], [data-page="property"]) .office-i
   @media (hover: none) {
     .public-card-pressed > .seo-property-image::before, .public-card-pressed > .seo-property-image::after {
       transition-duration: 90ms;
-    }
-    .seo-property-card.public-card-arriving:not(:active, .public-card-pressed, :focus-within) > .seo-property-image:has(> img)::before,
-    .seo-property-card.public-card-arriving:not(:active, .public-card-pressed, :focus-within) > .seo-property-image:has(> img)::after {
-      animation: pcc-photo-frame 900ms var(--card-delay, 0ms) ease-out backwards;
-    }
-    @keyframes pcc-photo-frame {
-      0% { opacity: 0; scale: .35; }
-      35%, 65% { opacity: 1; scale: 1; }
-      100% { opacity: 0; scale: 1; }
     }
   }
   @media (max-width:700px), (max-width:980px) and (max-height:520px) and (pointer:coarse) {
@@ -730,26 +723,9 @@ body[data-page="home"] .zones-band .section-heading > a { order: 1; }
   #siteShell .property-gallery-slide { overflow: hidden; }
   #siteShell :is(.catalog-project-cover, .catalog-project-gallery figure) > figcaption { position: relative; }
 
-  @media (prefers-reduced-motion: no-preference) {
-    body[data-page="home"] .hero-media img { --coast-travel: clamp(136px, 35vw, 168px); }
-    body[data-page="home"] :is(.zone-card, .type-tile, .presale-photo) { --photo-room: clamp(34px, 11vw, 54px); }
-    body[data-page="home"] :is(.zone-card, .type-tile, .presale-photo) > img:not([hidden]) {
-      position: absolute;
-      inset: calc(0px - var(--photo-room)) 0 auto;
-      min-height: 0;
-      height: calc(100% - var(--type-caption, 0px) + 2 * var(--photo-room));
-      translate: 0 calc(var(--photo-phase, 0) * var(--photo-room));
-    }
-    /* The inset and available letterbox space give even a portrait room to move in full. */
-    #siteShell :is(.seo-property-image, .property-gallery-slide, .catalog-project-cover, .catalog-project-gallery figure) > img {
-      --photo-room: clamp(24px, 8vw, 38px);
-      box-sizing: border-box;
-      padding: var(--photo-room) 6px;
-      object-fit: contain;
-      object-position: 50% calc(50% + var(--photo-phase, 0) * 48%);
-      translate: 0 calc(var(--photo-phase, 0) * var(--photo-room));
-      background: transparent;
-    }
+  #siteShell :is(.seo-property-image, .property-gallery-slide, .catalog-project-cover, .catalog-project-gallery figure) > img {
+    object-fit: contain;
+    object-position: center;
   }
 }
 .public-share-signature { margin: .7rem 0; font-size: .88rem; }
@@ -839,46 +815,66 @@ body:has(main :is(input, textarea, select):focus) #ownerContactButton {
     pointer-events:none;
   }
   [data-holiday="new-year"] .new-year-greeting {
-    display:flex;
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
     align-items:center;
-    justify-content:center;
-    gap:.85em;
-    color:#ffdf88;
-    text-shadow:0 1px 5px var(--blue-950);
-    font-size:clamp(.7rem,1.06vw,.95rem);
+    width:clamp(224px,25vw,390px);
+    column-gap:14px;
+    row-gap:4px;
+    color:#ffe193;
+    filter:drop-shadow(0 2px 4px #002932);
+    font-size:clamp(.7rem,.92vw,.88rem);
     font-weight:700;
-    line-height:1;
-    letter-spacing:.18em;
+    line-height:1.2;
+    letter-spacing:.22em;
     text-transform:uppercase;
-    margin:0 auto clamp(12px,1.2vw,20px);
+    margin:0 auto clamp(10px,1.2vw,18px);
+    text-align:center;
   }
-  .new-year-greeting strong { font:600 1.74em/1 Georgia,serif; letter-spacing:.06em }
+  .new-year-greeting span { grid-column:1 / -1; text-indent:.22em; }
+  .new-year-greeting strong {
+    font:600 clamp(36px,3.6vw,56px)/1 Georgia,serif;
+    letter-spacing:.07em;
+    text-indent:.07em;
+    font-variant-numeric:lining-nums;
+  }
+  @supports (background-clip:text) {
+    .new-year-greeting strong {
+      background:linear-gradient(175deg,#fff9d9 18%,#f9d276 42%,#ffedb0 56%,#dfaa36 85%);
+      background-clip:text;
+      color:transparent;
+    }
+  }
   .new-year-greeting::before, .new-year-greeting::after {
     content:"";
-    height:1px;
-    width:clamp(26px,6vw,88px);
-    background:linear-gradient(90deg,transparent,#ffdf88);
+    grid-row:2;
+    height:16px;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23ffdf88' d='M8 0Q9 7 15 8Q9 9 8 16Q7 9 1 8Q7 7 8 0'/%3E%3C/svg%3E") right center / 16px 16px no-repeat,
+      linear-gradient(90deg,transparent,#ffdf88) left center / calc(100% - 14px) 1px no-repeat;
   }
-  .new-year-greeting::after { transform:scaleX(-1) }
+  .new-year-greeting::after { grid-column:3; transform:scaleX(-1) }
   [data-holiday="new-year"][data-page="home"] .new-year-sky {
     display:block;
     position:absolute;
     inset:var(--public-header-height,104px) 0 0;
     overflow:hidden;
     pointer-events:none;
+    background:linear-gradient(180deg,#012f38a1,transparent 52%);
   }
   .new-year-sky::before, .new-year-sky::after {
     content:"";
     position:absolute;
-    width:clamp(96px,10vw,196px);
-    aspect-ratio:1;
-    top:2%;
-    background:url("/assets/new-year-burst.svg") center / contain no-repeat;
+    width:clamp(130px,19vw,324px);
+    aspect-ratio:1.18;
+    top:3%;
+    background:
+      url("/assets/new-year-burst.svg") left top / 72% auto no-repeat,
+      url("/assets/new-year-burst.svg") right 92% / 36% auto no-repeat;
     filter:drop-shadow(0 1px 3px #032f3a80);
-    opacity:.92;
   }
-  .new-year-sky::before { left:.2% }
-  .new-year-sky::after { right:.2%; rotate:18deg }
+  .new-year-sky::before { left:3%; }
+  .new-year-sky::after { right:3%; top:8%; transform:scaleX(-1) rotate(-12deg); }
   [data-holiday="new-year"] .compact-catalog-heading { position:relative }
   [data-holiday="new-year"] .compact-catalog-heading h1 { padding-inline-end:52px }
   [data-holiday="new-year"] .compact-catalog-heading::after {
@@ -893,19 +889,17 @@ body:has(main :is(input, textarea, select):focus) #ownerContactButton {
     pointer-events:none;
   }
   @media (max-width:940px) {
-    .new-year-sky::before, .new-year-sky::after { width:min(17vw,104px); top:4px }
-    .new-year-sky::before { left:-1% }
-    .new-year-sky::after { right:-1% }
-    [data-holiday="new-year"] .new-year-greeting { letter-spacing:.12em; gap:.55em }
-    .new-year-greeting::before, .new-year-greeting::after { width:4vw }
+    .new-year-sky::before, .new-year-sky::after { width:min(24vw,150px); top:0 }
+    .new-year-sky::before { left:-1%; }
+    .new-year-sky::after { right:-1%; top:2% }
+    [data-holiday="new-year"] .new-year-greeting { letter-spacing:.17em; column-gap:7px }
   }
-  @media (prefers-reduced-motion:no-preference) {
-    .new-year-sky::before, .new-year-sky::after { animation:pcc-celebration 3.8s ease-out 2 }
-    .new-year-sky::after { animation-delay:.7s }
-    @keyframes pcc-celebration {
-      0% { opacity:.25; scale:.72 }
-      30% { opacity:1; scale:1.02 }
-      100% { opacity:.92; scale:1 }
-    }
+  @media (min-width:1001px) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+    .new-year-sky::before, .new-year-sky::after { animation:pcc-celebration 2s ease-out backwards }
+    .new-year-sky::after { animation-delay:.35s }
+    @keyframes pcc-celebration { from { opacity:.18; scale:.9 } }
   }
+}
+@media (forced-colors:active) {
+  .new-year-greeting strong { color:CanvasText; }
 }

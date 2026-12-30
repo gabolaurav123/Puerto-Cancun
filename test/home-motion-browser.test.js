@@ -53,10 +53,12 @@ test("homepage search, property types and press feedback on touch and desktop", 
         const coastOffset = img => img.getBoundingClientRect().top - img.parentElement.getBoundingClientRect().top;
         const atRest = await coast.evaluate(coastOffset);
         await page.evaluate(() => window.scrollTo({ top: 140, behavior: "instant" }));
-        await page.waitForFunction(() => Number(document.querySelector(".hero").style.getPropertyValue("--coast-scroll")) > .1);
-        if (touch) assert.ok(await coast.evaluate(coastOffset) - atRest > 25, "the coast moves visibly inside the hero");
+        if (touch) {
+          assert.equal(await coast.evaluate(img => getComputedStyle(img).translate), "none");
+          assert.ok(Math.abs(await coast.evaluate(coastOffset) - atRest) < 1);
+        } else await page.waitForFunction(() => Number(document.querySelector(".hero").style.getPropertyValue("--coast-scroll")) > .1);
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-        await page.waitForFunction(() => document.querySelector(".hero").style.getPropertyValue("--coast-scroll") === "0.0000");
+        if (!touch) await page.waitForFunction(() => document.querySelector(".hero").style.getPropertyValue("--coast-scroll") === "0.0000");
         assert.ok(Math.abs(await coast.evaluate(coastOffset) - atRest) < 1);
         assert.equal(await control.evaluate(el => getComputedStyle(el, "::after").animationName), "pcc-search-sweep");
         const input = page.locator("#searchInput");
@@ -99,18 +101,18 @@ test("homepage search, property types and press feedback on touch and desktop", 
         if (touch) await page.locator("#menuToggle").tap();
 
         await tile.scrollIntoViewIfNeeded();
-        await page.waitForFunction(() => document.querySelector(".type-grid .type-tile").classList.contains("public-card-arriving"));
-        assert.equal(await tile.locator("> span").evaluate(el => getComputedStyle(el).animationName), "pcc-type-label");
+        if (!touch) await page.waitForFunction(() => document.querySelector(".type-grid .type-tile").classList.contains("public-card-arriving"));
+        assert.equal(await tile.locator("> span").evaluate(el => getComputedStyle(el).animationName), touch ? "none" : "pcc-type-label");
         const photo = tile.locator("img[src]:not([hidden])");
         if (await photo.count()) {
           await photo.evaluate(img => img.decode());
-          assert.equal(await photo.evaluate(img => getComputedStyle(img).animationName), "pcc-type-photo");
+          assert.equal(await photo.evaluate(img => getComputedStyle(img).animationName), touch ? "none" : "pcc-type-photo");
         }
         await page.locator(".sell-cta").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
         await page.waitForFunction(() => !document.querySelector(".type-tile").classList.contains("public-card-arriving"));
         await tile.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
-        await page.waitForFunction(() => document.querySelector(".type-tile").matches(".public-card-arriving.public-card-from-top"));
-        assert.equal(await tile.locator("> span").evaluate(el => getComputedStyle(el).animationName), "pcc-type-label");
+        if (!touch) await page.waitForFunction(() => document.querySelector(".type-tile").matches(".public-card-arriving.public-card-from-top"));
+        assert.equal(await tile.locator("> span").evaluate(el => getComputedStyle(el).animationName), touch ? "none" : "pcc-type-label");
         const href = await tile.getAttribute("href");
         const originalLabel = await tile.innerText();
         const bounds = await tile.boundingBox();
