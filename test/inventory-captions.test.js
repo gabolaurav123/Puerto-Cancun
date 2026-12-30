@@ -3,6 +3,41 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const sharp = require("sharp");
 const { mergeCaptions, alignCaptions, runInventory, registerInventoryCaptions } = require("../inventory-captions");
+const { pendingReview, saveReview } = require("../inventory-captions");
+
+test("manual review pages show only missing languages using the correct protected media", () => {
+  const rows = [
+    { section:"external", id:"x", revision:"a", n:2, image_metadata:[{descriptionEs:"Mar",descriptionEn:"Sea"},{descriptionEs:"Sol"}] },
+    { section:"properties", id:"p", revision:"b", n:15, image_metadata:[] },
+  ];
+  const page = pendingReview(rows);
+  assert.equal(page.pending,16);
+  assert.equal(page.photos.length,12);
+  assert.deepEqual(page.photos[0],{section:"external",id:"x",revision:"a",index:1,
+    src:"/media/external-properties/x/1?w=240&v=a",needsEs:false,needsEn:true});
+  const rest = pendingReview(rows,12);
+  assert.equal(rest.photos.length,4);
+  assert.equal(rest.photos[0].src,"/media/properties/p/11?w=240&v=b");
+  assert.equal(pendingReview(rows,16).start,0);
+});
+
+test("manual batches reject stale photos, do not overwrite captions or change visibility", async () => {
+  const row = { section:"external", id:"x", revision:"a", n:3, image_metadata:[{descriptionEs:"Sol", custom:42}] };
+  const first = {section:"external",id:"x",revision:"a",index:0,descriptionEs:"Otro",descriptionEn:"Sun"};
+  const writes = [];
+  const client = { query:async (sql,args) => {
+    assert.match(sql,/UPDATE external_properties SET image_metadata .*\s+WHERE/);
+    assert.match(sql,/updated_at = \$3::timestamptz AND image_metadata = \$4::jsonb/);
+    writes.push(JSON.parse(args[0]));
+    return {rowCount:1};
+  }};
+  for (const bad of [{},{index:-1},{index:3},{index:1,revision:"stale"},{section:"properties"},{index:2,descriptionEn:""}]) {
+    assert.equal(await saveReview(client,[row],[first,{...first,...bad}]),0);
+  }
+  assert.equal(writes.length,0);
+  assert.equal(await saveReview(client,[row],[first,{...first,index:2,descriptionEs:"Mar",descriptionEn:"Sea"}]),2);
+  assert.deepEqual(writes,[[{descriptionEs:"Sol",descriptionEn:"Sun",custom:42},{},{descriptionEs:"Mar",descriptionEn:"Sea"}]]);
+});
 
 test("the photo review pack only populates matching gallery revisions and blank fields", async () => {
   const { captionMigration } = require("../inventory-captions");

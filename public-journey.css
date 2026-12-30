@@ -865,7 +865,7 @@ body:has(main :is(input, textarea, select):focus) #ownerContactButton {
   .new-year-sky::before, .new-year-sky::after {
     content:"";
     position:absolute;
-    width:clamp(130px,19vw,324px);
+    width:clamp(125px,14vw,168px);
     aspect-ratio:1.18;
     top:3%;
     background:
@@ -873,8 +873,8 @@ body:has(main :is(input, textarea, select):focus) #ownerContactButton {
       url("/assets/new-year-burst.svg") right 92% / 36% auto no-repeat;
     filter:drop-shadow(0 1px 3px #032f3a80);
   }
-  .new-year-sky::before { left:3%; }
-  .new-year-sky::after { right:3%; top:8%; transform:scaleX(-1) rotate(-12deg); }
+  .new-year-sky::before { left:6%; }
+  .new-year-sky::after { right:6%; transform:scaleX(-1) rotate(-12deg); }
   [data-holiday="new-year"] .compact-catalog-heading { position:relative }
   [data-holiday="new-year"] .compact-catalog-heading h1 { padding-inline-end:52px }
   [data-holiday="new-year"] .compact-catalog-heading::after {
