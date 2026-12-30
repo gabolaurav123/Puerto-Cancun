@@ -244,10 +244,85 @@ async function matchReviewedPhotos(options) {
   }
 }
 
+function pendingReview(rows, offset = 0) {
+  const photos = [];
+  for (const row of rows) {
+    for (let index = 0; index < row.n; index++) {
+      const entry = row.image_metadata[index];
+      if (!incomplete(entry)) continue;
+      const { section, id, revision } = row;
+      const media = section === "external" ? "external-properties" : "properties";
+      photos.push({ section, id, revision, index,
+        src: `/media/${media}/${encodeURIComponent(id)}/${index}?w=240&v=${encodeURIComponent(revision)}`,
+        needsEs: blank(entry?.descriptionEs), needsEn: blank(entry?.descriptionEn) });
+    }
+  }
+  const start = Number.isSafeInteger(offset) && offset >= 0 && offset < photos.length ? offset : 0;
+  return { pending: photos.length, start, photos: photos.slice(start, start + 12) };
+}
+
+// Validate the full set before writing. There is no positional matching against
+// a newly fetched list: another reviewer may have completed some of the photos.
+async function saveReview(client, rows, items) {
+  if (!Array.isArray(items) || !items.length || items.length > 12) return 0;
+  const updates = new Map();
+  for (const item of items) {
+    const row = rows.find(r => r.id === item?.id && r.section === item.section && r.revision === item.revision);
+    if (!row || !Number.isInteger(item.index) || item.index < 0 || item.index >= row.n) return 0;
+    const additions = updates.get(row) || [];
+    if (additions[item.index] || languages.some(key => typeof item[key] !== "string" ||
+        item[key].length > 240 || /[<>\r\n]/.test(item[key]) ||
+        (blank(item[key]) && blank(row.image_metadata[item.index]?.[key])))) return 0;
+    additions[item.index] = { descriptionEs: item.descriptionEs.trim(), descriptionEn: item.descriptionEn.trim() };
+    updates.set(row, additions);
+  }
+  let saved = 0;
+  for (const [row, additions] of updates) {
+    const { metadata, changed } = mergeCaptions(row.image_metadata, additions);
+    if (!changed) continue;
+    const table = row.section === "external" ? "external_properties" : "properties";
+    const result = await client.query(`UPDATE ${table} SET image_metadata = $1::jsonb
+      WHERE id = $2 AND updated_at = $3::timestamptz AND image_metadata = $4::jsonb
+        AND archived_at IS NULL AND status <> 'archived'`,
+    [JSON.stringify(metadata), row.id, row.revision, JSON.stringify(row.image_metadata)]);
+    if (!result.rowCount) return 0;
+    saved += changed;
+  }
+  return saved;
+}
+
 function registerInventoryCaptions(app, options) {
   const path = "/api/admin/data-quality/captions";
   const admin = options.requireRole("admin");
   let state = { running: false, message: "" };
+  app.get(path + "/review", admin, async (req, res, next) => {
+    try {
+      const rows = await listInventory(options.pool, options);
+      res.set("Cache-Control", "no-store").json(pendingReview(rows, Number(req.query.offset)));
+    } catch (error) { next(error); }
+  });
+  app.post(path + "/review", admin, async (req, res, next) => {
+    let client;
+    try {
+      client = await options.pool.connect();
+      await client.query("BEGIN");
+      const { rows: [lock] } = await client.query("SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired", [lockName]);
+      const count = lock.acquired && await saveReview(client, await listInventory(client, options), req.body?.items);
+      if (!count) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: lock.acquired
+          ? "Revisa los textos y vuelve a abrir las fotos si la ficha cambió."
+          : "Hay un análisis en curso. Vuelve a intentarlo cuando termine." });
+      }
+      await client.query("COMMIT");
+      state = { running: false, message: "Se guardaron los pies de foto." };
+      options.invalidate();
+      res.json({ count });
+    } catch (error) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      next(error);
+    } finally { client?.release(); }
+  });
   app.get(path, admin, (_req, res) => res.set("Cache-Control", "no-store").json(state));
   app.post(path, admin, async (req, res, next) => {
     if (req.body?.action === "stop") {
@@ -289,4 +364,4 @@ function registerInventoryCaptions(app, options) {
   });
 }
 
-module.exports = { registerInventoryCaptions, alignCaptions, mergeCaptions, runInventory, captionRequest, captionMigration, matchReviewedPhotos };
+module.exports = { registerInventoryCaptions, alignCaptions, mergeCaptions, runInventory, captionRequest, captionMigration, matchReviewedPhotos, pendingReview, saveReview };

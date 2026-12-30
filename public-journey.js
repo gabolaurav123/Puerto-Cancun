@@ -236,7 +236,7 @@
   const protectCardActions = () => {
     if (!owner || !("IntersectionObserver" in window)) return;
     const guards = [
-      ".zone-card > span", ".type-tile > span", ".office-inquiry-buttons", "#searchForm",
+      ".zone-card > span", ".type-tile > span", ".office-inquiry-buttons", "#searchForm", ".home-only .section-heading a",
       ".public-catalog-toolbar", ".seo-property-card > div", ".public-share-trigger",
       ".catalog-assistance", ".catalog-pagination", ".footer-section > summary",
     ].join(", ");
@@ -247,7 +247,7 @@
       if (!width || !height) return;
       const targets = document.querySelectorAll(guards);
       const header = document.querySelector("#mainHeader")?.offsetHeight || 0;
-      const lifts = [0, 80, 168, 244].filter(lift => !lift || top - lift > header);
+      const lifts = [0, 40, 80, 168, 244].filter(lift => !lift || top - lift > header);
       const collisions = lifts.map(() => new Set());
       observers = lifts.map((lift, index) => {
         const y = top - lift;

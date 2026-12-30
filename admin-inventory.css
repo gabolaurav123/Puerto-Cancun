@@ -6,6 +6,25 @@
 .inventory-captions > div { flex:1 1 340px; min-width:0 }
 .inventory-captions h3, .inventory-captions p { margin:0 0 4px }
 .inventory-captions output:not(:empty) { display:block; margin-top:10px; white-space:pre-line; font-size:.9rem; font-weight:600; line-height:1.7; overflow-wrap:anywhere }
+#captionReview { padding:clamp(10px, 1.4vw, 20px); margin-bottom:20px; border:1px solid var(--line,#cfe1df); border-radius:12px }
+#captionReview h3 { margin:0 }
+.caption-review-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px }
+.caption-review-body:not([hidden]) { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(290px,1fr); gap:16px; margin:12px 0 }
+#reviewPhotos { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; align-content:start }
+#reviewPhotos a { position:relative; display:block; border-radius:8px; overflow:hidden; background:#edf5f4 }
+#reviewPhotos img { width:100%; height:132px; display:block; object-fit:contain }
+#reviewPhotos span { position:absolute; top:3px; left:3px; padding:2px 6px; color:white; background:#063e46; font-weight:bold; font-size:.82rem; border-radius:5px }
+.caption-review-text { display:flex; flex-direction:column; gap:8px; min-width:0 }
+.caption-review-text small { line-height:1.5 }
+#reviewText { flex:1; width:100%; min-height:190px; resize:vertical; font-size:1rem; line-height:1.4 }
+#reviewHelp { display:block; font-weight:600; overflow-wrap:anywhere; margin-top:10px }
+@media (max-width:1150px) {
+  .caption-review-body:not([hidden]) { grid-template-columns:1fr }
+}
+@media (max-width:620px) {
+  #reviewPhotos { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #reviewPhotos img { height:105px }
+}
 /* The heading, sidebar, inventory and actions share one horizontal frame. */
 #panelView:has(#adminPanel:not([hidden])) {
   --admin-width:1600px;

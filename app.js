@@ -4307,6 +4307,101 @@ async function testAdminIntegration(id, button) {
   }
 }
 
+function setupCaptionReview() {
+  const panel = $("#captionReview");
+  if (!panel) return;
+  const path = "/api/admin/data-quality/captions/review";
+  const text = $("#reviewText");
+  const help = $("#reviewHelp");
+  const save = $("#reviewSave");
+  const next = $("#reviewNext");
+  const open = $("#reviewCaptions");
+  const close = $("#reviewClose");
+  const photos = $("#reviewPhotos");
+  let batch;
+  function busy(value) {
+    open.disabled = next.disabled = close.disabled = text.disabled = value;
+    if (value) save.disabled = true;
+  }
+  function clear() {
+    text.value = "";
+    batch = null;
+    photos.replaceChildren();
+    $("#reviewBody").hidden = true;
+    panel.hidden = true;
+    save.disabled = true;
+  }
+  function validate() {
+    save.disabled = true;
+    const items = [];
+    for (const [line, raw] of text.value.split(/\r?\n/).entries()) {
+      if (!raw.trim()) continue;
+      const photo = batch?.photos[line];
+      const [descriptionEs, descriptionEn, extra] = raw.split(/[|\t]/).map(s => s.trim());
+      if (!photo || extra !== undefined || descriptionEn === undefined || /[<>]/.test(raw) ||
+          (photo.needsEs && !descriptionEs) || (photo.needsEn && !descriptionEn) ||
+          descriptionEs.length > 240 || descriptionEn.length > 240) {
+        help.textContent = !photo ? "Hay más líneas que fotos." :
+          "Revisa la línea " + (line + 1) + ". Usa Español | English, con un máximo de 240 caracteres por idioma.";
+        return [];
+      }
+      const { section, id, index, revision } = photo;
+      items.push({ section, id, index, revision, descriptionEs, descriptionEn });
+    }
+    save.disabled = !items.length;
+    help.textContent = items.length ? items.length + " de " + batch.photos.length + " fotos con texto para guardar." :
+      "Pulsa una foto para ampliarla. Se conservan los textos que ya existen.";
+    return items;
+  }
+  async function load(offset = 0) {
+    busy(true);
+    panel.hidden = false;
+    $("#reviewHeading").textContent = "Fotos sin pie";
+    help.textContent = "Buscando fotos pendientes…";
+    try {
+      batch = await api(path + "?offset=" + offset, { retry: false });
+      const count = batch.pending;
+      $("#reviewHeading").textContent = count ? "Fotos sin pie · " + count + (count === 1 ? " pendiente" : " pendientes") : "Pies de foto completos";
+      text.value = "";
+      photos.innerHTML = batch.photos.map(({ src, needsEs, needsEn }, i) => {
+        const label = (i + 1) + (needsEs && needsEn ? "" : needsEs ? " ES" : " EN");
+        return `<a href="${escapeHtml(src.replace("w=240", "w=1200"))}" target="_blank" rel="noopener noreferrer" aria-label="Ampliar foto ${i + 1}"><img alt="Foto ${i + 1}" src="${escapeHtml(src)}"><span>${label}</span></a>`;
+      }).join("");
+      $("#reviewBody").hidden = !count;
+      next.hidden = count <= batch.photos.length;
+      if (count) validate();
+      else help.textContent = "Todas las fotos de propiedades, desarrollos y externas tienen pie en español e inglés.";
+      panel.scrollIntoView({ block: "center", behavior: "instant" });
+    } catch (error) {
+      help.textContent = error.message;
+    } finally { busy(false); }
+  }
+  async function discard() {
+    return !text.value.trim() || await confirmAction("Se perderán los textos que aún no guardaste.", "Descartar cambios");
+  }
+  text.addEventListener("input", validate);
+  open.addEventListener("click", async () => { if (await discard()) await load(); });
+  close.addEventListener("click", async () => { if (await discard()) clear(); });
+  next.addEventListener("click", async () => { if (await discard()) await load(batch.start + batch.photos.length); });
+  save.addEventListener("click", async () => {
+    const items = validate();
+    if (!items.length) return;
+    busy(true);
+    help.textContent = "Guardando pies de foto…";
+    try {
+      const { count } = await api(path, { method: "POST", body: { items } });
+      $("#inventoryCaptionStatus").textContent = count === 1 ? "Se completó una foto." : "Se completaron " + count + " fotos.";
+      clear();
+      await load();
+    } catch (error) {
+      busy(false);
+      save.disabled = false;
+      help.textContent = error.message;
+    }
+  });
+  $("#logoutButton")?.addEventListener("click", clear);
+}
+
 let captionProgressTimer;
 async function inventoryCaptionProgress(action) {
   const button = $("#completeInventoryCaptions");
@@ -13650,6 +13745,7 @@ function bindEvents() {
   });
   $("#exportVisitorLeads")?.addEventListener("click", () => void exportVisitorLeadsCsv().catch((error) => showToast(error.message, "error")));
   $("#refreshDataQuality")?.addEventListener("click", () => void refreshAdminDataQuality().catch((error) => showToast(error.message, "error")));
+  setupCaptionReview();
   $("#completeInventoryCaptions")?.addEventListener("click", async event => {
     const { action } = event.currentTarget.dataset;
     if (action === "start" && !await confirmAction(

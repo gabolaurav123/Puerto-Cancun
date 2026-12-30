@@ -1216,6 +1216,26 @@
               <output id="inventoryCaptionStatus" aria-live="polite"></output>
             </div>
             <button class="ghost-button" type="button" id="completeInventoryCaptions" disabled>Completar pies de foto</button>
+            <button class="ghost-button" type="button" id="reviewCaptions">Revisar sin IA</button>
+          </section>
+          <section id="captionReview" hidden aria-labelledby="reviewHeading">
+            <div class="caption-review-row">
+              <h3 id="reviewHeading">Fotos sin pie</h3>
+              <button class="ghost-button" type="button" id="reviewClose">Cerrar</button>
+            </div>
+            <div class="caption-review-body" id="reviewBody" hidden>
+              <div id="reviewPhotos"></div>
+              <div class="caption-review-text">
+                <label for="reviewText">Pies de foto en orden</label>
+                <small>Una línea por foto. Separa los idiomas con | o pega dos columnas desde una hoja de cálculo. Deja la línea en blanco para saltar una foto.</small>
+                <textarea id="reviewText" rows="12" placeholder="Español | English" autocomplete="off"></textarea>
+                <div class="caption-review-row">
+                  <button class="ghost-button" type="button" id="reviewNext">Otro grupo</button>
+                  <button class="primary-button" type="button" id="reviewSave" disabled>Guardar pies de foto</button>
+                </div>
+              </div>
+            </div>
+            <output id="reviewHelp" aria-live="polite"></output>
           </section>
           <div id="adminDataQuality"></div>
         </article>
