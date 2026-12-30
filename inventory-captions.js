@@ -3,6 +3,7 @@
 const { createHash } = require("node:crypto");
 const { setTimeout: wait } = require("node:timers/promises");
 const sharp = require("sharp");
+const { hasMigration, recordMigration } = require("./db/migrations");
 
 const languages = ["descriptionEs", "descriptionEn"];
 const blank = value => !String(value ?? "").trim();
@@ -65,6 +66,35 @@ function mergeCaptions(original, additions) {
   return { metadata, changed };
 }
 
+// Each reviewed public URL contained the listing ID, photo index and updated_at
+// in milliseconds. Never attach an index-based description to another revision.
+const captionMigration = {
+  id: "20261230-photo-captions",
+  description: "Completar los pies de foto de las galerías públicas revisadas",
+  async up(client) {
+    const galleries = require("./data/photo-captions-20261230.json");
+    const { rows } = await client.query(`SELECT id, updated_at, image_metadata,
+        GREATEST(jsonb_array_length(images), CASE WHEN image IS NULL THEN 0 ELSE 1 END) AS n
+      FROM properties WHERE id = ANY($1::text[]) AND is_public AND archived_at IS NULL
+        AND status IN ('active', 'featured') FOR UPDATE`, [galleries.map(item => item.id)]);
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const updates = [];
+    for (const { id, version, photos } of galleries) {
+      const row = byId.get(id);
+      if (!row || new Date(row.updated_at).getTime() !== version || !Array.isArray(row.image_metadata)) continue;
+      const additions = [];
+      for (const [i, , descriptionEs, descriptionEn] of photos) {
+        if (i < row.n) additions[i] = { descriptionEs, descriptionEn };
+      }
+      const { metadata, changed } = mergeCaptions(row.image_metadata, additions);
+      if (changed) updates.push({ id, metadata });
+    }
+    if (updates.length) await client.query(`UPDATE properties p SET image_metadata = u.metadata
+      FROM jsonb_to_recordset($1::jsonb) AS u(id text, metadata jsonb) WHERE p.id = u.id`,
+    [JSON.stringify(updates)]);
+  },
+};
+
 async function requestBatch(options, photos) {
   const { apiKey, model, responseOutputText, createResponseError, fetchImpl = fetch } = options;
   for (let attempt = 0; ; attempt++) {
@@ -99,6 +129,15 @@ async function preparePhotos(client, row, options, memo) {
     if (memo.has(key)) continue;
     try {
       const bytes = Buffer.from(src.slice(src.indexOf(",") + 1), "base64");
+      if (options.reviewed) {
+        // Reproduce /media/properties/:id/:index?w=240 locally. A private
+        // copy can have any ID, position or title. Compare only the image.
+        const preview = await sharp(bytes, { limitInputPixels: 50000000 }).rotate()
+          .resize({ width: 240, withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+        const hash = createHash("sha256").update(preview).digest("base64url");
+        memo.set(key, options.reviewed.get(hash) || null);
+        continue;
+      }
       const thumbnail = await sharp(bytes, { limitInputPixels: 50000000 }).rotate()
         .resize(512, 512, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84 }).toBuffer();
       pending.push({ key, url: "data:image/jpeg;base64," + thumbnail.toString("base64") });
@@ -175,6 +214,36 @@ async function runInventory(client, state, options) {
   }
 }
 
+function emptyGroups() {
+  return Object.fromEntries(sections.map(section => [section, { total: 0, pending: 0, filled: 0 }]));
+}
+
+// One local pass after startup for external listings, drafts and reordered
+// galleries. Do not send anything to an AI service on deployment.
+async function matchReviewedPhotos(options) {
+  const client = await options.pool.connect();
+  const id = "20261230-photo-content-matches";
+  let locked = false;
+  try {
+    const lock = await client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS acquired", [lockName]);
+    locked = lock.rows[0]?.acquired;
+    if (!locked || await hasMigration(client, id)) return;
+    const reviewed = new Map();
+    for (const gallery of require("./data/photo-captions-20261230.json")) {
+      for (const [, hash, descriptionEs, descriptionEn] of gallery.photos) {
+        reviewed.set(hash, { descriptionEs, descriptionEn });
+      }
+    }
+    const state = { groups: emptyGroups(), conflicts: 0 };
+    await runInventory(client, state, { ...options, reviewed });
+    if (!state.conflicts) await recordMigration(client, id, "Identificar copias exactas de las fotos revisadas");
+    console.log("Reviewed photo matches", state.groups);
+  } finally {
+    const done = !locked || await client.query("SELECT pg_advisory_unlock(hashtext($1))", [lockName]).catch(() => null);
+    client.release(!done);
+  }
+}
+
 function registerInventoryCaptions(app, options) {
   const path = "/api/admin/data-quality/captions";
   const admin = options.requireRole("admin");
@@ -199,7 +268,7 @@ function registerInventoryCaptions(app, options) {
     } catch (error) { client?.release(error); return next(error); }
     const start = Date.now();
     state = { running: true, stopping: false, analyzed: 0, conflicts: 0, message: "",
-      groups: Object.fromEntries(sections.map(section => [section, { total: 0, pending: 0, filled: 0 }])) };
+      groups: emptyGroups() };
     res.status(202).json(state);
     try {
       await runInventory(client, state, options);
@@ -220,4 +289,4 @@ function registerInventoryCaptions(app, options) {
   });
 }
 
-module.exports = { registerInventoryCaptions, alignCaptions, mergeCaptions, runInventory, captionRequest };
+module.exports = { registerInventoryCaptions, alignCaptions, mergeCaptions, runInventory, captionRequest, captionMigration, matchReviewedPhotos };
