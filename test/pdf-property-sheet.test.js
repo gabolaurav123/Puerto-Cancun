@@ -31,6 +31,14 @@ function buildPdf(property, images, brandMode, drawnText = [], businessPhone) {
   });
 }
 
+test("una foto ilegible no desplaza los pies de las demás en el PDF", async () => {
+  const images = await preparePropertyPdfImages(["", "data:image/png;base64,YQ==", await imageDataUrl("#184e77")], 4,
+    [{descriptionEs:"Sin archivo"},{descriptionEs:"Archivo dañado"},{descriptionEs:"Vista desde la terraza"}]);
+  assert.equal(images.length,1);
+  assert.equal(images[0].caption,"Vista desde la terraza");
+  assert.ok(Buffer.isBuffer(images[0].jpeg));
+});
+
 test("genera las fichas institucional y neutra en una página", async () => {
   const sources = await Promise.all([
     "#184e77",

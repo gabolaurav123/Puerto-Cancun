@@ -4307,6 +4307,34 @@ async function testAdminIntegration(id, button) {
   }
 }
 
+let captionProgressTimer;
+async function inventoryCaptionProgress(action) {
+  const button = $("#completeInventoryCaptions");
+  const output = $("#inventoryCaptionStatus");
+  if (!button || !output) return;
+  window.clearTimeout(captionProgressTimer);
+  button.disabled = true;
+  try {
+    const progress = await api("/api/admin/data-quality/captions", action
+      ? { method: "POST", body: { action } } : { retry: false });
+    const labels = { properties: "Propiedades", developments: "Desarrollos", external: "Externas" };
+    const counts = Object.entries(progress.groups || {}).map(([key, group]) =>
+      `${labels[key]} · ${group.filled} fotos actualizadas · ${group.pending} pendientes de ${group.total}`);
+    const running = progress.stopping ? "Deteniendo el análisis…" : "Analizando fotos. Puedes salir de esta página.";
+    output.textContent = [progress.running ? running : progress.message, progress.error, ...counts,
+      progress.conflicts ? `${progress.conflicts} fichas cambiaron durante el análisis y se omitieron.` : ""].filter(Boolean).join("\n");
+    button.dataset.action = progress.running ? "stop" : "start";
+    button.textContent = progress.running ? "Detener análisis" : "Completar pies de foto";
+    button.disabled = Boolean(progress.running && progress.stopping);
+    if (progress.running) captionProgressTimer = window.setTimeout(() => void inventoryCaptionProgress(), 8000);
+  } catch (error) {
+    output.textContent = error.message;
+    button.textContent = "Consultar estado";
+    button.dataset.action = "";
+    button.disabled = false;
+  }
+}
+
 function renderAdminDataQuality() {
   const container = $("#adminDataQuality");
   if (!container) return;
@@ -9640,7 +9668,7 @@ function renderActiveAdminSection(section) {
     case "valuations": renderAdminValuations(); break;
     case "tasks": renderAdminTasks(); populateAdminStaff(); break;
     case "buyers": case "sellers": renderAdminSegments(); break;
-    case "data-quality": renderAdminDataQuality(); break;
+    case "data-quality": renderAdminDataQuality(); void inventoryCaptionProgress(); break;
     case "integrations": renderAdminIntegrations(); break;
     case "analytics": renderAdminAnalytics(); break;
     case "visitor-leads": renderVisitorLeads(); break;
@@ -13050,6 +13078,8 @@ function initializePropertyGallery() {
       modalImage.src = image.src;
       modalImage.alt = image.alt;
     }
+    const inlineCaption = carousel.querySelector("[data-active-photo-caption]");
+    if (inlineCaption) inlineCaption.textContent = slides[activeIndex].dataset.photoCaption || "";
     const caption = modal.querySelector("[data-gallery-caption]");
     caption.textContent = slides[activeIndex].dataset.caption || "";
     caption.hidden = !caption.textContent;
@@ -13620,6 +13650,13 @@ function bindEvents() {
   });
   $("#exportVisitorLeads")?.addEventListener("click", () => void exportVisitorLeadsCsv().catch((error) => showToast(error.message, "error")));
   $("#refreshDataQuality")?.addEventListener("click", () => void refreshAdminDataQuality().catch((error) => showToast(error.message, "error")));
+  $("#completeInventoryCaptions")?.addEventListener("click", async event => {
+    const { action } = event.currentTarget.dataset;
+    if (action === "start" && !await confirmAction(
+      "Se analizarán con OpenAI las fotos sin pie en uno o ambos idiomas, incluidas las externas y privadas. Esto consume saldo de IA. Los textos nuevos se guardarán en las fichas sin cambiar su visibilidad.",
+      "Completar pies de foto")) return;
+    await inventoryCaptionProgress(action);
+  });
   $("#adminIntegrations")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-test-integration]");
     if (button) void testAdminIntegration(button.dataset.testIntegration, button);

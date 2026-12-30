@@ -1,3 +1,11 @@
+.inventory-captions {
+  display:flex; align-items:center; flex-wrap:wrap; gap:14px 24px;
+  padding:18px; margin:18px 0; border:1px solid var(--line, #cfe1df); border-radius:12px;
+  background:#f5faf9; color:#073e48;
+}
+.inventory-captions > div { flex:1 1 340px; min-width:0 }
+.inventory-captions h3, .inventory-captions p { margin:0 0 4px }
+.inventory-captions output:not(:empty) { display:block; margin-top:10px; white-space:pre-line; font-size:.9rem; font-weight:600; line-height:1.7; overflow-wrap:anywhere }
 /* The heading, sidebar, inventory and actions share one horizontal frame. */
 #panelView:has(#adminPanel:not([hidden])) {
   --admin-width:1600px;

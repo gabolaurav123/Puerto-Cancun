@@ -57,21 +57,25 @@ test("el botón para propietarios se entrega traducido desde el inicio en todos 
   for (const bodyPage of ["seo", "panel", "not-found"]) assert.doesNotMatch(shell(getPageByPath("/contacto"), bodyPage), /<body\b[^>]*\bdata-owner-contact\b/);
 });
 
-test("los adornos de Navidad solo se muestran en la web pública en las fechas locales de Cancún", () => {
+test("Año Nuevo solo en la web pública durante la temporada de Cancún", () => {
   const { getPageByPath, renderSeoHead } = require("../seo-pages");
   const { decoratePublicHtml } = require("../server");
   function decorated(route, time, bodyPage = "home", includePrivatePanel = false) {
     const page = getPageByPath(route);
     const html = decoratePublicHtml({ page, seo: renderSeoHead(page, "https://example.test"),
       now: Date.parse(time), bodyPage, includePrivatePanel });
-    return /<body\b[^>]*data-holiday="christmas"/.test(html);
+    const active = /<body\b[^>]*data-holiday="new-year"/.test(html);
+    if (active && bodyPage === "home") assert.match(html, route === "/en" ? /Happy New Year<\/span> <strong>2027/ : /Feliz Año Nuevo<\/span> <strong>2027/);
+    else assert.doesNotMatch(html, /class="new-year-greeting"/);
+    return active;
   }
-  assert.equal(decorated("/", "2026-12-01T04:59:59Z"), false);
-  assert.equal(decorated("/", "2026-12-01T05:00:00Z"), true);
+  assert.equal(decorated("/", "2026-12-30T04:59:59Z"), false);
+  assert.equal(decorated("/", "2026-12-30T05:00:00Z"), true);
+  assert.equal(decorated("/en", "2027-01-01T05:00:00Z"), true);
   assert.equal(decorated("/en/properties", "2027-01-07T04:59:59Z", "seo"), true);
   assert.equal(decorated("/en", "2027-01-07T05:00:00Z"), false);
-  assert.equal(decorated("/", "2026-12-25T12:00:00Z", "panel", true), false);
-  assert.match(read("index.html"), /class="holiday-trim" aria-hidden="true"/);
+  assert.equal(decorated("/", "2027-01-02T12:00:00Z", "panel", true), false);
+  assert.match(read("index.html"), /class="new-year-sky" aria-hidden="true"/);
 });
 
 test("el título de la guía de zonas coincide con la navegación en ambos idiomas", () => {

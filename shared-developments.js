@@ -42,11 +42,13 @@ function developmentLinks(property, records, {neutral,siteUrl,shareOrigin,extern
 
 function projectView(project, records) {
   const key = projectKey(project.id);
-  const images = gallery(project).map((_,i)=>`/d/${key}/foto/${i}`);
+  const sources = gallery(project);
+  const images = sources.map((_,i)=>`/d/${key}/foto/${i}`);
   const location = details.resolvePublicLocation(project);
   const place = location.compact || [project.zone,project.city].filter(Boolean).join(", ");
   const model = {
     titleEs:projectTitle(project), zone:stripBrand(place), images, image:images[0],
+    imageMetadata:sources.map(src => ({ descriptionEs:stripBrand(project.imageMetadata?.[project.images.indexOf(src)]?.descriptionEs || "") })),
     descriptionEs:hidden(project,"description") ? "" : stripBrand(project.descriptionEs),
     amenities:details.publicAmenities(project,records).map(stripBrand).filter(Boolean),
   };

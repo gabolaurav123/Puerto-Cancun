@@ -134,6 +134,7 @@ const translations = {
     navSell: "Vender",
     navLogin: "Iniciar sesión",
     heroKicker: "Propiedades de lujo",
+    newYearGreeting: "Feliz Año Nuevo",
     heroTitle: "Compra o vende tu propiedad",
     heroSubtitle:
       "Te ayudamos a validar precios, preparar tu propiedad y encontrar compradores.",
@@ -1041,6 +1042,7 @@ const translations = {
     navSell: "Sell",
     navLogin: "Log in",
     heroKicker: "Luxury properties",
+    newYearGreeting: "Happy New Year",
     heroTitle: "Buy or sell your property",
     heroSubtitle:
       "We help you validate pricing, prepare your property and find buyers.",

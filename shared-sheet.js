@@ -50,6 +50,7 @@ function bindGallery() {
   const updateFull = () => {
     full.src = pictures[current].src;
     full.alt = pictures[current].alt;
+    dialog.querySelector("[data-sheet-caption]").textContent = pictures[current].dataset.photoCaption || "";
   };
   const show = index => {
     if (!thumbs.length) return;
@@ -59,6 +60,7 @@ function bindGallery() {
       thumbs[i].setAttribute("aria-current", String(i === current));
     });
     document.querySelectorAll("[data-gallery-current]").forEach(node => {node.textContent = current + 1;});
+    gallery.querySelector("[data-sheet-caption]").textContent = pictures[current].dataset.photoCaption || "";
     const thumb = thumbs[current], list = thumb.parentElement;
     list.scrollLeft = thumb.offsetLeft - (list.clientWidth - thumb.offsetWidth) / 2;
     if (dialog.open) updateFull();

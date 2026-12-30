@@ -38,6 +38,7 @@ const { features, registryForRole, searchFeatures } = require("./feature-registr
 const { PROMPT_VERSION, prompts, sanitizeAiMetadata } = require("./ai-prompts");
 const { sanitizeTranslationText, hasDistinctEnglishTranslation, englishPropertyTitle } = require("./property-translations");
 const { analyzePhotos } = require("./photo-analysis");
+const { registerInventoryCaptions } = require("./inventory-captions");
 const {
   extractBrochureFields,
   featureEnabled,
@@ -1578,10 +1579,10 @@ async function renderCurrentSharedPropertyPdf(documentRow) {
   const links = developmentLinks(property,records,{neutral:options.brandMode==="neutral",siteUrl,shareOrigin});
   const identity = {documentId:documentRow.id,propertyId:row.id,updatedAt:row.updated_at,price:require("./inventory-contract").priceOf(property),
     options:{...options,now:undefined},exchangeRate:require("./public-pricing").usableRate(exchangeRate),businessPhone,propertyUrl,links,
-    hidden:property.portalHiddenBlocks || [],precision:property.locationPrecision,presale:property.portalPresale};
+    hidden:property.portalHiddenBlocks || [],precision:property.locationPrecision,presale:property.portalPresale,imageMetadata:property.imageMetadata};
   return publicPropertyPdfCache.get(identity,async()=>{
     const media = property.portalHiddenBlocks?.includes("gallery") ? {} : (await query("SELECT images, image FROM properties WHERE id = $1",[row.id])).rows[0] || {};
-    const images=property.portalHiddenBlocks?.includes("gallery") ? [] : await preparePropertyPdfImages(mergeLegacyImages(media.images,media.image),options.brandMode === "neutral" ? 6 : 4);
+    const images=property.portalHiddenBlocks?.includes("gallery") ? [] : await preparePropertyPdfImages(mergeLegacyImages(media.images,media.image),options.brandMode === "neutral" ? 6 : 4,property.imageMetadata);
     return pdfBuffer(document=>drawPropertyPdf(document,{property,images,propertyUrl,businessPhone,logoPath:path.join(__dirname,"assets","puerto-cancun-logo.png"),options,links}));
   });
 }
@@ -7035,6 +7036,14 @@ app.post("/api/admin/integrations/:id/test", requireRole("admin"), async (req, r
   res.json({ diagnostic: payload });
 });
 
+registerInventoryCaptions(app, {
+  requireRole, pool, mergeImages: mergeLegacyImages, maxImages: IMAGE_MAX_COUNT,
+  photoCountSql: propertyPhotoCountSql, invalidate: invalidatePublicPropertyCache, log: logAiOperation,
+  responseOutputText, createResponseError: createOpenAIResponseError,
+  apiKey: process.env.OPENAI_API_KEY, enabled: featureEnabled(process.env.AI_IMAGE_ANALYSIS, true),
+  model: process.env.OPENAI_CAPTION_MODEL || "gpt-4.1-mini",
+});
+
 app.get("/api/admin/data-quality", requireRole("admin"), async (_req, res, next) => {
   try {
     res.json(await getDataQualityReport());
@@ -10219,7 +10228,7 @@ app.post("/api/admin/documents/generate", requireRole("admin"), async (req, res,
           businessPhone = businessPhoneLabel(routing.mx || routing.us);
         }
         const imageLimit = options.brandMode === "neutral" ? 6 : 4;
-        propertyPdfImages = await preparePropertyPdfImages(mergeLegacyImages(result.rows[0].images, result.rows[0].image), imageLimit);
+        propertyPdfImages = await preparePropertyPdfImages(mergeLegacyImages(result.rows[0].images, result.rows[0].image), imageLimit, entity.imageMetadata);
       }
     } else {
       const result = await query("SELECT * FROM valuations WHERE id = $1", [String(req.body.valuationId || "")]);
@@ -12715,10 +12724,14 @@ function decoratePublicHtml({ page, seo, pageContent = "", bodyPage = "seo", noi
   html = html.replace('<html lang="es">', `<html lang="${seo.lang === "en" ? "en" : "es-MX"}">`);
   const showOwnerContact = bodyPage === "home" || (bodyPage === "seo" && page?.category);
   html = html.replace('<body data-page="home">', `<body data-page="${bodyPage}" data-lang="${seo.lang === "en" ? "en" : "es"}" data-release="${escapeHtml(releaseInfo.shortRelease)}" data-alternate-url="${escapeHtml(seo.alternate || "/")}"${showOwnerContact ? " data-owner-contact" : ""}>`);
-  // One holiday season, through Día de Reyes in Cancún. Keep the workspace unchanged.
-  const christmas = bodyPage !== "panel" && !includePrivatePanel &&
-    now >= Date.parse("2026-12-01T00:00:00-05:00") && now < Date.parse("2027-01-07T00:00:00-05:00");
-  html = html.replace('<body', `<body data-public-advisor-enabled="${publicAdvisorEnabled}"${christmas ? ' data-holiday="christmas"' : ''}`);
+  // Public season only, through Jan 6 in Cancún (UTC−5).
+  const newYear = bodyPage !== "panel" && !includePrivatePanel &&
+    now >= Date.parse("2026-12-30T00:00:00-05:00") && now < Date.parse("2027-01-07T00:00:00-05:00");
+  if (newYear && bodyPage === "home") {
+    html = html.replace("<!-- NEW_YEAR_GREETING -->",
+      `<div class="new-year-greeting"><span data-i18n="newYearGreeting">${seo.lang === "en" ? "Happy New Year" : "Feliz Año Nuevo"}</span> <strong>2027</strong></div>`);
+  }
+  html = html.replace('<body', `<body data-public-advisor-enabled="${publicAdvisorEnabled}"${newYear ? ' data-holiday="new-year"' : ''}`);
   return html;
 }
 

@@ -48,7 +48,7 @@ test("cada revisión de precio conserva idioma, campos comerciales y moneda", ()
   assert.equal(getPageByPath("/revisar-precio-propiedad").alternate, "/en/review-property-price");
 });
 
-test("la ficha ofrece video si existe y reserva el pie de foto para la galería abierta", () => {
+test("la ficha ofrece video si existe y muestra el pie localizado en la página y al ampliar", () => {
   const item = {
     id: "test-media", titleEs: "Ficha de prueba", titleEn: "Test listing", type: "Casa",
     images: ["/media/properties/test-media/0"], imageMetadata: [{ descriptionEs: "Pie de prueba", descriptionEn: "Gallery caption" }],
@@ -58,7 +58,8 @@ test("la ficha ofrece video si existe y reserva el pie de foto para la galería 
     const html = renderPropertyPage(item, lang).html;
     assert.match(html, /<video controls playsinline preload="metadata"[^>]*src="\/media\/properties\/test-media\/video\?v=2"/);
     assert.ok(html.includes(`data-caption="${caption}"`) && html.includes(`alt="${caption}"`));
-    assert.ok(!html.replace(/<[^>]*>/g, "").includes(caption));
+    assert.ok(html.includes(`data-active-photo-caption aria-live="polite">${caption}</p>`));
+    assert.ok(html.includes(`data-photo-caption="${caption}"`));
     assert.match(html, /data-gallery-caption hidden/);
   }
   assert.doesNotMatch(renderPropertyPage({ ...item, videoUrl: "" }, "es").html, /<video\b/);
