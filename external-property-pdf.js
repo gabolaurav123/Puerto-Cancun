@@ -4,7 +4,7 @@ const PDFDocument = require("pdfkit");
 const sharp = require("sharp");
 const { locationLabel } = require("./external-property-utils");
 const { publicPriceText } = require("./inventory-contract");
-const { drawDevelopmentActions } = require("./pdf-property-sheet");
+const { drawDevelopmentActions, stripBrand } = require("./pdf-property-sheet");
 
 // Draw from the private gallery, never from a remote URL or the contact record.
 async function renderExternalPdf(p, images, decode, links) {
@@ -72,7 +72,10 @@ async function renderExternalPdf(p, images, decode, links) {
     const data=await sharp(input).rotate().resize({width:Math.round(2.6*w),height:Math.round(2.6*h),fit:"inside",withoutEnlargement:true})
       .flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();
     doc.save().roundedRect(left,top,w,h,6).fill("#eff3f0").restore();
-    doc.image(data,left,top,{fit:[w,h],align:"center",valign:"center"});
+    const caption = stripBrand(p.imageMetadata?.[i]?.descriptionEs);
+    const space = caption ? 28 : 0;
+    doc.image(data,left,top,{fit:[w,h-space],align:"center",valign:"center"});
+    if (caption) label(caption,left+6,top+h-space+4,9,"Helvetica",ink,{width:w-12,height:22,align:"center",ellipsis:true});
   }
   next(p.operation==="rent"?"En renta":"En venta");
   let start=0;

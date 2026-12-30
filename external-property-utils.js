@@ -313,12 +313,13 @@ function renderExternalPropertyShareHtml(property, { shareUrl, includeContact = 
   const imageMarkup = count ? `<section class="gallery" aria-label="Fotografías ${project ? "del desarrollo" : "de la propiedad"}">
     <div class="gallery-stage">
       <button type="button" data-expand aria-label="Ampliar fotografía" aria-haspopup="dialog">
-        ${property.images.map((src, i) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(property.imageMetadata?.[i]?.descriptionEs || `${property.titleEs}, fotografía ${i+1}`)}" ${i ? "hidden loading=\"lazy\"" : "fetchpriority=\"high\""} data-gallery-image="${i}">`).join("")}
+        ${property.images.map((src, i) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(property.imageMetadata?.[i]?.descriptionEs || `${property.titleEs}, fotografía ${i+1}`)}" ${i ? "hidden loading=\"lazy\"" : "fetchpriority=\"high\""} data-gallery-image="${i}" data-photo-caption="${escapeHtml(property.imageMetadata?.[i]?.descriptionEs || "")}">`).join("")}
         <span>${icon("expand")}</span>
       </button>${controls}
     </div>
+    <p class="sheet-photo-caption" data-sheet-caption aria-live="polite">${escapeHtml(property.imageMetadata?.[0]?.descriptionEs || "")}</p>
     ${count > 1 ? `<div class="gallery-thumbs">${property.images.map((src,i) => `<button type="button" data-gallery-thumb="${i}" aria-current="${i === 0}" aria-label="Ver fotografía ${i+1}"><img src="${escapeHtml(src)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
-    <dialog id="lightbox" aria-label="Fotografía ampliada"><img alt=""><button type="button" data-close aria-label="Cerrar fotografía" autofocus>${icon("close")}</button>${controls}</dialog>
+    <dialog id="lightbox" aria-label="Fotografía ampliada"><img alt=""><p class="sheet-photo-caption" data-sheet-caption></p><button type="button" data-close aria-label="Cerrar fotografía" autofocus>${icon("close")}</button>${controls}</dialog>
   </section>` : "";
   const contactMarkup = includeContact && contactRows.length
     ? `<section class="contact"><div><span class="section-label">CONTACTO AUTORIZADO</span><h2>Datos del colaborador</h2></div><dl>${contactRows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl><div class="contact-actions">${whatsappNumber ? `<a href="https://wa.me/${escapeHtml(whatsappNumber)}" rel="nofollow noopener">Abrir WhatsApp</a>` : ""}${contact.email ? `<a href="mailto:${escapeHtml(contact.email)}" rel="nofollow">Enviar correo</a>` : ""}</div></section>`

@@ -32,19 +32,22 @@ async function fetchImageBuffer(value) {
   return buffer.length <= 12 * 1024 * 1024 ? buffer : null;
 }
 
-async function preparePropertyPdfImages(images, limit = 4) {
+async function preparePropertyPdfImages(images, limit = 4, metadata = []) {
   const safeLimit = Math.max(1, Math.min(12, Number(limit) || 4));
-  const selected = (Array.isArray(images) ? images : []).filter(Boolean).slice(0, safeLimit);
-  const prepared = await Promise.all(selected.map(async (image) => {
+  const selected = (Array.isArray(images) ? images : []).map((image,index) => ({image,index})).filter(item => item.image).slice(0, safeLimit);
+  const prepared = await Promise.all(selected.map(async ({image,index}) => {
     try {
       const input = await fetchImageBuffer(image);
       if (!input) return null;
-      return await sharp(input)
+      const jpeg = await sharp(input)
         .rotate()
         .resize({ width: 1400, height: 1000, fit: "inside", withoutEnlargement: true })
         .flatten({ background: COLORS.white })
         .jpeg({ quality: 84, chromaSubsampling: "4:4:4" })
         .toBuffer();
+      // Keep the caption with the image even if an earlier file fails to decode.
+      const caption = stripBrand(metadata?.[index]?.descriptionEs);
+      return caption ? { jpeg, caption } : jpeg;
     } catch {
       return null;
     }
@@ -89,7 +92,10 @@ function drawPill(document, text, x, y) {
 
 function drawImageFrame(document, image, x, y, width, height) {
   document.rect(x, y, width, height).fillAndStroke(COLORS.surface, COLORS.line);
-  document.image(image, x + 5, y + 5, { fit: [width - 10, height - 10], align: "center", valign: "center" });
+  const space = image.caption ? 20 : 0;
+  document.image(image.jpeg || image, x + 5, y + 5, { fit: [width - 10, height - 10 - space], align: "center", valign: "center" });
+  if (space) document.fillColor(COLORS.ink).font("Helvetica").fontSize(7.5)
+    .text(image.caption, x + 5, y + height - space - 2, { width: width - 10, height: space, align: "center", ellipsis: true });
 }
 
 function conciseDescription(value, limit = 720) {

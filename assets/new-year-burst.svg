@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" fill="none">
+  <defs>
+    <linearGradient id="trail" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff1ba"/><stop offset="1" stop-color="#dfa627" stop-opacity=".04"/>
+    </linearGradient>
+    <path id="spark" d="M0 -6 Q.7 -.7 4 0 Q.7 .7 0 6 Q-.7 .7 -4 0 Q-.7 -.7 0 -6" fill="#fff0b4"/>
+    <g id="spray">
+      <path fill="url(#trail)" d="M-1 -80 Q-2 -47 0 -14 Q1 -57 1 -80Z M9 -53 Q2 -23 1 -13 Q9 -46 10 -53Z M24 -66 Q8 -31 5 -12 Q13 -39 26 -66Z M21 -37 Q11 -23 7 -11 L23 -37Z M45 -57 Q18 -27 9 -10 L47 -57Z"/>
+      <path stroke="#edd38a" stroke-width="1.3" stroke-linecap="round" d="M0 -84v-2 M11 -59l1 -4 M28 -72l1 -2 M25 -41l2 -3 M50 -62l1 -1"/>
+      <circle cy="-94" r="1.65" fill="#efcc7b"/><circle cx="14" cy="-76" r="1.45" fill="#ffe3a1"/>
+      <use href="#spark" x="31" y="-54"/>
+    </g>
+    <g id="half"><use href="#spray"/><use href="#spray" transform="rotate(45)"/><use href="#spray" transform="rotate(90)"/><use href="#spray" transform="rotate(135)"/></g>
+  </defs>
+  <use href="#half"/><use href="#half" transform="rotate(180)"/>
+  <use href="#spark" transform="scale(1.9)"/><use href="#spark" transform="rotate(90) scale(1.35)"/>
+</svg>
