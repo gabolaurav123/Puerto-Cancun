@@ -8875,6 +8875,7 @@ const adminResources = {
   developmentFolders: ["file-folders?scope=development", "folders", "fileFolders", "development"],
 };
 const adminSectionResources = {
+  community: [],
   "portal-areas":["portalDirectory"], "portal-presales":["portalDirectory"], "portal-featured":["portalDirectory"],
   dashboard: ["stats", "properties", "requests", "guests", "leads", "tasks", "valuations", "whatsapp", "notifications"],
   statistics: ["stats", "properties"], analytics: ["analytics"], "data-quality": ["quality", "properties"],
@@ -9168,7 +9169,7 @@ function updateAdminShell() {
     if (badge) button.setAttribute("aria-describedby", badge.id);
     if (isCurrent) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
-    if (["roles", "settings", "integrations"].includes(button.dataset.adminSection)) {
+    if (["roles", "settings", "integrations", "community"].includes(button.dataset.adminSection)) {
       button.hidden = !manageAccess;
     }
   });
@@ -9764,6 +9765,7 @@ function renderActiveAdminSection(section) {
     case "tasks": renderAdminTasks(); populateAdminStaff(); break;
     case "buyers": case "sellers": renderAdminSegments(); break;
     case "data-quality": renderAdminDataQuality(); void inventoryCaptionProgress(); break;
+    case "community": void window.renderCommunityAdmin?.(api,state.lang); break;
     case "integrations": renderAdminIntegrations(); break;
     case "analytics": renderAdminAnalytics(); break;
     case "visitor-leads": renderVisitorLeads(); break;
@@ -10045,6 +10047,9 @@ const localizedRoutes = {
   "/calculadora-hipotecaria": "/en/mortgage-calculator",
   "/blog": "/en/blog",
   "/busquedas-clientes": "/en/client-requirements",
+  "/inversiones-inmobiliarias-cancun": "/en/invest-in-cancun-real-estate",
+  "/opiniones": "/en/client-reviews",
+  "/galeria": "/en/gallery",
 };
 
 function localizedRoute(pathname, lang = state.lang) {
@@ -10741,6 +10746,7 @@ function initializeCookiePreferences() {
     button.addEventListener("click", () => {
       const choice = button.dataset.cookieChoice === "all" ? "all" : "essential";
       localStorage.setItem("pcc-cookie-consent", choice);
+      window.dispatchEvent(new CustomEvent("pcc-analytics-consent",{detail:choice}));
       banner.hidden = true;
       if (choice === "all") void trackPageVisit();
     });
@@ -10932,9 +10938,10 @@ function renderListingImageAnalysis(data) {
 async function requestListingPhotoAnalysis(mode = "description", offset = 0) {
   const context = listingPhotoContext();
   const images = safeParseImages(context.imagesKey).slice(offset, offset + 10);
-  if (!images.length) throw new Error("Agrega fotografías a la galería para generar contenido.");
   const form = $("#listingForm");
   const research = mode === "description" && context.publicationSection === "developments" && $("#listingResearchEnabled").checked;
+  if (!images.length && !research) throw new Error(state.lang==="en"?"Add photos to generate content.":"Agrega fotografías a la galería para generar contenido.");
+  if (research && (!context.title.trim() || !(context.zone.trim() || context.city.trim()))) throw new Error(state.lang==="en"?"Enter the development name and its area or city.":"Indica el nombre del desarrollo y la zona o ciudad.");
   const requestKey = JSON.stringify({ context, mode, offset, research });
   if (listingPhotoRequest?.key === requestKey) return listingPhotoRequest.promise;
   const request = { context, key: requestKey };
@@ -11103,8 +11110,10 @@ async function generateListingDescriptionFromPhotos(fieldName, button) {
   const context = listingPhotoContext();
   const requestId = ++listingAiRequestId;
   saveListingDraft();
-  setButtonLoading(button, true, "Analizando fotos…");
-  setFormMessage($("#listingAiMessage"), "Preparando una descripción a partir de las fotografías…");
+  const web = context.publicationSection === "developments" && $("#listingResearchEnabled").checked;
+  const english = state.lang === "en";
+  setButtonLoading(button, true, web ? (english?"Checking sources…":"Consultando fuentes…") : (english?"Analyzing photos…":"Analizando fotos…"));
+  setFormMessage($("#listingAiMessage"), english?"Preparing a description for review…":"Preparando una propuesta de descripción…");
   try {
     const data = await requestListingPhotoAnalysis("description");
     if (!data || !listingPhotoContextMatches(context) || requestId !== listingAiRequestId) return;
@@ -11112,10 +11121,10 @@ async function generateListingDescriptionFromPhotos(fieldName, button) {
     if (!description) throw new Error(data.warning || "No se encontró suficiente información visual para generar una descripción. Revisa las fotografías.");
     listingAiProposal = { fieldName, original, slot: context.slot, generation: form.dataset.draftGeneration, photoContext: context };
     $("#listingAiSuggestion").value = description;
-    $("#listingAiSources").innerHTML = (data.sources || []).length ? '<p>Fuentes consultadas. Verifica que correspondan a este desarrollo:</p><ul>' + data.sources.map((source) => '<li><a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(source.title) + '</a></li>').join("") + '</ul>' : "";
+    $("#listingAiSources").innerHTML = (data.sources || []).length ? '<p>' + (english?"Check that these sources refer to this development.":"Verifica que las fuentes consultadas correspondan a este desarrollo.") + '</p><ul>' + data.sources.map((source) => '<li><a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(source.title) + '</a></li>').join("") + '</ul>' : "";
     $("#listingAiReview").hidden = false;
     $("#listingAiReview").scrollIntoView({ behavior: "smooth", block: "nearest" });
-    setFormMessage($("#listingAiMessage"), "Propuesta basada en las primeras " + data.totalCount + " fotos (" + data.analyzedCount + " analizadas). Revisa los datos antes de aplicarla; tu texto original sigue intacto.");
+    setFormMessage($("#listingAiMessage"), (web ? "" : data.analyzedCount + (english?" photos analyzed. ":" fotos analizadas. ")) + (english?"Review the details before applying. Your original text is unchanged.":"Revisa los datos antes de aplicar la propuesta. Tu texto original sigue intacto."));
   } catch (error) {
     if (listingPhotoContextMatches(context) && requestId === listingAiRequestId) setFormMessage($("#listingAiMessage"), error.message, true);
   } finally { setButtonLoading(button, false); }
@@ -15197,6 +15206,7 @@ async function loadPublicBuyerRequirements() {
     const urgencyLabels = en
       ? { high: "High priority", medium: "Medium priority", low: "Low priority" }
       : { high: "Prioridad alta", medium: "Prioridad media", low: "Prioridad baja" };
+    if(!data.requirements?.length && list.parentElement.querySelector(".pc-entry")) {list.replaceChildren();return;}
     list.innerHTML = data.requirements?.length
       ? data.requirements.map(requirement => {
         const from = formatCurrencyLine("USD", requirement.budgetMin);
@@ -15212,6 +15222,7 @@ async function loadPublicBuyerRequirements() {
           <p>${escapeHtml((requirement.preferredZones || []).join(", ") || "Cancún")}</p>
           <dl><dt>${en ? "Budget" : "Presupuesto"}</dt><dd>${escapeHtml(budget)}</dd>
           <dt>${en ? "Operation" : "Operación"}</dt><dd>${escapeHtml(operation)}</dd></dl>
+          <p>${[requirement.bedrooms && requirement.bedrooms+(en?" bedrooms":" recámaras"),requirement.bathrooms && requirement.bathrooms+(en?" bathrooms":" baños"),new Date(requirement.createdAt).toLocaleDateString(en?"en-US":"es-MX")].filter(Boolean).map(escapeHtml).join(" · ")}</p>
           <a class="primary-button" href="${en ? "/en/sell-property-cancun" : "/vender-casa-cancun"}">${en ? "I have a compatible property" : "Tengo una propiedad compatible"}</a>
         </article>`;
       }).join("")

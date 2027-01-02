@@ -173,7 +173,7 @@ function toExternalProperty(row = {}, { includePrivate = true, mediaBase = "" } 
     referenceCode: row.reference_code || "",
     external: true,
     titleEs: row.title_es || "",
-    titleEn: row.title_en || "",
+    titleEn: require("./property-translations").englishPropertyTitle(row),
     type: row.type || "",
     operation: row.operation === "rent" ? "rent" : "sale",
     state: row.state || "",

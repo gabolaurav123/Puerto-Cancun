@@ -22,6 +22,9 @@ function editorialCover(post, width = 720) {
   if (/^\/media\/blog\//.test(post.coverImage || "")) return post.coverImage + "?w=" + width;
   const title = post.titleEs || post.titleEn;
   if (!title) return "/assets/editorial-" + blogTopic(post) + ".svg";
+  if (/gran cenote/i.test(title)) return "/assets/gran-cenote.webp";
+  if (/parque xcaret|xcaret park/i.test(title)) return "/assets/playa-xcaret.webp";
+  if (/marina puerto canc[uú]n/i.test(title)) return "/assets/marina-puerto-cancun-2021.webp";
   if (/vuelos?|aeropuert|aérea|airports?|flights?/i.test(title)) return airport;
   if (/semáforos|movilidad|infraestructura/i.test(title)) return avenue;
   if (/kukulcán|mobi|tramo elevado/i.test(title)) return boulevard;
@@ -32,6 +35,10 @@ function editorialCover(post, width = 720) {
 }
 
 const creditsByCover = new Map([
+  ["/assets/gran-cenote.webp", ["Gran_cenote_Tulum_(21379178572).jpg", "Gran Cenote", "dronepicr", 2015]],
+  ["/assets/plaza-la-isla-cancun.webp", ["LaIslaCancun201905p2.jpg", "La Isla", "Cvmontuy", 2019]],
+  ["/assets/playa-xcaret.webp", ["The_Beach_at_Xcaret_Park.jpg", "Xcaret", "FeldBum", 2016]],
+  ["/assets/marina-puerto-cancun-2021.webp", ["Puerto_Canc%C3%BAn_entrance.jpg", "Marina Puerto Cancún", "LittleT889", 2021]],
   [airport, ["Canc%C3%BAn_International_Airport_2024a.jpg", "Terminal 3, Cancún", "Antony-22", 2024]],
   [aerial, ["Canc%C3%BAn_aerial_2024.jpg", "Cancún", "Antony-22", 2024]],
   [boulevard, ["Entre_dos_bellezas._Bulevar_Kukulc%C3%A1n%2C_Canc%C3%BAn_Quintana_Roo.jpg", "Bulevar Kukulcán", "Boshito rohe", 2009]],
@@ -41,8 +48,9 @@ const creditsByCover = new Map([
 function editorialCredit(image, lang) {
   if (!creditsByCover.has(image)) return "";
   const [file, label, author, year] = creditsByCover.get(image);
-  const license = image === avenue ? "by/2.0" : "by-sa/4.0";
-  const labelLicense = image === avenue ? "CC BY 2.0" : "CC BY-SA 4.0";
+  const by2 = image === avenue || image === "/assets/gran-cenote.webp";
+  const license = by2 ? "by/2.0" : "by-sa/4.0";
+  const labelLicense = by2 ? "CC BY 2.0" : "CC BY-SA 4.0";
   return `<span class="editorial-credit"><a href="https://commons.wikimedia.org/wiki/File:${file}">${label}</a> · ${author}, ${year} · <a href="https://creativecommons.org/licenses/${license}/">${labelLicense}</a> · ${lang === "en" ? "Resized WebP" : "WebP reducido"}</span>`;
 }
 

@@ -33,15 +33,15 @@ test("development names remain recognizable in English, including a missing Engl
     assert.equal(translation.englishPropertyTitle({ publication_section: "developments", title_es: "Kaána", title_en }), "Kaána");
   }
   assert.equal(translation.englishPropertyTitle({ type: "Desarrollo", title_es: "Vita Residenze" }), "Vita Residenze");
-  assert.equal(translation.englishPropertyTitle({ publication_section: "developments", title_es: "Kaána", title_en: "Kaána Residences" }), "Kaána Residences");
-  assert.equal(translation.englishPropertyTitle({ type: "Casa", title_es: "Casa frente al mar", title_en: "Casa frente al mar" }), "");
+  assert.equal(translation.englishPropertyTitle({ publication_section: "developments", title_es: "Kaána", title_en: "Kaána Residences" }), "Kaána");
+  assert.equal(translation.englishPropertyTitle({ type: "Casa", title_es: "Casa frente al mar", title_en: "Casa frente al mar" }), "Beachfront house");
 });
 
 test("public English fallback keeps development names and still translates ordinary listing titles", () => {
   const { propertyEnglishFallback } = functions(["propertyEnglishFallback"]);
   const row = { publication_section: "developments", type: "Desarrollo", title_es: "Kaána", title_en: "Kaána", description_es: "Frente al mar", description_en: "Oceanfront", zone: "Zona Hotelera" };
   assert.deepEqual(JSON.parse(JSON.stringify(propertyEnglishFallback(row))), { title: "Kaána", description: "Oceanfront" });
-  assert.equal(propertyEnglishFallback({ ...row, publication_section: "properties", type: "Casa" }).title, "Home for sale in Zona Hotelera");
+  assert.equal(propertyEnglishFallback({ ...row, publication_section: "properties", type: "Casa" }).title, "Kaána");
 });
 
 test("automatic property translations sanitize provider strings before returning persistence values", async () => {
