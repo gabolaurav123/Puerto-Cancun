@@ -120,6 +120,13 @@ test("PostgreSQL limits daily examples, expires requests, never publishes a refe
     await c.query("SET LOCAL search_path=portal_test_"+process.pid);
     await data.schema(c);await data.schema(c);
     const query=c.query.bind(c);
+    const logos=(await data.media(query,[],true)).filter(x=>["ampi","realtor"].includes(x.category));
+    assert.equal(logos.length,2);
+    assert.ok(logos.every(x=>!x.visible&&x.src.startsWith("/api/admin/community/media/")));
+    assert.ok(!(await data.media(query,[])).some(x=>["ampi","realtor"].includes(x.category)));
+    await query("UPDATE portal_media SET visible=true,member_name='Test' WHERE category='ampi'");
+    await data.schema(c);
+    assert.equal((await data.media(query,[])).find(x=>x.category==="ampi").member_name,"Test");
     await query(`INSERT INTO portal_entries(id,kind,status,body,edition,published_at,expires_at)
       SELECT gen_random_uuid(),'promo','live','{}',(now() AT TIME ZONE 'America/Cancun')::date-i,now()-i*interval '1 day',now()+(30-i)*interval '1 day' FROM generate_series(1,30) AS i`);
     const record={id:"p",isPublic:true,publicationSection:"properties",operation:"sale",zone:"Akumal",currency:"MXN",type:"Casa",area:150,price:2000000};

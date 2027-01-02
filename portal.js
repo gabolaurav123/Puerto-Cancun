@@ -52,8 +52,14 @@ function createPortal(app,{query,pool,getPublicProperties,requireRole,createRate
   }
   async function gallery(admin=false) {return data.media(query,await getPublicProperties(),admin);}
   app.get("/api/community/affiliations",run(async(req,res)=>{
-    const {rows}=await query("SELECT DISTINCT ON(category) id,es FROM portal_media WHERE category IN ('ampi','realtor') AND visible ORDER BY category,created_at DESC");
-    res.json(rows.map(x=>({label:x.es,src:`/media/portal/${x.id}/${data.slug(x.es)}.webp`})));
+    const {rows}=await query("SELECT DISTINCT ON(category) id,es,member_name FROM portal_media WHERE category IN ('ampi','realtor') AND visible ORDER BY category,created_at DESC");
+    res.json(rows.map(x=>({label:x.es,member:x.member_name,src:`/media/portal/${x.id}/${data.slug(x.es)}.webp`})));
+  }));
+  app.get(portal+"/media/:id",admin,run(async(req,res)=>{
+    if(!uuid.test(req.params.id)) return res.sendStatus(404);
+    const {rows}=await query("SELECT bytes FROM portal_media WHERE id=$1 AND category<>'excluded'",[req.params.id]);
+    if(!rows.length) return res.sendStatus(404);
+    res.type("image/webp").send(rows[0].bytes);
   }));
   app.get("/media/portal/:id/:filename",run(async(req,res)=>{
     if(!uuid.test(req.params.id)) return res.sendStatus(404);
@@ -83,7 +89,9 @@ function createPortal(app,{query,pool,getPublicProperties,requireRole,createRate
   });
   rp("/media",async(req,res)=>{
     const {category,file,permission}=req.body, logo=["ampi","realtor"].includes(category);
-    const es=logo?(category==="ampi"?"AMPI":"REALTOR®"):safe(req.body.es),en=logo?es:safe(req.body.en);
+    const es=logo?(category==="ampi"?"AMPI Cancún":"REALTOR®"):safe(req.body.es),en=logo?es:safe(req.body.en);
+    const member=logo?safe(req.body.member):"";
+    if(logo&&(!member||member.length>120)) return invalid(res);
     if (permission!==true||typeof category!=="string"||(!logo&&!Object.hasOwn(groups,category))||!es||!en||Math.max(es.length,en.length)>160||
       typeof file!=="string"||!/^data:image\/(jpeg|webp|png);base64,/.test(file)||file.length>14000000) return invalid(res);
     let bytes;
@@ -94,15 +102,23 @@ function createPortal(app,{query,pool,getPublicProperties,requireRole,createRate
       bytes=await img.rotate().resize({width:logo?600:1920,height:logo?300:1600,fit:"inside",withoutEnlargement:true}).webp({quality:86,lossless:logo}).toBuffer();
     } catch { return invalid(res); }
     await query(`WITH previous AS (UPDATE portal_media SET visible=false WHERE category=$2 AND $2 IN ('ampi','realtor'))
-      INSERT INTO portal_media(id,category,es,en,bytes) VALUES($1,$2,$3,$4,$5)`,[randomUUID(),category,es,en,bytes]);
+      INSERT INTO portal_media(id,category,es,en,bytes,member_name) VALUES($1,$2,$3,$4,$5,$6)`,[randomUUID(),category,es,en,bytes,member]);
     res.json({ok:true});
   });
   rp("/visibility",async(req,res)=>{
     const {id,visible}=req.body;
     if(typeof visible!=="boolean") return invalid(res);
     if(uuid.test(id)) {
+      const member=safe(req.body.member);
+      if(visible){
+        const {rows}=await query("SELECT category FROM portal_media WHERE id=$1",[id]);
+        if(!rows.length||(["ampi","realtor"].includes(rows[0].category)&&
+            (!member||member.length>120||req.body.permission!==true))) return invalid(res);
+      }
       await query(`WITH previous AS (UPDATE portal_media SET visible=false WHERE $2 AND id<>$1 AND category IN ('ampi','realtor')
-        AND category=(SELECT category FROM portal_media WHERE id=$1)) UPDATE portal_media SET visible=$2 WHERE id=$1 AND category<>'excluded'`,[id,visible]);
+        AND category=(SELECT category FROM portal_media WHERE id=$1)) UPDATE portal_media SET visible=$2,
+        member_name=CASE WHEN $2 AND category IN ('ampi','realtor') THEN $3 ELSE member_name END
+        WHERE id=$1 AND category<>'excluded'`,[id,visible,member]);
     } else {
       if(!data.curatedViews(await getPublicProperties()).some(p=>p.id===id)) return invalid(res);
       if(visible) await query("DELETE FROM portal_media WHERE category='excluded' AND es=$1",[id]);

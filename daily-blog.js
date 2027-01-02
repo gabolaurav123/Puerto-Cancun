@@ -398,20 +398,22 @@ function createDailyBlogService({ pool, env = process.env, fetchImpl = fetch, on
 }
 
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]); }
+const { isEditorialReference } = require("./local-news");
+const linkForReader = url => isEditorialReference(url) ? url : safeSourceUrl(url);
 function renderBlogParagraph(paragraph, sources = []) {
   const heading = paragraph.startsWith("## ");
   const escaped = escapeHtml(heading ? paragraph.slice(3) : paragraph).replace(/\[(\d+)\]/g, (match, number) => {
     const source = sources.find(item => item.id === Number(number));
-    const url = safeSourceUrl(source?.url);
+    const url = linkForReader(source?.url);
     return url ? `<a class="blog-source-reference" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(source.title)}">[${number}]</a>` : match;
   });
   return heading ? `<h2>${escaped}</h2>` : `<p>${escaped}</p>`;
 }
 
 function renderBlogSources(sources = [], lang = "es") {
-  const valid = sources.filter(source => safeSourceUrl(source.url));
+  const valid = sources.filter(source => linkForReader(source.url));
   if (!valid.length) return "";
-  return `<aside class="blog-sources"><h2>${lang === "en" ? "Sources" : "Fuentes"}</h2><ol>${valid.map(source => `<li><a href="${escapeHtml(safeSourceUrl(source.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a>${/^\d{4}-\d{2}-\d{2}$/.test(source.publishedAt) ? ` <time datetime="${source.publishedAt}">${source.publishedAt}</time>` : ""}</li>`).join("")}</ol></aside>`;
+  return `<aside class="blog-sources"><h2>${lang === "en" ? "Sources" : "Fuentes"}</h2><ol>${valid.map(source => `<li><a href="${escapeHtml(linkForReader(source.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a>${/^\d{4}-\d{2}-\d{2}$/.test(source.publishedAt) ? ` <time datetime="${source.publishedAt}">${source.publishedAt}</time>` : ""}</li>`).join("")}</ol></aside>`;
 }
 
 module.exports = { collectOfficialNews, parseOfficialFeed, createDailyBlogService, ensureDailyBlogSchema, generateArticle, localDay, localHour, renderBlogParagraph, renderBlogSources, researchSources, safeSourceUrl, editorialSourceUrl, editorialSearchPlan, publicResearchActions, validateArticle, SOURCE_DOMAINS, DISCOVERY_DOMAINS };

@@ -4,6 +4,50 @@
 // including when an editor has intentionally kept that entry private.
 const features = [
   {
+    slug: "aeropuerto-cancun-vuelos-enero-2027",
+    date: "2027-01-02",
+    title_es: "El aeropuerto de Cancún abrió 2027 con 552 operaciones programadas",
+    title_en: "Cancún airport scheduled 552 arrivals and departures for New Year’s Day",
+    excerpt_es: "El 1 de enero se programaron 275 llegadas y 277 salidas. De esos movimientos, 401 correspondían a rutas internacionales.",
+    excerpt_en: "The January 1 schedule included 275 arrivals and 277 departures. International routes accounted for 401 of those movements.",
+    content_es: `De cada cuatro movimientos previstos en el Aeropuerto Internacional de Cancún el primer día del año, casi tres correspondían a rutas internacionales. Según la programación de ASUR que publicó Quadratín, estaban previstas 200 llegadas del extranjero y 201 salidas internacionales. [1]
+## Cómo leer la cifra
+Cada aterrizaje y cada despegue cuentan como una operación. De las 552 previstas, 275 eran llegadas y 277 salidas. Durante la jornada se reportaron demoras. [2]
+## Si vienes a conocer una propiedad
+Al coordinar una visita, comparte la hora de llegada y confirma el punto de encuentro al aterrizar. Si buscas en la Zona Hotelera y en Playa Mujeres, reserva un bloque de tiempo para cada zona. Así podrás conocer también los accesos y el entorno de cada vivienda.`,
+    content_en: `Nearly three in four aircraft movements scheduled for January 1 at Cancún International Airport were international. The ASUR schedule reported by Quadratín listed 200 arrivals from abroad and 201 departures to international destinations. [1]
+## What the numbers mean
+Each landing or takeoff counts as one movement. The figure of 552 covers both directions on the schedule. Some flights experienced delays during the day. [2]
+## Planning a property visit
+If you plan to tour a home on arrival day, share your flight time and confirm the meeting point when you land. Set aside separate time for the Hotel Zone and Playa Mujeres so you can explore each neighborhood and its access routes between showings.`,
+    sources: [
+      ["Quadratín Quintana Roo · Programación de ASUR", "https://quintanaroo.quadratin.com.mx/despega-cancun-hacia-2027-con-552-operaciones-aereas/", "2027-01-01"],
+      ["Animal Político Quintana Roo · Operaciones aéreas del 1 de enero", "https://grupoanimal.mx/quintana-roo/economia/cancun-inicia-el-ano-con-552-vuelos-y-quintana-roo-supera-el-78-de-ocupacion-hotelera", "2027-01-02"]
+    ]
+  },
+  {
+    slug: "malecon-tajamar-cancun-enero-2027",
+    date: "2027-01-01",
+    title_es: "Malecón Tajamar recibió el Año Nuevo y mantiene actividades hasta el 6 de enero",
+    title_en: "Cancún’s Malecón Tajamar welcomes the new year with activities through January 6",
+    excerpt_es: "Tras el festejo de medianoche, las familias todavía pueden visitar la pista de patinaje, la rueda de la fortuna y el pabellón gastronómico.",
+    excerpt_en: "After the New Year’s Eve celebration, families can still visit the skating rink, Ferris wheel and food pavilion.",
+    content_es: `En la Rambla del Malecón Tajamar, algunas familias llevaron su propia cena y otras aprovecharon la pista de baile. Después de las doce campanadas, un espectáculo de drones iluminó la celebración. Fue el tercer año consecutivo que el Ayuntamiento de Benito Juárez organizó la fiesta en este espacio. [1] [2]
+## Qué queda abierto en enero
+El municipio anunció que las Villas Navideñas seguirán abiertas hasta el miércoles 6 de enero. Entre las actividades programadas están los juegos infantiles, la pista de patinaje y la rueda de la fortuna. También hay un pabellón gastronómico. [1]
+## Conocer la zona a pie
+Si estás comparando viviendas en el centro de Cancún, prueba el trayecto desde la propiedad hasta la rambla. Hazlo también un día sin eventos para conocer el movimiento habitual de la zona.`,
+    content_en: `On the promenade at Malecón Tajamar, some families brought dinner while others took to the dance floor. A drone show followed the midnight countdown. This was the third consecutive year the municipality of Benito Juárez held its New Year’s Eve celebration here. [1] [2]
+## What stays open in January
+The city announced that the holiday village will remain open through Wednesday, January 6. Families can explore children’s activities, the skating rink, a Ferris wheel and a food pavilion. [1]
+## Exploring the neighborhood on foot
+If you’re comparing homes in downtown Cancún, try walking from the property to the promenade. Visit again on a regular day to get a feel for the neighborhood outside festival hours.`,
+    sources: [
+      ["Ayuntamiento de Benito Juárez · Año Nuevo en Malecón Tajamar", "https://cancun.gob.mx/cancun/noticias/leer/4638"],
+      ["Quadratín Quintana Roo · Festejo en Tajamar", "https://quintanaroo.quadratin.com.mx/cancunenses-recibieron-el-2027-con-musica-y-drones-en-tajamar/"]
+    ]
+  },
+  {
     slug: "vuelos-invierno-cancun-2026",
     date: "2026-12-10",
     title_es: "Cancún suma vuelos desde Acapulco y Los Cabos este invierno",
@@ -59,12 +103,12 @@ If you are exploring a neighborhood, locate the nearest departure point and chec
   },
 ];
 
-const records = features.map(({date, source, url, ...article}) => ({
+const records = features.map(({date, source, url, sources = [[source,url]], ...article}) => ({
   ...article,
   id: "news-" + article.slug,
   status: "published",
   author_name: "Puerto Cancún Center",
-  source_links: [{ id: 1, title: source, url, publishedAt: date }],
+  source_links: sources.map(([title,url,publishedAt=date],i)=>({id:i+1,title,url,publishedAt})),
   published_at: date + "T17:00:00Z",
   created_at: date + "T17:00:00Z",
   updated_at: date + "T17:00:00Z",
@@ -80,4 +124,6 @@ function publicBlogSource(params, slug) {
     WHERE NOT EXISTS (SELECT 1 FROM blog_posts AS cms WHERE cms.slug = local.slug)) AS archive`;
 }
 
-module.exports = { publicBlogSource };
+// Trust only these exact editorial links when displaying hand-written articles.
+const references = new Set(records.flatMap(item => item.source_links.map(link => link.url)));
+module.exports = { publicBlogSource, isEditorialReference: url => references.has(url) };

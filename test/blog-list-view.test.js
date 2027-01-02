@@ -78,11 +78,20 @@ test("local articles are bound as data and use licensed photos without overridin
     assert.match(text, /jsonb_populate_recordset\(NULL::blog_posts, \$5::jsonb\)/);
     assert.match(text, /cms.slug = local.slug/);
     const items = JSON.parse(values[4]);
-    assert.equal(items.length, 3);
+    assert.equal(items.length, 5);
     const covers = new Set();
     for (const item of items) {
       assert.ok(item.title_en && item.title_es && item.content_en !== item.content_es);
-      assert.match(item.source_links[0].url, /^https:\/\/(qroo|cancun)\.gob\.mx\//);
+      if (item.published_at.startsWith("2027-")) {
+        assert.equal(item.source_links.length,2);
+        const {renderBlogSources,renderBlogParagraph} = require("../daily-blog");
+        const refs = [...item.source_links,{id:3,url:"https://grupoanimal.mx/unreviewed"}];
+        const html = renderBlogSources(refs,lang);
+        assert.equal((html.match(/<li>/g)||[]).length,2);
+        assert.doesNotMatch(html,/unreviewed/);
+        assert.equal((renderBlogParagraph("[1] [2] [3]",refs).match(/href=/g)||[]).length,2);
+        for(const {url} of item.source_links) assert.match(url,/^https:\/\/(?:quintanaroo\.quadratin\.com\.mx|grupoanimal\.mx|cancun\.gob\.mx)\//);
+      } else assert.match(item.source_links[0].url, /^https:\/\/(qroo|cancun)\.gob\.mx\//);
       const post = { titleEs:item.title_es, titleEn:item.title_en, slug:item.slug };
       const image = editorialCover(post);
       assert.match(image, /^\/assets\/.+\.webp$/);
@@ -91,6 +100,6 @@ test("local articles are bound as data and use licensed photos without overridin
       if (image.startsWith("/assets/blog-")) assert.match(editorialCredit(image,lang), /creativecommons.org\/licenses/);
       assert.equal(editorialCover({...post,coverImage:"/media/blog/manual"}),"/media/blog/manual?w=720");
     }
-    assert.equal(covers.size,3);
+    assert.equal(covers.size,4);
   }
 });
