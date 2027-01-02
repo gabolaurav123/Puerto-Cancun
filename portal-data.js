@@ -26,7 +26,6 @@ async function schema(db) {
       id uuid PRIMARY KEY, category text NOT NULL, es text NOT NULL, en text NOT NULL,
       bytes bytea NOT NULL, visible boolean NOT NULL DEFAULT true, created_at timestamptz DEFAULT now()
     );
-    ALTER TABLE portal_media ADD COLUMN IF NOT EXISTS member_name text NOT NULL DEFAULT '';
     CREATE TABLE IF NOT EXISTS portal_settings (name text PRIMARY KEY, data jsonb NOT NULL)`);
   // Installation never overrides an editor's decision to show or hide a mark.
   for (const [id,category,label,file] of [
@@ -34,8 +33,13 @@ async function schema(db) {
     ["e64d397a-19ea-4e00-9b93-641f631c97e0","realtor","REALTOR®","realtor.webp"]
   ]) {
     const bytes = await require("node:fs/promises").readFile(require("node:path").join(__dirname,"data",file));
-    await db.query(`INSERT INTO portal_media(id,category,es,en,bytes,visible)
-      VALUES($1,$2,$3,$3,$4,false) ON CONFLICT(id) DO NOTHING`,[id,category,label,bytes]);
+    await db.query(`WITH first_use AS (
+      INSERT INTO portal_settings(name,data) VALUES('footer-2027-'||$2,'true'::jsonb)
+      ON CONFLICT(name) DO NOTHING RETURNING name
+    ) INSERT INTO portal_media(id,category,es,en,bytes,visible)
+      SELECT $1::uuid,$2,$3,$3,$4,true FROM first_use
+      WHERE NOT EXISTS (SELECT 1 FROM portal_media WHERE category=$2 AND id<>$1)
+      ON CONFLICT(id) DO UPDATE SET visible=true`,[id,category,label,bytes]);
   }
 }
 const slug = s => String(s).normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,70).replace(/^-|-$/g,"");
@@ -83,7 +87,7 @@ function combinedMedia(rows,records,admin=false) {
   return [...assets,...photos].filter(x=>admin||x.visible);
 }
 async function media(query, records, admin=false) {
-  const {rows} = await query("SELECT id,category,es,en,visible,member_name FROM portal_media ORDER BY created_at DESC");
+  const {rows} = await query("SELECT id,category,es,en,visible FROM portal_media ORDER BY created_at DESC");
   return combinedMedia(rows,records,admin);
 }
 const validEntry = "status='live' AND published_at<=now() AND (expires_at IS NULL OR expires_at>now())";
