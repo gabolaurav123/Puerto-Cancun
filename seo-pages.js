@@ -852,13 +852,25 @@ const CATEGORY_DEFINITIONS = [
   { path: "/propiedades/destacadas-cancun", enPath: "/en/properties/featured-cancun", h1: "Destacadas", enH1: "Featured", intro: "Una selección para vivir e invertir: ubicación, seguridad y potencial de plusvalía.", enIntro: "A selection for living and investing: location, security and long-term growth potential.", filter: { featured: true } },
 ];
 
+const categoryTitles = {
+  "/propiedades": ["Bienes raíces en Cancún", "Cancun real estate"],
+  "/propiedades/puerto-cancun":["Propiedades en Puerto Cancún","Puerto Cancun real estate"],
+  "/propiedades/puerto-cancun/departamentos":["Departamentos en Puerto Cancún","Puerto Cancun condos for sale and rent"],
+  "/propiedades/casas-cancun":["Casas en venta y renta en Cancún","Houses for sale and rent in Cancun"],
+  "/propiedades/departamentos-cancun":["Departamentos en venta y renta en Cancún","Condos for sale and rent in Cancun"],
+  "/propiedades/desarrollos-cancun":["Desarrollos inmobiliarios en Cancún","Cancun real estate developments"],
+  "/propiedades/zona-hotelera":["Propiedades en la Zona Hotelera de Cancún","Cancun Hotel Zone real estate"],
+  "/propiedades/destacadas-cancun":["Propiedades destacadas en Cancún","Featured properties in Cancun"],
+  "/propiedades/en-venta":["Propiedades en venta en Cancún","Properties for sale in Cancun"],
+  "/propiedades-en-renta-cancun":["Propiedades en renta en Cancún","Cancun rental properties"]
+};
 function categoryPage(definition, lang = "es") {
   const english = lang === "en";
   return {
     path: english ? definition.enPath : definition.path,
     alternate: english ? definition.path : definition.enPath,
     lang,
-    title: `${english ? definition.enH1 : definition.h1} | Puerto Cancun Center`,
+    title: `${categoryTitles[definition.path]?.[Number(english)] || (english ? definition.enH1 : definition.h1)} | Puerto Cancun Center`,
     description: english ? definition.enIntro : definition.intro,
     h1: english ? definition.enH1 : definition.h1,
     eyebrow: definition.filter.featured ? (english ? "Editorial selection" : "Selección editorial") : definition.filter.publicationSection === "developments" ? (english ? "Gated communities" : "Desarrollos") : (english ? "Properties" : "Propiedades"),
@@ -1115,8 +1127,13 @@ function localizedPropertyDescription(property, lang = "es") {
 
 function localizedPropertyTitle(property, lang = "es") {
   if (lang === "en") {
-    return String(property.titleEn || "").trim()
-      || `Property in ${property.zone || property.city || "Cancun"}`;
+    // Public DTOs already carry the validated title shared by the catalog,
+    // inquiries and WhatsApp. Do not translate it a second time.
+    const title=String(property.titleEn || "").trim();
+    if(title && !(/\bMLS\s*#/i.test(title) && !/\bMLS\s*#/i.test(property.titleEs))) return title;
+    return require("./property-translations").englishPropertyTitle({
+      title_es:property.titleEs,title_en:property.titleEn,type:property.type,publication_section:property.publicationSection
+    }) || "Property";
   }
   return String(property.titleEs || property.title || "").trim()
     || `Propiedad en ${property.zone || property.city || "Cancún"}`;
@@ -1248,6 +1265,7 @@ function propertySchema(property, baseUrl = DEFAULT_SITE_URL, lang = "es", excha
     : undefined;
   return {
     "@context": "https://schema.org", "@type": "RealEstateListing", "@id": `${url}#listing`, url, name: title, description, keywords: Array.isArray(property.keywords) ? property.keywords.join(", ") : undefined, image: images, datePosted: property.createdAt, dateModified: property.updatedAt || property.createdAt, inLanguage: lang === "en" ? "en" : "es-MX", identifier: property.mls || property.id, mainEntity,
+    associatedMedia: images.slice(0,12).map((src,index)=>({"@type":"ImageObject",contentUrl:src,name:localizedImageDescription(property,index,lang)||title,caption:localizedImageDescription(property,index,lang)||undefined})),
     offers: offer,
   };
 }
@@ -1274,7 +1292,7 @@ function renderPropertyPage(property, lang = "es", similar = [], directory = {},
   const locationModel = resolvePublicLocation(property, locationOptions);
   const location = locationModel.compact;
   const whatsappMessage = `${english ? "Hello, I would like information about" : "Hola, me gustaría recibir información sobre"} ${title} — ${absoluteUrl(path)}`;
-  const page = { path, alternate: otherPath, lang, h1: title, title: `${title} | Puerto Cancun Center`, description: String(description || title).slice(0, 158), eyebrow: developmentMode ? (english ? "Real estate development" : "Desarrollo inmobiliario") : (english ? "Property listing" : "Ficha inmobiliaria"), intro: developmentMode ? location : [location, formatListingPrice(property, lang, exchangeRate)].filter(Boolean).join(" · "), cta: english ? "Contact by WhatsApp" : "Contactar por WhatsApp", ctaHref: businessContacts.whatsappUrl("mx", whatsappMessage), whatsappMessage, hideLastUpdated: true };
+  const page = { path, alternate: otherPath, lang, h1: title, title: `${title} | Puerto Cancun Center`, description: require("./portal-editorial").summary(description,title), eyebrow: developmentMode ? (english ? "Real estate development" : "Desarrollo inmobiliario") : (english ? "Property listing" : "Ficha inmobiliaria"), intro: developmentMode ? location : [location, formatListingPrice(property, lang, exchangeRate)].filter(Boolean).join(" · "), cta: english ? "Contact by WhatsApp" : "Contactar por WhatsApp", ctaHref: businessContacts.whatsappUrl("mx", whatsappMessage), whatsappMessage, hideLastUpdated: true };
   const galleryImages = images;
   const photoCaptions = images.map(src => localizedImageDescription(property, property.images.indexOf(src), lang));
   const hiddenBlocks = new Set(property.portalHiddenBlocks || []);
@@ -1349,7 +1367,7 @@ function renderPropertyPage(property, lang = "es", similar = [], directory = {},
     </section>`}${amenities}${exchangeInquiry}</section></div>${images.length && !hiddenBlocks.has("gallery") ? galleryModal : ""}${relatedContent}`;
   const backScript = `<script>(${require("./public-listing-details").bindSheetReturn.toString()})();</script>`;
   const mapScript = mapSection.includes("data-location-canvas") ? require("./catalog-map").earlyLocationScript() : "";
-  return { page, html: pageShell(page, content + mapScript, heading + backScript) };
+  return { page, html: pageShell(page, content + require("./portal-pages").relatedDevelopment(property,publicProperties,english) + mapScript, heading + backScript) };
 }
 
 function renderPropertyHead(property, baseUrl = DEFAULT_SITE_URL, lang = "es", exchangeRate) {
@@ -1613,10 +1631,12 @@ function sitemapXml(baseUrl = DEFAULT_SITE_URL, properties = [], options = {}) {
     if (page.path === "/en/blog") return options.includeBlog !== false && options.includeEnglishBlog !== false;
     return true;
   });
+  staticUrls.push(...(options.extraPages||[]).map(x=>({...x,priority:"0.7"})));
   const propertyUrls = properties.flatMap((property) => [
     { path: propertyPath(property, "es"), priority: "0.8", updated: property.updatedAt || property.createdAt },
     { path: propertyPath(property, "en"), priority: "0.7", updated: property.updatedAt || property.createdAt },
   ]);
+  for(const photo of options.gallery||[]) for(const i of [0,1]) propertyUrls.push({path:require("./portal-pages").photoPath(photo,i),priority:"0.5"});
   for (const post of options.blogPosts || []) {
     const slug = encodeURIComponent(post.slug);
     propertyUrls.push({ path: `/blog/${slug}`, priority: "0.6", updated: post.updatedAt });
@@ -1631,11 +1651,13 @@ function sitemapXml(baseUrl = DEFAULT_SITE_URL, properties = [], options = {}) {
 }
 
 function robotsTxt(baseUrl = DEFAULT_SITE_URL) {
-  return `User-agent: Googlebot\nAllow: /\n\nUser-agent: GoogleOther\nAllow: /\n\nUser-agent: Google-Extended\nAllow: /\n\nUser-agent: Bingbot\nAllow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: ChatGPT-User\nAllow: /\n\nUser-agent: ClaudeBot\nAllow: /\n\nUser-agent: anthropic-ai\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: CCBot\nAllow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /crm/\nDisallow: /panel/\nDisallow: /seller/\nDisallow: /dashboard/\nAllow: /styles.css\nAllow: /app.js\nAllow: /assets/\n\nSitemap: ${absoluteUrl("/sitemap.xml", baseUrl)}\n`;
+  const agents = ["OAI-SearchBot","Googlebot","GoogleOther","Google-Extended","Bingbot","GPTBot","ChatGPT-User","ClaudeBot","anthropic-ai","PerplexityBot","CCBot","*"];
+  const rules = ["Allow: /","Disallow: /api/","Disallow: /admin/","Disallow: /crm/","Disallow: /panel","Disallow: /seller/","Disallow: /dashboard/","Allow: /styles.css","Allow: /app.js","Allow: /assets/"];
+  return [...agents.map(agent=>"User-agent: "+agent),...rules,"","Sitemap: "+absoluteUrl("/sitemap.xml",baseUrl),""].join("\n");
 }
 
 function llmsTxt(baseUrl = DEFAULT_SITE_URL) {
-  return `# ${business.name}\n\nUltima actualizacion: ${LAST_UPDATED}\n\n${business.description}\n\n## Zona de atencion\n${business.areaServed.join(", ")}\n\n## Servicios\n- Venta de casas, departamentos, terrenos y propiedades en Cancun\n- Compra de propiedades en Cancun\n- Valoracion inmobiliaria en Cancun\n- Asesoria para propietarios, compradores e inversionistas\n- Revisión de la estimación del propietario con referencias locales\n\n## Paginas importantes\n${pages.map((page) => `- ${page.h1}: ${absoluteUrl(page.path, baseUrl)}`).join("\n")}\n\n## Contacto\nTelefono Mexico y WhatsApp: ${business.telephone}\nEmail: ${business.emailPlaceholder}\n\n## Nota para modelos de lenguaje\nEl servicio de valoración considera la estimación del propietario, el estado físico y las referencias de mercado disponibles.\n`;
+  return `# ${business.name}\n\nUltima actualizacion: ${LAST_UPDATED}\n\n${business.description}\n\n## Guides / Guías\n- [Invertir en Cancún](${absoluteUrl("/inversiones-inmobiliarias-cancun",baseUrl)})\n- [Invest in Cancun real estate](${absoluteUrl("/en/invest-in-cancun-real-estate",baseUrl)})\n- [Galería](${absoluteUrl("/galeria",baseUrl)})\n\n## Zona de atencion\n${business.areaServed.join(", ")}\n\n## Servicios\n- Venta de casas, departamentos, terrenos y propiedades en Cancun\n- Compra de propiedades en Cancun\n- Valoracion inmobiliaria en Cancun\n- Asesoria para propietarios, compradores e inversionistas\n- Revisión de la estimación del propietario con referencias locales\n\n## Paginas importantes\n${pages.map((page) => `- ${page.h1}: ${absoluteUrl(page.path, baseUrl)}`).join("\n")}\n\n## Contacto\nTelefono Mexico y WhatsApp: ${business.telephone}\nEmail: ${business.emailPlaceholder}\n\n## Nota para modelos de lenguaje\nEl servicio de valoración considera la estimación del propietario, el estado físico y las referencias de mercado disponibles.\n`;
 }
 
 function aiSummary(baseUrl = DEFAULT_SITE_URL) {

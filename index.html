@@ -47,6 +47,7 @@
     <link rel="stylesheet" href="/admin-inventory.css?v=20261029.1" />
     <link rel="stylesheet" href="/comparison.css?v=20261029.1" />
     <link rel="stylesheet" href="/public-journey.css?v=1" />
+    <link rel="stylesheet" href="/portal.css?v=1" />
     <link rel="stylesheet" href="/seller-publishing.css?v=1" />
     <!-- SEO_JSON_LD -->
   </head>
@@ -135,6 +136,7 @@
                 <a href="/calculadora-hipotecaria" data-i18n="resourceMortgage">Calculadora hipotecaria</a>
                 <a href="/busquedas-clientes" data-i18n="resourceBuyerRequirements">Búsquedas de clientes</a>
                 <a href="/blog" data-i18n="resourceBlog">Blog</a>
+                <!-- PORTAL_LINKS -->
               </div>
             </details>
             <a class="login-link" href="/?auth=login" id="loginOpen" data-i18n="navLogin">Iniciar sesión</a>
@@ -424,6 +426,7 @@
           </div>
         </section>
 
+        <!-- PORTAL_TEASER -->
         <section class="team-section home-only">
           <div class="content-wrap">
             <div class="team-statement">
@@ -465,9 +468,9 @@
         <section class="sell-cta home-only" id="sell">
           <div class="content-wrap">
             <div>
-              <h2 data-i18n="sellTitle">¿Quieres vender una propiedad?</h2>
+              <h2 data-i18n="sellTitle">¿Quieres anunciarte con nosotros?</h2>
               <p data-i18n="sellCopy">
-                Conoce cómo anunciamos tu propiedad, qué información necesitas y los beneficios de trabajar con nuestro equipo.
+                Es rápido y puedes hacerlo desde tu celular.
               </p>
             </div>
             <a class="accent-button" href="/vender-casa-cancun" id="sellCtaButton" data-contact-inquiry data-intent="sell" data-origin="home-sell-section">
@@ -512,6 +515,7 @@
             <a href="/valuacion-inmobiliaria-cancun" data-i18n="resourceValuation">Valoración inmobiliaria</a>
             <a href="/faq-inmobiliario-cancun" data-i18n="resourceFaq">Preguntas frecuentes</a>
             <a href="/blog" data-i18n="footerBlog">Blog inmobiliario</a>
+            <!-- PORTAL_LINKS -->
           </div>
           <div>
             <h3 data-i18n="footerAbout">Nosotros</h3>
@@ -527,6 +531,7 @@
           <div class="exchange-rate-panel" data-exchange-rate aria-live="polite"><strong>Tipo de cambio USD / MXN</strong><span>Consultando cotización…</span></div>
           <p>© 2026 Puerto Cancún Center. <span data-i18n="rights">Todos los derechos reservados.</span> <small id="appRelease" class="app-release"></small></p>
         </div>
+        <div id="portalAffiliations" hidden></div>
       </footer>
     </div>
 
@@ -1053,6 +1058,9 @@
               <div class="admin-sidebar-subnav">
                 <button type="button" data-admin-section-link="marketing">Contenido, imágenes y redes</button>
               </div>
+              <button type="button" data-admin-section="community">
+                <i data-lucide="messages-square"></i><span data-i18n="communityAdmin">Comunidad y SEO</span>
+              </button>
               <button type="button" data-admin-section="blog">
                 <i data-lucide="newspaper"></i>
                 <span>Blog</span>
@@ -2106,6 +2114,7 @@
           </div>
           <div class="wide-data-list" id="pdfHistory"></div>
         </article>
+        <article class="panel-card" id="communityAdmin" data-admin-section-panel="community" hidden></article>
         <article class="panel-card admin-blog-card" id="adminBlogCard" data-admin-section-panel="blog">
           <div class="admin-module-heading">
             <div>
@@ -2633,7 +2642,7 @@
                 <small class="character-counter" id="listingDescriptionCounter">0 / 50,000 caracteres</small>
                 <span class="description-ai-actions"><button class="ghost-button" type="button" data-generate-photo-description="description" data-photo-ai><i data-lucide="sparkles"></i> Generar descripción</button><button class="ghost-button" type="button" data-improve-description="description"><i data-lucide="pencil-line"></i> Mejorar texto</button></span>
               </label>
-              <label class="checkbox-row" id="listingResearchOption" hidden><input type="checkbox" id="listingResearchEnabled" /><span>Complementar con información pública del desarrollo y revisar sus fuentes</span></label>
+              <label class="checkbox-row" id="listingResearchOption" hidden><input type="checkbox" id="listingResearchEnabled" /><span data-i18n="researchDevelopment">Consultar información pública del desarrollo y revisar las fuentes</span></label>
               <section id="listingAiReview" class="listing-ai-review" hidden>
                 <h3>Descripción propuesta</h3>
                 <textarea id="listingAiSuggestion" rows="7" aria-label="Descripción propuesta editable"></textarea>
@@ -3483,6 +3492,8 @@
     <script src="/whatsapp-message.js?v=1"></script>
     <script src="/contextual-contact.js?v=1"></script>
     <script src="/public-journey.js?v=1"></script>
+    <script src="/portal-ui.js?v=1"></script>
+    <script src="/admin-community.js?v=1"></script>
     <script src="/advisor-widget.js?v=1"></script>
     <script src="/commercial-panel.js?v=1"></script>
     <script src="/admin-property-search.js?v=1"></script>

@@ -65,7 +65,7 @@ test("las traducciones manuales se conservan y las copias del espanol usan un fa
   });
   assert.notEqual(copied.title, base.title_es);
   assert.notEqual(copied.description, base.description_es);
-  assert.match(copied.title, /Home for sale in Puerto Cancun/);
+  assert.equal(copied.title, "Beachfront house");
 });
 
 test("desarrollos usa un formulario reducido sin datos propios de una unidad", () => {

@@ -28,6 +28,8 @@ const RUNTIME_FILES = Object.freeze([
   "seo-pages.js", "public-listing-details.js", "verified-development-locations.js", "verified-development-location-data.js", "server.js", "site.webmanifest", "site-language.js", "exploration-view.js", "styles.css",
   "visitor-analytics.js", "whatsapp-service.js", "package.json", "package-lock.json",
   "db/migrations.js", "db/schema.sql", "db/listing-mls.sql", "db/catalog-details.js", "db/development-amenities.json",
+  "portal-pages.js","portal-data.js","portal-editorial.js","portal.js","portal-ui.js","admin-community.js","portal.css",
+  "data/gallery.json","data/listing-descriptions.en.json","data/listing-titles.en.json","property-translations.js",
 ]);
 
 function computeAssetVersion(root = __dirname, readFile = fs.readFileSync) {
