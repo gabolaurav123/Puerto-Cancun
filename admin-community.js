@@ -53,17 +53,33 @@ window.renderCommunityAdmin=async function(request,lang,tab="queue",page=0,messa
       <label>${t("Destino","Destination")}<select name="category">${Object.entries(data.groups).map(([k,v])=>`<option value="${k}">${h(v[i])}</option>`).join("")}
       <option value="ampi">AMPI · ${t("Pie de página","Footer")}</option><option value="realtor">REALTOR® · ${t("Pie de página","Footer")}</option></select></label>
       <label>JPG, PNG, WebP · 10 MB<input type="file" name="file" accept="image/jpeg,image/webp,image/png" required></label>
+      <label hidden>${t("Nombre del afiliado para el pie de página","Member name for the footer")}<input name="member" maxlength="120" disabled required></label>
       <label>Pie de foto · ES<input name="es" maxlength="160" required></label><label>Caption · EN<input name="en" maxlength="160" required></label>
       ${checked(t("Confirmo que esta imagen es auténtica y está autorizada para su publicación y uso.","I confirm this asset is authentic and licensed for publication and use."))}${save}</form>
-      <div class="pc-grid">${data.media.map(x=>`<article class="pc-entry"><img loading="lazy" alt="${h(i?x.en:x.es)}" src="${h(x.src+(x.property?"&w=240":""))}">
+      <div class="pc-grid">${data.media.map(x=>{
+        const logo=["ampi","realtor"].includes(x.category);
+        return `<article class="pc-entry${logo?" pc-affiliation":""}"><img loading="lazy" alt="${h(i?x.en:x.es)}" src="${h(x.src+(x.property?"&w=240":""))}">
         <small>${h(data.groups[x.category]?.[i]||x.es)} · ${x.visible?t("Visible","Visible"):t("Oculta","Hidden")}</small>
-        <span>${h(i?x.en:x.es)}</span>${action(bool(x.visible),`data-media-id="${x.id}" data-visible="${x.visible}"`)}</article>`).join("")}</div>`;
+        ${logo&&!x.visible?`<label>${t("Nombre del afiliado","Member name")}<input name="member" required maxlength="120" value="${h(x.member_name)}"></label>
+          ${checked(t("Confirmo la afiliación vigente y el permiso para usar el logo.","I confirm current membership and permission to use the logo."))}`:
+          `<span>${h(logo?x.member_name:(i?x.en:x.es))}</span>`}
+        ${action(logo&&!x.visible?t("Mostrar en el pie de página","Show in footer"):bool(x.visible),`data-media-id="${h(x.id)}" data-visible="${x.visible}"`)}</article>`;
+      }).join("")}</div>`;
     const form=area.querySelector("form");
     form.elements.category.onchange=()=>{
       const logo=["ampi","realtor"].includes(form.elements.category.value);
+      form.elements.member.disabled=!logo;form.elements.member.closest("label").hidden=!logo;
       for(const key of ["es","en"]){const input=form.elements[key];input.disabled=logo;input.closest("label").hidden=logo;}
     };
-    area.querySelectorAll("[data-media-id]").forEach(b=>b.onclick=()=>compact(b,async()=>{await post("/visibility",{id:b.dataset.mediaId,visible:b.dataset.visible!=="true"});await show();}));
+    area.querySelectorAll("[data-media-id]").forEach(b=>b.onclick=()=>{
+      const entry=b.closest("article"),member=entry.querySelector("[name=member]"),permission=entry.querySelector("[name=permission]");
+      if(member)member.value=member.value.trim();
+      if(member&&(!member.reportValidity()||!permission.reportValidity()))return;
+      return compact(b,async()=>{
+        await post("/visibility",{id:b.dataset.mediaId,visible:b.dataset.visible!=="true",member:member?.value,permission:permission?.checked});
+        await show();
+      });
+    });
   }else if(tab==="offers"){
     area.innerHTML=`<form class="pc-form" data-offers><p class="wide">${t("Activa solo mensajes con condiciones verificadas para la página de inversión.","Enable only verified claims on the investment page.")}</p>
       ${data.messages.map((v,k)=>`<label class="wide pc-check"><input type="checkbox" name="offers" value="${k}" ${!k?"checked disabled":data.offers.includes(k)?"checked":""}>${h(v[i])}</label>`).join("")}${save}</form>`;

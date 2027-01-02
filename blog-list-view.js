@@ -22,6 +22,7 @@ function editorialCover(post, width = 720) {
   if (/^\/media\/blog\//.test(post.coverImage || "")) return post.coverImage + "?w=" + width;
   const title = post.titleEs || post.titleEn;
   if (!title) return "/assets/editorial-" + blogTopic(post) + ".svg";
+  if (/tajamar/i.test(title)) return "/assets/blog-laguna-nichupte.webp";
   if (/gran cenote/i.test(title)) return "/assets/gran-cenote.webp";
   if (/parque xcaret|xcaret park/i.test(title)) return "/assets/playa-xcaret.webp";
   if (/marina puerto canc[uú]n/i.test(title)) return "/assets/marina-puerto-cancun-2021.webp";
@@ -35,6 +36,7 @@ function editorialCover(post, width = 720) {
 }
 
 const creditsByCover = new Map([
+  ["/assets/blog-laguna-nichupte.webp", ["LagunaCancun1906.jpg", "Laguna Nichupté", "Carlos Valenzuela", 2019]],
   ["/assets/gran-cenote.webp", ["Gran_cenote_Tulum_(21379178572).jpg", "Gran Cenote", "dronepicr", 2015]],
   ["/assets/plaza-la-isla-cancun.webp", ["LaIslaCancun201905p2.jpg", "La Isla", "Cvmontuy", 2019]],
   ["/assets/playa-xcaret.webp", ["The_Beach_at_Xcaret_Park.jpg", "Xcaret", "FeldBum", 2016]],

@@ -49,7 +49,12 @@
         if(!rows.length)return;
         footer.className="pc-logos";
         for(const row of rows){
-          const img=new Image();img.src=row.src;img.alt=row.label;footer.append(img);
+          const img=new Image();img.src=row.src;img.alt=row.label;
+          const figure=document.createElement("figure");figure.append(img);
+          if(row.member){
+            const name=document.createElement("figcaption");name.textContent=row.member;figure.append(name);
+          }
+          footer.append(figure);
         }
         footer.hidden=false;
       }catch{/* The footer remains usable during maintenance. */}
